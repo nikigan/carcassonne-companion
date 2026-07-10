@@ -104,7 +104,10 @@ export function useMessageAlerts(
     new Map(),
   )
 
-  const enabled = state.expansions.messages
+  // Suppressed in endgame: no messages are drawn at game end, and the badge set
+  // is cleared on entry (reducer). The effect keeps maintaining `seen`/`prevLen`
+  // while disabled, so toggling endgame back off never replays history.
+  const enabled = state.expansions.messages && !state.endgame
 
   // A genuine in-play message: record the badge for the room (idempotent) and
   // notify locally. Every connected client runs this for the same move.
