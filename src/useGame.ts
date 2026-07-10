@@ -47,7 +47,7 @@ export function useGame() {
   const removePlayer = useCallback((id: string) =>
     dispatch({ type: 'removePlayer', id }), [dispatch])
 
-  const startGame = useCallback(() => dispatch({ type: 'startGame' }), [dispatch])
+  const startGame = useCallback(() => dispatch({ type: 'startGame', gameId: uid() }), [dispatch])
   const editPlayers = useCallback(() => dispatch({ type: 'editPlayers' }), [dispatch])
   const setExpansion = useCallback((id: ExpansionId, on: boolean) =>
     dispatch({ type: 'setExpansion', expansion: id, on }), [dispatch])
