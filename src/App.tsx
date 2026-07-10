@@ -13,6 +13,7 @@ import { PlayerSetup } from './components/PlayerSetup'
 import { Scoreboard } from './components/Scoreboard'
 import { ExpansionPicker } from './components/ExpansionPicker'
 import { RoomPanel } from './components/RoomPanel'
+import { ClubModal } from './components/ClubModal'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { useMessageAlerts } from './useMessageAlerts'
 
@@ -201,6 +202,14 @@ export default function App() {
                       <div className="border-t border-line/10" />
                     </>
                   )}
+                  <MenuItem
+                    label={t.clubMenu}
+                    onClick={() => {
+                      game.refreshClub()
+                      setClubOpen(true)
+                      setMenuOpen(false)
+                    }}
+                  />
                   <MenuAppearance />
                 </div>
               )}
@@ -274,8 +283,21 @@ export default function App() {
         />
       )}
 
-      {/* TODO(Task 11): replace with the real ClubModal (create / join / manage). */}
-      {clubOpen && null}
+      {clubOpen && (
+        <ClubModal
+          club={game.club}
+          leaderboard={game.leaderboard}
+          busy={game.clubBusy}
+          error={game.clubError}
+          onClearError={game.clearClubError}
+          onCreate={game.createClub}
+          onJoin={game.joinClub}
+          onLeave={game.leaveClub}
+          onRename={game.renamePlayer}
+          onDelete={game.deletePlayer}
+          onClose={() => setClubOpen(false)}
+        />
+      )}
 
       {state.started && leader && state.log.length > 0 && (
         <footer className="pb-8 text-center text-xs text-fg/30">
