@@ -66,6 +66,8 @@ export interface Strings {
   editPlayers: string
   resetScores: string
   newGame: string
+  endgamePhase: string
+  endgameBadge: string
   confirmReset: string
   confirmNewGame: string
 
@@ -209,6 +211,8 @@ const en: Strings = {
   editPlayers: 'Edit players',
   resetScores: 'Reset scores',
   newGame: 'New game',
+  endgamePhase: 'Endgame phase',
+  endgameBadge: 'Endgame',
   confirmReset: 'Reset all scores to zero?',
   confirmNewGame: 'Start a new game? This clears players and scores.',
 
@@ -402,6 +406,8 @@ const ru: Strings = {
   editPlayers: 'Изменить игроков',
   resetScores: 'Сбросить очки',
   newGame: 'Новая игра',
+  endgamePhase: 'Финальный подсчёт',
+  endgameBadge: 'Финал',
   confirmReset: 'Сбросить все очки до нуля?',
   confirmNewGame: 'Начать новую игру? Игроки и очки будут удалены.',
 
