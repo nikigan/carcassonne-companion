@@ -105,8 +105,10 @@ export function useMessageAlerts(
   )
 
   // Suppressed in endgame: no messages are drawn at game end, and the badge set
-  // is cleared on entry (reducer). The effect keeps maintaining `seen`/`prevLen`
-  // while disabled, so toggling endgame back off never replays history.
+  // is cleared on entry (reducer). The effect still maintains `seen`/`prevLen`
+  // for discrete scores while disabled, so toggling endgame back off doesn't
+  // replay past discrete moves. (A manual score nudged onto a ÷5 *during*
+  // endgame can still chime once on toggle-off — a rare, harmless corner.)
   const enabled = state.expansions.messages && !state.endgame
 
   // A genuine in-play message: record the badge for the room (idempotent) and
