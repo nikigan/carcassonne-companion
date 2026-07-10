@@ -277,6 +277,7 @@ export function Scoreboard({
           player={active}
           recentFeatures={recentFeatures}
           expansions={state.expansions}
+          endgame={state.endgame}
           initialFeature={initialFeature}
           onClose={() => setActiveId(null)}
           onScore={(amount, desc) => onScore(active.id, amount, desc)}

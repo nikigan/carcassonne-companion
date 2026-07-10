@@ -49,6 +49,8 @@ interface Props {
   recentFeatures: CastleEntry[]
   /** Active expansions — gates which scoring inputs appear. */
   expansions: ExpansionConfig
+  /** End-of-game scoring: incomplete defaults, hide in-play-only controls. */
+  endgame: boolean
   /** Pre-select this feature in the Features grid (e.g. 'message' from a badge). */
   initialFeature?: FeatureType
   onClose: () => void
@@ -63,6 +65,7 @@ export function ScoreModal({
   player,
   recentFeatures,
   expansions,
+  endgame,
   initialFeature,
   onClose,
   onScore,
@@ -136,6 +139,7 @@ export function ScoreModal({
             onApply={apply}
             recentFeatures={recentFeatures}
             expansions={expansions}
+            endgame={endgame}
             initialFeature={initialFeature}
           />
         )}
@@ -161,11 +165,13 @@ function PresetForms({
   onApply,
   recentFeatures,
   expansions,
+  endgame,
   initialFeature,
 }: {
   onApply: ApplyFn
   recentFeatures: CastleEntry[]
   expansions: ExpansionConfig
+  endgame: boolean
   initialFeature?: FeatureType
 }) {
   const { t } = useI18n()
@@ -177,7 +183,7 @@ function PresetForms({
     'cloister',
     'field',
     ...(expansions.bridgesCastlesBazaars ? (['castle'] as const) : []),
-    ...(expansions.messages ? (['message'] as const) : []),
+    ...(expansions.messages && !endgame ? (['message'] as const) : []),
     ...(expansions.princessDragon ? (['fairy'] as const) : []),
     ...(expansions.circus
       ? (['circus', 'acrobats', 'ringmaster'] as const)
@@ -211,6 +217,7 @@ function PresetForms({
           onApply={onApply}
           innsCathedrals={expansions.innsCathedrals}
           mageWitch={expansions.mageWitch}
+          endgame={endgame}
         />
       )}
       {active === 'city' && (
@@ -218,6 +225,7 @@ function PresetForms({
           onApply={onApply}
           innsCathedrals={expansions.innsCathedrals}
           mageWitch={expansions.mageWitch}
+          endgame={endgame}
         />
       )}
       {active === 'cloister' && <CloisterForm onApply={onApply} />}
@@ -235,7 +243,7 @@ function PresetForms({
       {active === 'circus' && <CircusForm onApply={onApply} />}
       {active === 'acrobats' && <AcrobatsForm onApply={onApply} />}
       {active === 'ringmaster' && <RingmasterForm onApply={onApply} />}
-      {active === 'fairy' && <FairyForm onApply={onApply} />}
+      {active === 'fairy' && <FairyForm onApply={onApply} endgame={endgame} />}
     </div>
   )
 }
@@ -374,15 +382,17 @@ function RoadForm({
   onApply,
   innsCathedrals,
   mageWitch,
+  endgame,
 }: {
   onApply: ApplyFn
   innsCathedrals: boolean
   mageWitch: boolean
+  endgame: boolean
 }) {
   const { t } = useI18n()
   const [tiles, setTiles] = useState(2)
   const [inn, setInn] = useState(false)
-  const [completed, setCompleted] = useState(true)
+  const [completed, setCompleted] = useState(!endgame)
   const [magic, setMagic] = useState<MagicFigure>('none')
   const amount = applyMagic(scoreRoad(tiles, completed, inn), tiles, magic)
   return (
@@ -409,15 +419,17 @@ function CityForm({
   onApply,
   innsCathedrals,
   mageWitch,
+  endgame,
 }: {
   onApply: ApplyFn
   innsCathedrals: boolean
   mageWitch: boolean
+  endgame: boolean
 }) {
   const { t } = useI18n()
   const [tiles, setTiles] = useState(2)
   const [pennants, setPennants] = useState(0)
-  const [completed, setCompleted] = useState(true)
+  const [completed, setCompleted] = useState(!endgame)
   const [cathedral, setCathedral] = useState(false)
   const [magic, setMagic] = useState<MagicFigure>('none')
   const amount = applyMagic(
@@ -663,15 +675,19 @@ function RingmasterForm({ onApply }: { onApply: ApplyFn }) {
   )
 }
 
-function FairyForm({ onApply }: { onApply: ApplyFn }) {
+function FairyForm({ onApply, endgame }: { onApply: ApplyFn; endgame: boolean }) {
   const { t } = useI18n()
-  const bonuses: { bonus: 1 | 3; label: string }[] = [
-    { bonus: FAIRY_TURN_BONUS, label: t.fairyTurnBonus },
-    { bonus: FAIRY_FEATURE_BONUS, label: t.fairyFeatureBonus },
-  ]
+  // At game end there are no more turns, so the +1 "start of turn" bonus no
+  // longer applies — only the +3 "feature scores" bonus can still fire.
+  const bonuses: { bonus: 1 | 3; label: string }[] = endgame
+    ? [{ bonus: FAIRY_FEATURE_BONUS, label: t.fairyFeatureBonus }]
+    : [
+        { bonus: FAIRY_TURN_BONUS, label: t.fairyTurnBonus },
+        { bonus: FAIRY_FEATURE_BONUS, label: t.fairyFeatureBonus },
+      ]
   return (
     <div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid gap-2 ${endgame ? 'grid-cols-1' : 'grid-cols-2'}`}>
         {bonuses.map(({ bonus, label }) => (
           <button
             key={bonus}
