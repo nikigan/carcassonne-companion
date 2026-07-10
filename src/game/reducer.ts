@@ -9,7 +9,7 @@ import { GOODS_MAJORITY_BONUS, scoreGold } from '../scoring'
 /** Fresh empty game (base game only). Lives here so the pure reducer and the
  *  browser-only storage layer can both use it without a circular import. */
 export const emptyGame: GameState = {
-  players: [], log: [], started: false, expansions: BASE_ONLY, pendingMessages: [],
+  players: [], log: [], started: false, expansions: BASE_ONLY, pendingMessages: [], endgame: false,
 }
 
 const GOOD_TYPES: GoodType[] = ['wine', 'grain', 'cloth']
@@ -29,6 +29,7 @@ export type GameAction =
   | { type: 'startGame' }
   | { type: 'editPlayers' }
   | { type: 'setExpansion'; expansion: ExpansionId; on: boolean }
+  | { type: 'setEndgame'; on: boolean }
   | { type: 'addScore'; id: string; playerId: string; amount: number; desc: ScoreDescriptor; timestamp: number }
   | { type: 'recordTokens'; playerId: string; delta: TokenDelta }
   | { type: 'scoreTradeGoods'; id: string; timestamp: number }
@@ -94,6 +95,12 @@ export function applyAction(s: GameState, action: GameAction): GameState {
       }
       return { ...s, expansions }
     }
+    case 'setEndgame':
+      // Entering endgame clears the 📜 badge set (meaningless in endgame, and
+      // this propagates the clear to the whole room). Leaving it alone on exit.
+      return action.on
+        ? { ...s, endgame: true, pendingMessages: [] }
+        : { ...s, endgame: false }
     case 'addScore': {
       if (!Number.isFinite(action.amount) || action.amount === 0) return s
       if (action.desc.kind === 'manual') {
@@ -176,6 +183,7 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         players: s.players.map((p) => ({ ...p, score: 0, goods: emptyGoods(), gold: 0 })),
         log: [],
         pendingMessages: [],
+        endgame: false,
       }
     case 'newGame':
       return { ...emptyGame, expansions: s.expansions }

@@ -152,4 +152,37 @@ describe('applyAction', () => {
       expect(off.pendingMessages).toEqual([])
     })
   })
+
+  describe('endgame phase', () => {
+    it('setEndgame on sets the flag and clears pending badges', () => {
+      let s = gameWith([{ id: 'a' }])
+      s = applyAction(s, { type: 'earnMessage', playerId: 'a' })
+      const on = applyAction(s, { type: 'setEndgame', on: true })
+      expect(on.endgame).toBe(true)
+      expect(on.pendingMessages).toEqual([])
+    })
+
+    it('setEndgame off clears the flag but leaves pending badges', () => {
+      let s = gameWith([{ id: 'a' }])
+      s = applyAction(s, { type: 'setEndgame', on: true })
+      s = applyAction(s, { type: 'earnMessage', playerId: 'a' })
+      const off = applyAction(s, { type: 'setEndgame', on: false })
+      expect(off.endgame).toBe(false)
+      expect(off.pendingMessages).toEqual(['a'])
+    })
+
+    it('resetScores resets the endgame flag', () => {
+      let s = gameWith([{ id: 'a' }])
+      s = applyAction(s, { type: 'setEndgame', on: true })
+      const reset = applyAction(s, { type: 'resetScores' })
+      expect(reset.endgame).toBe(false)
+    })
+
+    it('newGame starts back in play (endgame false)', () => {
+      let s = gameWith([{ id: 'a' }])
+      s = applyAction(s, { type: 'setEndgame', on: true })
+      const fresh = applyAction(s, { type: 'newGame' })
+      expect(fresh.endgame).toBe(false)
+    })
+  })
 })

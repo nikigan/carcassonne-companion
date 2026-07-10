@@ -90,6 +90,13 @@ export interface GameState {
   log: ScoreEntry[]
   /** Whether the game has started (players locked in and scoring begun). */
   started: boolean
+  /**
+   * Whether the game is in end-of-game scoring. Retunes scoring-form defaults
+   * (cities/roads default to incomplete), hides in-play-only controls (the
+   * Messages feature, the fairy's +1 turn bonus), and silences The Messengers.
+   * Predates older saves / rooms, so read it as a plain boolean (falsy = off).
+   */
+  endgame: boolean
   /** Which expansions are active — gates the scoring UI. */
   expansions: ExpansionConfig
   /**

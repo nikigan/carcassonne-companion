@@ -22,6 +22,8 @@ export function loadGame(): GameState {
       expansions: normalizeConfig(parsed.expansions, ALL_ON),
       // The 📜 badge set predates older saves; default to none pending.
       pendingMessages: Array.isArray(parsed.pendingMessages) ? parsed.pendingMessages : [],
+      // The endgame flag predates older saves; default to off.
+      endgame: Boolean(parsed.endgame),
     }
   } catch {
     return emptyGame
