@@ -41,6 +41,9 @@ export interface Player {
   goods: TradeGoods
   /** Gold ingots collected (Gold Mines). */
   gold: number
+  /** Links this game player to a club RosterPlayer. Undefined = a typed-in
+   *  player, created in the roster when the game is finished. */
+  rosterId?: string
 }
 
 /**
@@ -99,4 +102,49 @@ export interface GameState {
    * Pre-dates the field on old saves / rooms, so always read it as `?? []`.
    */
   pendingMessages: string[]
+  /** Stable id stamped at startGame; the finish idempotency key. */
+  gameId?: string
+  /** The club this game is bound to (undefined = ordinary, non-club game). */
+  clubCode?: string
+  /** Set by the finishGame action → the board becomes a read-only results view. */
+  finishedAt?: number
+}
+
+/* ------------------------------------------------------------------ *
+ * Clubs — persistent roster, game history & leaderboard
+ * ------------------------------------------------------------------ */
+
+/** A persistent club player. No stored color — colors change every game. */
+export interface RosterPlayer {
+  id: string
+  name: string
+  createdAt: number
+  /** Soft delete: hidden from the picker + leaderboard; history is untouched. */
+  deletedAt?: number
+}
+
+/** One player's line in a finished game. `color` is the meeple used THAT game. */
+export interface Standing {
+  rosterId: string
+  name: string
+  color: string
+  score: number
+  /** 1-based; ties share a rank (1,1,3,…). */
+  rank: number
+}
+
+/** An immutable history record of one finished game. */
+export interface FinishedGame {
+  id: string
+  playedAt: number
+  expansions: ExpansionConfig
+  standings: Standing[]
+}
+
+/** The client-facing projection of a club (never carries hashes or the token). */
+export interface ClubView {
+  code: string
+  name: string
+  roster: RosterPlayer[]
+  history: FinishedGame[]
 }
