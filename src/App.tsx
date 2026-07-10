@@ -96,6 +96,12 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
+            {state.endgame && (
+              <span className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-900 dark:text-amber-100">
+                <span aria-hidden>🏁</span>
+                {t.endgameBadge}
+              </span>
+            )}
             {room && (
               <button
                 onClick={() => setRoomPanelOpen(true)}
@@ -121,6 +127,15 @@ export default function App() {
                 <div className="absolute right-0 z-20 mt-2 w-60 overflow-hidden rounded-xl border border-line/10 bg-surface shadow-xl">
                   {state.started && (
                     <>
+                      {(!room || room.isHost) && (
+                        <MenuItem
+                          label={`🏁 ${t.endgamePhase}${state.endgame ? ' ✓' : ''}`}
+                          onClick={() => {
+                            game.setEndgame(!state.endgame)
+                            setMenuOpen(false)
+                          }}
+                        />
+                      )}
                       {!room ? (
                         <MenuItem
                           label={`${t.shareGame} 🔗`}
