@@ -14,6 +14,7 @@ import { Scoreboard } from './components/Scoreboard'
 import { ExpansionPicker } from './components/ExpansionPicker'
 import { RoomPanel } from './components/RoomPanel'
 import { ClubModal } from './components/ClubModal'
+import { ResultsModal } from './components/ResultsModal'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { useMessageAlerts } from './useMessageAlerts'
 
@@ -30,6 +31,13 @@ export default function App() {
   const [expansionsOpen, setExpansionsOpen] = useState(false)
   const [roomPanelOpen, setRoomPanelOpen] = useState(false)
   const [clubOpen, setClubOpen] = useState(false)
+  const isOwner = !room || room.isHost
+  const isFinished = Boolean(state.finishedAt)
+  const [resultsDismissed, setResultsDismissed] = useState(false)
+
+  // Reset the dismissal whenever a new game's finished flag flips, so the
+  // results modal reappears the next time the game is finished.
+  useEffect(() => { if (!isFinished) setResultsDismissed(false) }, [isFinished])
 
   // Close the header menu on an outside click or Escape. A plain overlay div
   // can't do this here: the header's `backdrop-blur` makes it a containing
@@ -177,6 +185,12 @@ export default function App() {
                           }}
                         />
                       )}
+                      {state.clubCode && isOwner && !isFinished && (
+                        <MenuItem
+                          label={t.finishGame}
+                          onClick={() => { if (confirm(t.confirmFinish)) game.finishGame(); setMenuOpen(false) }}
+                        />
+                      )}
                       {/* Nuclear actions: solo always; in a room only the host. */}
                       {(!room || room.isHost) && (
                         <>
@@ -225,6 +239,7 @@ export default function App() {
             onScore={game.addScore}
             onRecordTokens={game.recordTokens}
             onUndo={game.undoEntry}
+            readOnly={isFinished}
             messagePending={alerts.pending}
             onClearMessages={alerts.clear}
             onDismissMessage={alerts.dismiss}
@@ -297,6 +312,30 @@ export default function App() {
           onDelete={game.deletePlayer}
           onClose={() => setClubOpen(false)}
         />
+      )}
+
+      {isFinished && !resultsDismissed && (
+        <ResultsModal
+          state={state}
+          clubName={state.clubCode ? (game.club?.name ?? state.clubCode) : null}
+          saving={game.finishSaving}
+          saveError={game.finishError}
+          onRetry={game.retryFinish}
+          canStartNew={isOwner}
+          onNewGame={() => { game.newGame(); setResultsDismissed(true) }}
+          onClose={() => setResultsDismissed(true)}
+        />
+      )}
+
+      {isFinished && resultsDismissed && (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button
+            onClick={() => setResultsDismissed(false)}
+            className="rounded-xl border border-line/10 bg-surface px-4 py-2.5 text-sm font-semibold shadow-xl"
+          >
+            {t.finishedBanner} · {t.viewResults}
+          </button>
+        </div>
       )}
 
       {state.started && leader && state.log.length > 0 && (

@@ -22,6 +22,8 @@ interface Props {
   onClearMessages?: () => void
   /** Dismiss one player's badge (they earned no message — not their turn). */
   onDismissMessage?: (playerId: string) => void
+  /** Hides mutating controls (score buttons, undo) once the game is finished. */
+  readOnly?: boolean
 }
 
 /** Delay (ms) before the leaderboard re-sorts after a score change. */
@@ -50,6 +52,7 @@ export function Scoreboard({
   messagePending,
   onClearMessages,
   onDismissMessage,
+  readOnly = false,
 }: Props) {
   const { t, lang } = useI18n()
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -201,28 +204,30 @@ export function Scoreboard({
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => onScore(p.id, -1, { kind: 'manual', amount: -1 })}
-                  className="h-10 w-10 rounded-xl bg-overlay/10 text-xl font-bold hover:bg-overlay/20 active:scale-95"
-                  aria-label={t.subtractAria(p.name)}
-                >
-                  −
-                </button>
-                <button
-                  onClick={() => onScore(p.id, 1, { kind: 'manual', amount: 1 })}
-                  className="h-10 w-10 rounded-xl bg-overlay/10 text-xl font-bold hover:bg-overlay/20 active:scale-95"
-                  aria-label={t.addPointAria(p.name)}
-                >
-                  +
-                </button>
-                <button
-                  onClick={() => openScore(p.id)}
-                  className="h-10 rounded-xl bg-amber-500 px-3 text-sm font-bold text-gray-900 hover:bg-amber-400 active:scale-95"
-                >
-                  {t.scoreBtn}
-                </button>
-              </div>
+              {!readOnly && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => onScore(p.id, -1, { kind: 'manual', amount: -1 })}
+                    className="h-10 w-10 rounded-xl bg-overlay/10 text-xl font-bold hover:bg-overlay/20 active:scale-95"
+                    aria-label={t.subtractAria(p.name)}
+                  >
+                    −
+                  </button>
+                  <button
+                    onClick={() => onScore(p.id, 1, { kind: 'manual', amount: 1 })}
+                    className="h-10 w-10 rounded-xl bg-overlay/10 text-xl font-bold hover:bg-overlay/20 active:scale-95"
+                    aria-label={t.addPointAria(p.name)}
+                  >
+                    +
+                  </button>
+                  <button
+                    onClick={() => openScore(p.id)}
+                    className="h-10 rounded-xl bg-amber-500 px-3 text-sm font-bold text-gray-900 hover:bg-amber-400 active:scale-95"
+                  >
+                    {t.scoreBtn}
+                  </button>
+                </div>
+              )}
             </div>
           )
         })}
@@ -259,13 +264,15 @@ export function Scoreboard({
                   {e.amount > 0 ? '+' : ''}
                   {e.amount}
                 </span>
-                <button
-                  onClick={() => onUndo(e.id)}
-                  className="shrink-0 rounded px-1.5 py-0.5 text-xs text-fg/40 hover:bg-overlay/10 hover:text-fg/80"
-                  aria-label={t.undoAria}
-                >
-                  {t.undo}
-                </button>
+                {!readOnly && (
+                  <button
+                    onClick={() => onUndo(e.id)}
+                    className="shrink-0 rounded px-1.5 py-0.5 text-xs text-fg/40 hover:bg-overlay/10 hover:text-fg/80"
+                    aria-label={t.undoAria}
+                  >
+                    {t.undo}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
