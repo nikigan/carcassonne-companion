@@ -7,7 +7,9 @@ Guidance for working in this repository.
 A mobile-first web **companion app for the board game Carcassonne** that tracks
 each player's score. Solo play is a pure client-side SPA — no accounts, state in
 `localStorage`. Multiplayer rooms (shipped 2026-06) add an optional Cloudflare
-Worker + Durable Object layer; solo remains the default. Bilingual (English / Russian).
+Worker + Durable Object layer; solo remains the default. Clubs (shipped
+2026-07) add an optional password-guarded roster/history/leaderboard, also
+backed by a Durable Object. Bilingual (English / Russian).
 
 ## Stack & commands
 
@@ -27,8 +29,9 @@ npm run test:run # vitest run (one-shot); `npm test` for watch mode
 No linter is configured. **The gate before committing is `npm run build`
 (strict type-check + build) AND `npm run test:run` green** — keep both passing.
 Pure/game logic is covered by **Vitest** (`src/**/*.test.ts` — e.g. `reducer`,
-`roomSync`, `protocol`, `messageTrigger`). There is no DOM/component test setup,
-so hooks/components are verified by running the app.
+`roomSync`, `protocol`, `messageTrigger`, `standings`, `crypto`, `roster`).
+There is no DOM/component test setup, so hooks/components are verified by
+running the app.
 
 ## Architecture
 
@@ -52,12 +55,19 @@ State flows top-down from one hook; components are presentational.
   feature returning a point number, plus emoji constants (`FEATURE_EMOJI`,
   `GOODS_EMOJI`, modifier emojis) and `goldRate`.
 - `src/types.ts` — `Player`, `GameState`, `ScoreEntry`, the `ScoreDescriptor`
-  union, `TradeGoods`/`TokenDelta`, `emptyGoods()`.
+  union, `TradeGoods`/`TokenDelta`, `emptyGoods()`, plus the club types
+  (`RosterPlayer`, `Standing`, `FinishedGame`, `ClubView`).
 - `src/colors.ts` — meeple palette, `contrastText`, `nextAvailableColor`.
 - `src/storage.ts` — `loadGame`/`saveGame`/`clearGame`, `uid()`, and
   **migrations** for older saves.
 - `src/i18n.ts` — `LanguageProvider` + `useI18n`, the `Strings` tables (`en`,
   `ru`), pluralization helpers, and `formatDescriptor`.
+- `src/game/standings.ts` — pure `computeStandings`/`computeLeaderboard` math
+  for the clubs feature (see below).
+- `src/useClub.ts` — the client club hook (composed by `useGame`).
+- `src/server/club.ts` — the `Club` Durable Object.
+- `src/server/crypto.ts` — PBKDF2 password hashing for clubs.
+- `src/server/roster.ts` — pure roster-merge helper used by the `Club` DO.
 
 ## Key conventions
 
@@ -152,6 +162,29 @@ and remains the default. `npm run dev` runs the client + DO together via
 
 Design spec: `docs/superpowers/specs/2026-06-26-multiplayer-rooms-design.md`.
 Rationale and architecture notes: [`docs/multiplayer.md`](docs/multiplayer.md).
+
+## Clubs
+
+Shipped 2026-07. A **club** is a password-guarded Cloudflare **Durable Object**
+(`Club`, `src/server/club.ts`) per human-readable club code, separate from
+`GameRoom`: it holds a persistent player **roster** and an append-only game
+**history**, reached over plain HTTP (`/api/club/<code>`, routed alongside
+`/api/room/<code>` in `src/server/index.ts`). Passwords are hashed with
+PBKDF2-SHA256 (`src/server/crypto.ts`); writes require a shared `writeToken`
+minted on create/auth. `src/useClub.ts` (composed by `useGame`) owns the client
+club concern — create/join/leave, roster rename/delete, and `recordFinish`.
+`GameState` gains `gameId`/`clubCode`/`finishedAt` and `Player.rosterId` (all
+optional, migrated). **Finishing a game** records the final standings into the
+bound club and is **owner-only** — the solo player, or a room's host — gated
+both in the UI and, for rooms, by the `GameRoom` DO itself (`finishGame` is a
+`HOST_ONLY_ACTION`); every other client just flips to a read-only results view
+when `finishedAt` syncs. The **leaderboard** is never stored — it's computed
+client-side from `history` (`src/game/standings.ts`), ranked wins → win% →
+average score. Solo and room play are both supported; solo remains unaffected
+when no club is active.
+
+Design spec: `docs/superpowers/specs/2026-07-11-game-history-club-design.md`.
+Architecture notes: [`docs/clubs.md`](docs/clubs.md).
 
 ## PWA
 
