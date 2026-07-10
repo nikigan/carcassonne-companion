@@ -28,6 +28,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [expansionsOpen, setExpansionsOpen] = useState(false)
   const [roomPanelOpen, setRoomPanelOpen] = useState(false)
+  const [clubOpen, setClubOpen] = useState(false)
 
   // Close the header menu on an outside click or Escape. A plain overlay div
   // can't do this here: the header's `backdrop-blur` makes it a containing
@@ -223,11 +224,13 @@ export default function App() {
           <PlayerSetup
             players={state.players}
             expansions={state.expansions}
+            club={game.club}
             onAdd={game.addPlayer}
             onUpdate={game.updatePlayer}
             onRemove={game.removePlayer}
             onToggleExpansion={game.setExpansion}
             onStart={game.startGame}
+            onOpenClub={() => setClubOpen(true)}
             onCreateRoom={async () => { await game.createRoom(); setRoomPanelOpen(true) }}
             onJoinRoom={game.joinRoom}
             inRoom={room !== null}
@@ -270,6 +273,9 @@ export default function App() {
           onLeave={() => { game.leaveRoom(); setRoomPanelOpen(false) }}
         />
       )}
+
+      {/* TODO(Task 11): replace with the real ClubModal (create / join / manage). */}
+      {clubOpen && null}
 
       {state.started && leader && state.log.length > 0 && (
         <footer className="pb-8 text-center text-xs text-fg/30">

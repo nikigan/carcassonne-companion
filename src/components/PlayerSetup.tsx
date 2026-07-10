@@ -10,11 +10,15 @@ import { QrScanModal } from './QrScanModal'
 interface Props {
   players: Player[]
   expansions: ExpansionConfig
-  onAdd: (name: string, color: string) => void
+  /** The active club (roster picking is enabled when non-null). */
+  club: import('../types').ClubView | null
+  onAdd: (name: string, color: string, rosterId?: string) => void
   onUpdate: (id: string, patch: Partial<Pick<Player, 'name' | 'color'>>) => void
   onRemove: (id: string) => void
   onToggleExpansion: (id: ExpansionId, on: boolean) => void
   onStart: () => void
+  /** Open the Club modal (create / join / manage). */
+  onOpenClub: () => void
   onCreateRoom: () => void
   onJoinRoom: (code: string) => void
   /** Hide the create/join controls when this device is already in a room. */
@@ -25,17 +29,21 @@ interface Props {
 export function PlayerSetup({
   players,
   expansions,
+  club,
   onAdd,
   onUpdate,
   onRemove,
   onToggleExpansion,
   onStart,
+  onOpenClub,
   onCreateRoom,
   onJoinRoom,
   inRoom,
 }: Props) {
   const { t } = useI18n()
   const usedHexes = players.map((p) => p.color)
+  const takenRosterIds = new Set(players.map((p) => p.rosterId).filter(Boolean))
+  const pickable = (club?.roster ?? []).filter((r) => !r.deletedAt && !takenRosterIds.has(r.id))
   const [name, setName] = useState('')
   const [color, setColor] = useState(() => nextAvailableColor(usedHexes))
   const [joinCode, setJoinCode] = useState('')
@@ -64,6 +72,11 @@ export function PlayerSetup({
     setColor(nextAvailableColor([...usedHexes, color]))
   }
 
+  const pickRoster = (rp: { id: string; name: string }) => {
+    const hex = nextAvailableColor([...usedHexes])
+    onAdd(rp.name, hex, rp.id)
+  }
+
   return (
     <div
       className="mx-auto w-full max-w-md px-4 pt-6 md:grid md:max-w-5xl md:grid-cols-2 md:items-start md:gap-6"
@@ -71,6 +84,27 @@ export function PlayerSetup({
     >
       {/* Players — left column on tablets+ */}
       <div>
+        <button
+          type="button"
+          onClick={onOpenClub}
+          className="mb-4 flex w-full items-center justify-between gap-3 rounded-2xl bg-overlay/5 px-4 py-3 text-left hover:bg-overlay/10"
+        >
+          <span className="min-w-0">
+            {club ? (
+              <>
+                <span className="block truncate font-semibold">{t.playingInClub(club.name)}</span>
+                <span className="block text-xs text-fg/50">{t.clubMenu}</span>
+              </>
+            ) : (
+              <>
+                <span className="block font-semibold">{t.clubMenu}</span>
+                <span className="block text-xs text-fg/50">{t.notInClubHint}</span>
+              </>
+            )}
+          </span>
+          <span aria-hidden className="shrink-0 text-fg/40">›</span>
+        </button>
+
         <h2 className="mb-1 text-2xl font-bold">{t.playersHeading}</h2>
         <p className="mb-5 text-sm text-fg/60">{t.playersHint}</p>
 
@@ -122,6 +156,27 @@ export function PlayerSetup({
         </ul>
 
         <div className="rounded-2xl bg-overlay/5 p-4">
+          {club && (
+            <div className="mb-3">
+              <p className="mb-2 text-xs text-fg/50">{t.rosterPickHint}</p>
+              {pickable.length === 0 ? (
+                <p className="text-xs text-fg/40">{t.rosterEmpty}</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {pickable.map((rp) => (
+                    <button
+                      key={rp.id}
+                      type="button"
+                      onClick={() => pickRoster(rp)}
+                      className="min-h-[44px] rounded-full bg-overlay/10 px-4 text-sm font-medium hover:bg-overlay/15 active:scale-95"
+                    >
+                      + {rp.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <div className="mb-3 flex gap-2">
             <input
               value={name}
