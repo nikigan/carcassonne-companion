@@ -86,7 +86,7 @@ export function applyAction(s: GameState, action: GameAction): GameState {
       }
     case 'startGame':
       return s.players.length > 0
-        ? { ...s, started: true, gameId: action.gameId, clubCode: action.clubCode }
+        ? { ...s, started: true, gameId: action.gameId, clubCode: action.clubCode, finishedAt: undefined }
         : s
     case 'finishGame':
       return s.started && !s.finishedAt ? { ...s, finishedAt: action.at } : s
@@ -182,6 +182,7 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         players: s.players.map((p) => ({ ...p, score: 0, goods: emptyGoods(), gold: 0 })),
         log: [],
         pendingMessages: [],
+        finishedAt: undefined,
       }
     case 'newGame':
       return { ...emptyGame, expansions: s.expansions }

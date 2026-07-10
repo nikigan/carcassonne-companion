@@ -34,8 +34,8 @@ export function ResultsModal({ state, clubName, saving, saveError, onRetry, canS
         </div>
 
         <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-5 py-4">
-          {standings.map((s) => (
-            <li key={s.rosterId + s.name} className="flex items-center gap-3 rounded-xl bg-overlay/5 p-2.5">
+          {standings.map((s, i) => (
+            <li key={`${s.rosterId}-${s.name}-${i}`} className="flex items-center gap-3 rounded-xl bg-overlay/5 p-2.5">
               <span className="w-5 text-center text-sm font-bold text-fg/40 tabular-nums">{s.rank}</span>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold" style={{ backgroundColor: s.color, color: contrastText(s.color) }}>
                 {s.name.charAt(0).toUpperCase() || '?'}

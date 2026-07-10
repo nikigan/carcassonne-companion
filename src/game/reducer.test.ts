@@ -192,4 +192,20 @@ describe('applyAction', () => {
     expect(ng.clubCode).toBeUndefined()
     expect(ng.finishedAt).toBeUndefined()
   })
+
+  it('startGame clears a stale finishedAt (finish → editPlayers → startGame)', () => {
+    let s = applyAction(gameWith([{ id: 'a' }]), { type: 'startGame', gameId: 'g1', clubCode: 'C' })
+    s = applyAction(s, { type: 'finishGame', at: 5 })
+    s = applyAction(s, { type: 'editPlayers' })
+    const started = applyAction(s, { type: 'startGame', gameId: 'g2' })
+    expect(started.started).toBe(true)
+    expect(started.finishedAt).toBeUndefined()
+  })
+
+  it('resetScores clears finishedAt', () => {
+    let s = applyAction(gameWith([{ id: 'a' }]), { type: 'startGame', gameId: 'g1' })
+    s = applyAction(s, { type: 'finishGame', at: 5 })
+    const reset = applyAction(s, { type: 'resetScores' })
+    expect(reset.finishedAt).toBeUndefined()
+  })
 })

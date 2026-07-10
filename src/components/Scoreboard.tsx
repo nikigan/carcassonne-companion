@@ -182,7 +182,7 @@ export function Scoreboard({
                   {p.score}
                 </div>
                 <GoodsRow goods={p.goods} gold={p.gold} />
-                {messagePending?.has(p.id) && (
+                {!readOnly && messagePending?.has(p.id) && (
                   <div className="mt-1.5 inline-flex items-center gap-0.5 rounded-full bg-amber-500/20 py-0.5 pl-2 pr-0.5 text-amber-900 motion-safe:animate-pulse dark:text-amber-200">
                     <button
                       type="button"

@@ -223,8 +223,8 @@ function History({ history, lang }: { history: FinishedGame[]; lang: 'en' | 'ru'
               </span>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-              {ranked.map((s) => (
-                <span key={s.rosterId + s.name} className="inline-flex items-center gap-1.5">
+              {ranked.map((s, i) => (
+                <span key={`${s.rosterId}-${s.name}-${i}`} className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: s.color }} />
                   <span className="text-fg/80">{s.name}</span>
                   <span className="font-bold tabular-nums">{s.score}</span>
