@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Player } from '../types'
 import type { ExpansionConfig, ExpansionId } from '../expansions'
 import { contrastText, nextAvailableColor } from '../colors'
-import { classifyTypedName, duplicatePlayerName } from '../game/names'
+import { classifyTypedName, duplicateRosterName } from '../game/names'
 import { useI18n } from '../i18n'
 import { ColorPicker } from './ColorPicker'
 import { ExpansionPicker } from './ExpansionPicker'
@@ -55,7 +55,7 @@ export function PlayerSetup({
   // field for the currently-typed name; `dupName` gates Start (catches inline
   // renames that bypass the Add field). Both are inert when no club is active.
   const clash = club ? classifyTypedName(name, players, club.roster) : null
-  const dupName = club ? duplicatePlayerName(players) : null
+  const dupName = club ? duplicateRosterName(players, club.roster) : null
   const addBlocked = clash !== null
 
   // The action bar is fixed to the viewport bottom; reserve exactly its height
@@ -193,7 +193,7 @@ export function PlayerSetup({
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && submit()}
               placeholder={t.playerNamePlaceholder}
-              className={`min-w-0 flex-1 rounded-lg bg-field px-3 py-2 text-base outline-none ring-1 focus:ring-line/30 ${addBlocked ? 'ring-red-500/50' : 'ring-line/10'}`}
+              className={`min-w-0 flex-1 rounded-lg bg-field px-3 py-2 text-base outline-none ring-1 focus:ring-line/30 ${clash?.kind === 'player' ? 'ring-red-500/50' : 'ring-line/10'}`}
             />
             <button
               type="button"

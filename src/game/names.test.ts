@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nameKey, duplicatePlayerName, classifyTypedName } from './names'
+import { nameKey, duplicatePlayerName, classifyTypedName, duplicateRosterName } from './names'
 import type { Player, RosterPlayer } from '../types'
 
 const player = (name: string, rosterId?: string): Pick<Player, 'name' | 'rosterId'> => ({ name, rosterId })
@@ -43,5 +43,28 @@ describe('classifyTypedName', () => {
   })
   it('returns null for a blank name', () => {
     expect(classifyTypedName('   ', [], rosterList)).toBeNull()
+  })
+})
+
+describe('duplicateRosterName', () => {
+  const rosterList = [roster('r1', 'Alice'), roster('r2', 'Bob'), roster('r3', 'Old', 1)]
+
+  it('returns null when players map to distinct club members', () => {
+    expect(duplicateRosterName([player('Alice', 'r1'), player('Bob', 'r2')], rosterList)).toBeNull()
+  })
+  it('catches a renamed roster pick colliding with a typed namesake', () => {
+    expect(duplicateRosterName([player('Alice K.', 'r1'), player('Alice')], rosterList)).toBe('Alice')
+  })
+  it('catches two typed players whose names match the same active roster member', () => {
+    expect(duplicateRosterName([player('bob'), player('BOB')], rosterList)).toBe('BOB')
+  })
+  it('catches two typed namesakes with no roster entry (first spelling)', () => {
+    expect(duplicateRosterName([player('Carol'), player('carol')], rosterList)).toBe('Carol')
+  })
+  it('returns null for distinct brand-new typed names', () => {
+    expect(duplicateRosterName([player('Carol'), player('Dave')], rosterList)).toBeNull()
+  })
+  it('treats two typed names matching a soft-deleted roster member as typed namesakes', () => {
+    expect(duplicateRosterName([player('Old'), player('old')], rosterList)).toBe('Old')
   })
 })

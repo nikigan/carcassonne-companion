@@ -17,6 +17,27 @@ export function duplicatePlayerName(players: Pick<Player, 'name'>[]): string | n
   return null
 }
 
+/** Like duplicatePlayerName, but collision-detects on the club member a player
+ *  will RESOLVE to on finish — mirroring the server's mergeRoster: a player's
+ *  own rosterId, else an active roster member matched by name. Catches a
+ *  renamed roster pick whose typed namesake would still merge onto the same
+ *  member. Falls back to duplicatePlayerName for two typed names with no roster
+ *  entry. Returns the name of the second colliding player, or null. */
+export function duplicateRosterName(
+  players: Pick<Player, 'name' | 'rosterId'>[],
+  roster: RosterPlayer[],
+): string | null {
+  const byName = new Map(roster.filter((r) => !r.deletedAt).map((r) => [nameKey(r.name), r.id]))
+  const seen = new Set<string>()
+  for (const p of players) {
+    const rid = p.rosterId ?? byName.get(nameKey(p.name))
+    if (!rid) continue
+    if (seen.has(rid)) return p.name
+    seen.add(rid)
+  }
+  return duplicatePlayerName(players)
+}
+
 export type NameClash =
   | { kind: 'player' }
   | { kind: 'roster'; player: RosterPlayer }

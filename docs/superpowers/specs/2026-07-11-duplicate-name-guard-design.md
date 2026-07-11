@@ -97,9 +97,14 @@ default-name behavior.
 
 ### Start-button guard
 
-A final safety net that also catches collisions created by **inline-editing** an
-existing player's name (which bypasses the add field). When `club != null`,
-compute whether any two current players share a `nameKey`. If so:
+A final safety net that collision-detects on the **club member each player will
+resolve to on finish** — a player's own `rosterId`, else an active-roster name
+match — mirroring the server's `mergeRoster` (`duplicateRosterName` in
+`src/game/names.ts`). This also catches a collision created by
+**inline-renaming** a roster pick so its typed namesake would still merge onto
+the same member on finish, not just two players sharing a literal name today.
+When `club != null`, if any two players resolve to the same club member (or, for
+two typed names with no roster match, share a `nameKey`):
 
 - Disable **Start** (in addition to the existing `players.length === 0`
   condition).
