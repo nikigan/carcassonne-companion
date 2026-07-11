@@ -172,13 +172,13 @@ export function PlayerSetup({
               {pickable.length === 0 ? (
                 <p className="text-xs text-fg/40">{t.rosterEmpty}</p>
               ) : (
-                <div className="flex flex-wrap gap-2">
+                <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
                   {pickable.map((rp) => (
                     <button
                       key={rp.id}
                       type="button"
                       onClick={() => pickRoster(rp)}
-                      className="min-h-[44px] rounded-full bg-overlay/10 px-4 text-sm font-medium hover:bg-overlay/15 active:scale-95"
+                      className="min-h-[44px] shrink-0 whitespace-nowrap rounded-full bg-overlay/10 px-4 text-sm font-medium hover:bg-overlay/15 active:scale-95"
                     >
                       + {rp.name}
                     </button>
