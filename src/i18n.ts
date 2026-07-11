@@ -224,6 +224,9 @@ export interface Strings {
   notInClubHint: string
   rosterPickHint: string
   rosterEmpty: string
+  nameInGameError: (name: string) => string
+  nameInRosterHint: (name: string) => string
+  duplicateNamesError: (name: string) => string
   leaderboardTab: string
   historyTab: string
   rosterTab: string
@@ -469,6 +472,9 @@ const en: Strings = {
   notInClubHint: 'Create or join a club to pick saved players and keep a leaderboard.',
   rosterPickHint: 'Tap a saved player to add them, or type a new name.',
   rosterEmpty: 'No saved players yet.',
+  nameInGameError: (name) => `${name} is already playing — choose a different name.`,
+  nameInRosterHint: (name) => `${name} is in your club:`,
+  duplicateNamesError: (name) => `Two players are named "${name}" — names must be unique in a club.`,
   leaderboardTab: 'Leaderboard',
   historyTab: 'History',
   rosterTab: 'Players',
@@ -719,6 +725,9 @@ const ru: Strings = {
   notInClubHint: 'Создайте клуб или войдите, чтобы выбирать сохранённых игроков и вести таблицу лидеров.',
   rosterPickHint: 'Нажмите на сохранённого игрока, чтобы добавить его, или введите новое имя.',
   rosterEmpty: 'Пока нет сохранённых игроков.',
+  nameInGameError: (name) => `${name} уже в игре — выберите другое имя.`,
+  nameInRosterHint: (name) => `${name} есть в клубе:`,
+  duplicateNamesError: (name) => `Два игрока с именем «${name}» — в клубе имена должны быть уникальными.`,
   leaderboardTab: 'Таблица лидеров',
   historyTab: 'История',
   rosterTab: 'Игроки',
