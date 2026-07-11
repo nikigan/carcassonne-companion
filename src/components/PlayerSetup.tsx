@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Player } from '../types'
 import type { ExpansionConfig, ExpansionId } from '../expansions'
 import { contrastText, nextAvailableColor } from '../colors'
+import { classifyTypedName, duplicatePlayerName } from '../game/names'
 import { useI18n } from '../i18n'
 import { ColorPicker } from './ColorPicker'
 import { ExpansionPicker } from './ExpansionPicker'
@@ -49,6 +50,14 @@ export function PlayerSetup({
   const [joinCode, setJoinCode] = useState('')
   const [scanning, setScanning] = useState(false)
 
+  // Club games forbid duplicate player names (they double-count in the
+  // leaderboard when they resolve to one roster player). `clash` gates the Add
+  // field for the currently-typed name; `dupName` gates Start (catches inline
+  // renames that bypass the Add field). Both are inert when no club is active.
+  const clash = club ? classifyTypedName(name, players, club.roster) : null
+  const dupName = club ? duplicatePlayerName(players) : null
+  const addBlocked = clash !== null
+
   // The action bar is fixed to the viewport bottom; reserve exactly its height
   // (it varies by language, wrapping, the safe-area inset, and whether the join
   // controls show) so the scrollable content — the last expansions — is never
@@ -66,6 +75,7 @@ export function PlayerSetup({
   }, [inRoom])
 
   const submit = () => {
+    if (addBlocked) return
     onAdd(name.trim() || t.defaultPlayerName(players.length + 1), color)
     setName('')
     // Advance to the next free color so back-to-back adds don't collide.
@@ -183,16 +193,34 @@ export function PlayerSetup({
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && submit()}
               placeholder={t.playerNamePlaceholder}
-              className="min-w-0 flex-1 rounded-lg bg-field px-3 py-2 text-base outline-none ring-1 ring-line/10 focus:ring-line/30"
+              className={`min-w-0 flex-1 rounded-lg bg-field px-3 py-2 text-base outline-none ring-1 focus:ring-line/30 ${addBlocked ? 'ring-red-500/50' : 'ring-line/10'}`}
             />
             <button
               type="button"
               onClick={submit}
-              className="shrink-0 rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-white transition hover:bg-emerald-400 active:scale-95"
+              disabled={addBlocked}
+              className="shrink-0 rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-white transition enabled:hover:bg-emerald-400 enabled:active:scale-95 disabled:opacity-40"
             >
               {t.add}
             </button>
           </div>
+          {clash?.kind === 'player' && (
+            <p className="mb-3 text-xs text-red-600 dark:text-red-400">
+              {t.nameInGameError(name.trim())}
+            </p>
+          )}
+          {clash?.kind === 'roster' && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-fg/60">
+              <span>{t.nameInRosterHint(clash.player.name)}</span>
+              <button
+                type="button"
+                onClick={() => { pickRoster(clash.player); setName('') }}
+                className="min-h-[36px] shrink-0 rounded-full bg-overlay/10 px-3 font-medium hover:bg-overlay/15 active:scale-95"
+              >
+                + {clash.player.name}
+              </button>
+            </div>
+          )}
           <ColorPicker value={color} onChange={setColor} usedHexes={usedHexes} />
         </div>
       </div>
@@ -211,10 +239,15 @@ export function PlayerSetup({
         className="fixed inset-x-0 bottom-0 border-t border-line/10 bg-canvas/90 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur"
       >
         <div className="mx-auto w-full max-w-md space-y-2">
+          {dupName && (
+            <p className="text-center text-xs text-red-600 dark:text-red-400">
+              {t.duplicateNamesError(dupName)}
+            </p>
+          )}
           <button
             type="button"
             onClick={onStart}
-            disabled={players.length === 0}
+            disabled={players.length === 0 || dupName !== null}
             className="block w-full rounded-xl bg-amber-500 py-3 text-lg font-bold text-gray-900 transition enabled:hover:bg-amber-400 enabled:active:scale-[0.98] disabled:opacity-40"
           >
             {t.startGame}
