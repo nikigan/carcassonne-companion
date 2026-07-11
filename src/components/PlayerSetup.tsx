@@ -7,6 +7,7 @@ import { useI18n } from '../i18n'
 import { ColorPicker } from './ColorPicker'
 import { ExpansionPicker } from './ExpansionPicker'
 import { QrScanModal } from './QrScanModal'
+import { useDragScroll } from './useDragScroll'
 
 interface Props {
   players: Player[]
@@ -57,6 +58,7 @@ export function PlayerSetup({
   const clash = club ? classifyTypedName(name, players, club.roster) : null
   const dupName = club ? duplicateRosterName(players, club.roster) : null
   const addBlocked = clash !== null
+  const panRef = useDragScroll<HTMLDivElement>()
 
   // The action bar is fixed to the viewport bottom; reserve exactly its height
   // (it varies by language, wrapping, the safe-area inset, and whether the join
@@ -172,7 +174,10 @@ export function PlayerSetup({
               {pickable.length === 0 ? (
                 <p className="text-xs text-fg/40">{t.rosterEmpty}</p>
               ) : (
-                <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+                <div
+                  ref={panRef}
+                  className="no-scrollbar -mx-1 flex cursor-grab gap-2 overflow-x-auto px-1 select-none"
+                >
                   {pickable.map((rp) => (
                     <button
                       key={rp.id}
