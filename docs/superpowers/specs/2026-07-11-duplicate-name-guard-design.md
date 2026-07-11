@@ -98,11 +98,14 @@ default-name behavior.
 ### Start-button guard
 
 A final safety net that collision-detects on the **club member each player will
-resolve to on finish** — a player's own `rosterId`, else an active-roster name
-match — mirroring the server's `mergeRoster` (`duplicateRosterName` in
-`src/game/names.ts`). This also catches a collision created by
-**inline-renaming** a roster pick so its typed namesake would still merge onto
-the same member on finish, not just two players sharing a literal name today.
+resolve to on finish** — a player's own `rosterId` *when it belongs to this
+club's roster* (the server's `mergeRoster` `byId.has` guard), else an
+active-roster name match — mirroring the server's `mergeRoster`
+(`duplicateRosterName` in `src/game/names.ts`). This also catches a collision
+created by **inline-renaming** a roster pick so its typed namesake would still
+merge onto the same member on finish, and a **foreign `rosterId`** carried over
+from another club before a mid-setup club switch (which the server re-resolves
+by name) — not just two players sharing a literal name today.
 When `club != null`, if any two players resolve to the same club member (or, for
 two typed names with no roster match, share a `nameKey`):
 

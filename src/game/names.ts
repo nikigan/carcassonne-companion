@@ -19,18 +19,22 @@ export function duplicatePlayerName(players: Pick<Player, 'name'>[]): string | n
 
 /** Like duplicatePlayerName, but collision-detects on the club member a player
  *  will RESOLVE to on finish — mirroring the server's mergeRoster: a player's
- *  own rosterId, else an active roster member matched by name. Catches a
- *  renamed roster pick whose typed namesake would still merge onto the same
- *  member. Falls back to duplicatePlayerName for two typed names with no roster
- *  entry. Returns the name of the second colliding player, or null. */
+ *  own rosterId *only when it belongs to this roster* (mergeRoster's `byId.has`
+ *  guard), else an active roster member matched by name. A foreign rosterId
+ *  (e.g. carried over from another club before a mid-setup club switch) is
+ *  re-resolved by name, just as the server does. Catches a renamed roster pick
+ *  whose typed namesake would still merge onto the same member. Falls back to
+ *  duplicatePlayerName for two typed names with no roster entry. Returns the
+ *  name of the second colliding player, or null. */
 export function duplicateRosterName(
   players: Pick<Player, 'name' | 'rosterId'>[],
   roster: RosterPlayer[],
 ): string | null {
   const byName = new Map(roster.filter((r) => !r.deletedAt).map((r) => [nameKey(r.name), r.id]))
+  const knownIds = new Set(roster.map((r) => r.id))
   const seen = new Set<string>()
   for (const p of players) {
-    const rid = p.rosterId ?? byName.get(nameKey(p.name))
+    const rid = p.rosterId && knownIds.has(p.rosterId) ? p.rosterId : byName.get(nameKey(p.name))
     if (!rid) continue
     if (seen.has(rid)) return p.name
     seen.add(rid)

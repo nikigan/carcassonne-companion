@@ -67,4 +67,10 @@ describe('duplicateRosterName', () => {
   it('treats two typed names matching a soft-deleted roster member as typed namesakes', () => {
     expect(duplicateRosterName([player('Old'), player('old')], rosterList)).toBe('Old')
   })
+  it('re-resolves a foreign rosterId by name, catching a cross-club collision', () => {
+    // P1 carries rosterId 'rA1' from another club (not in this roster); on finish
+    // the server drops the unknown id and re-matches by name to this club's Alice
+    // (r1) — the same member P2 explicitly holds. The guard must catch it.
+    expect(duplicateRosterName([player('Alice', 'rA1'), player('Bob', 'r1')], rosterList)).toBe('Bob')
+  })
 })
