@@ -10,6 +10,7 @@ import type { ColorKey } from './colors'
 import type { ExpansionId } from './expansions'
 import {
   ANIMAL_EMOJI,
+  BARN_EMOJI,
   CATHEDRAL_EMOJI,
   FEATURE_EMOJI,
   GOODS_EMOJI,
@@ -95,6 +96,8 @@ export interface Strings {
   roadHint: string
   cityHint: string
   cloisterHint: string
+  gardenHint: string
+  abbeyHint: string
   fieldHint: string
   currentScore: (score: number) => string
   addPoints: (n: number) => string
@@ -107,6 +110,7 @@ export interface Strings {
   inn: string
   cathedral: string
   pig: string
+  barn: string
   castleValue: string
   castleHint: string
   useRecentScore: string
@@ -300,6 +304,8 @@ const en: Strings = {
     acrobats: 'Acrobats',
     ringmaster: 'Ringmaster',
     fairy: 'Fairy',
+    garden: 'Garden',
+    abbey: 'Abbey',
   },
   tiles: 'Tiles',
   pennants: 'Coat of arms',
@@ -311,8 +317,10 @@ const en: Strings = {
   cityHint:
     'Completed: 2 per tile + 2 per coat of arms. Cathedral: 3 each when completed, 0 if not.',
   cloisterHint: '1 for the monastery + 1 per surrounding tile (max 9).',
+  gardenHint: '1 for the garden + 1 per surrounding tile (max 9), like a monastery.',
+  abbeyHint: '1 for the abbey + 1 per surrounding tile (max 9), like a monastery.',
   fieldHint:
-    'Game end: 3 points per completed city it borders (4 with a pig), +1 per adjacent castle.',
+    'Game end: 3 points per completed city it borders (4 with a pig or barn), +1 per adjacent castle.',
   currentScore: (score) => `Current: ${score} ${pluralEn(score, 'pt', 'pts')}`,
   addPoints: (n) => `Add ${n} ${pluralEn(n, 'point', 'points')}`,
   points: 'Points',
@@ -323,6 +331,7 @@ const en: Strings = {
   inn: 'Inn',
   cathedral: 'Cathedral',
   pig: 'Pig',
+  barn: 'Barn',
   castleValue: 'Feature value',
   castleHint:
     'Scores the points of the completed feature that triggered the castle.',
@@ -382,6 +391,8 @@ const en: Strings = {
     messages: 'The Messengers',
     mageWitch: 'The Mage & Witch',
     circus: 'Circus & Artists',
+    abbot: 'The Abbot',
+    abbeyMayor: 'Abbey & Mayor',
   },
   expansionDescriptions: {
     innsCathedrals: 'Inns on roads, cathedrals in cities.',
@@ -392,6 +403,8 @@ const en: Strings = {
     messages: 'Auto-alerts message tiles (manual points).',
     mageWitch: 'Mage boosts and witch halves a road or city.',
     circus: 'Big Top animals, acrobats and the ringmaster.',
+    abbot: 'Gardens, scored like a monastery.',
+    abbeyMayor: 'Abbey tiles and barns.',
   },
 
   scoreBtn: 'Score',
@@ -552,6 +565,8 @@ const ru: Strings = {
     acrobats: 'Акробаты',
     ringmaster: 'Директор',
     fairy: 'Фея',
+    garden: 'Сад',
+    abbey: 'Аббатство',
   },
   tiles: 'Тайлы',
   pennants: 'Щиты',
@@ -565,8 +580,12 @@ const ru: Strings = {
     'Завершённый: 2 за тайл + 2 за щит. С собором: по 3 если завершён, иначе 0.',
   cloisterHint:
     '1 за монастырь + 1 за каждый соседний тайл (максимум 9).',
+  gardenHint:
+    '1 за сад + 1 за каждый соседний тайл (максимум 9), как монастырь.',
+  abbeyHint:
+    '1 за аббатство + 1 за каждый соседний тайл (максимум 9), как монастырь.',
   fieldHint:
-    'В конце игры: 3 очка за каждый завершённый город рядом (4 со свиньёй), +1 за каждый соседний замок.',
+    'В конце игры: 3 очка за каждый завершённый город рядом (4 со свиньёй или амбаром), +1 за каждый соседний замок.',
   currentScore: (score) =>
     `Сейчас: ${score} ${pluralRu(score, ['очко', 'очка', 'очков'])}`,
   addPoints: (n) =>
@@ -579,6 +598,7 @@ const ru: Strings = {
   inn: 'Трактир',
   cathedral: 'Собор',
   pig: 'Свинья',
+  barn: 'Амбар',
   castleValue: 'Очки объекта',
   castleHint: 'Начисляет очки завершённого объекта, который активировал замок.',
   useRecentScore: 'Выбрать из недавних',
@@ -637,6 +657,8 @@ const ru: Strings = {
     messages: 'Гонцы',
     mageWitch: 'Маг и ведьма',
     circus: 'Цирк',
+    abbot: 'Аббат',
+    abbeyMayor: 'Аббатство и мэр',
   },
   expansionDescriptions: {
     innsCathedrals: 'Трактиры на дорогах, соборы в городах.',
@@ -647,6 +669,8 @@ const ru: Strings = {
     messages: 'Оповещает о тайлах посланий (очки вручную).',
     mageWitch: 'Маг усиливает, ведьма уменьшает дорогу или город.',
     circus: 'Животные шатра, акробаты и директор цирка.',
+    abbot: 'Сады, считаются как монастырь.',
+    abbeyMayor: 'Тайлы аббатств и амбары.',
   },
 
   scoreBtn: 'Счёт',
@@ -806,10 +830,18 @@ function formatEn(d: ScoreDescriptor): string {
       return d.completed
         ? `${FEATURE_EMOJI.cloister} Monastery completed (9)`
         : `${FEATURE_EMOJI.cloister} Monastery (${d.surrounding} surrounding ${pluralEn(d.surrounding, 'tile', 'tiles')})`
+    case 'garden':
+      return `${FEATURE_EMOJI.garden} Garden (${d.surrounding} surrounding ${pluralEn(d.surrounding, 'tile', 'tiles')})`
+    case 'abbey':
+      return d.completed
+        ? `${FEATURE_EMOJI.abbey} Abbey completed (9)`
+        : `${FEATURE_EMOJI.abbey} Abbey (${d.surrounding} surrounding ${pluralEn(d.surrounding, 'tile', 'tiles')})`
     case 'field': {
-      const pig = d.pig ? ` ${PIG_EMOJI}` : ''
       const castles = d.castles > 0 ? `, ${d.castles} ${FEATURE_EMOJI.castle}` : ''
-      return `${FEATURE_EMOJI.field} Field${pig} (${d.cities} completed ${pluralEn(d.cities, 'city', 'cities')}${castles})`
+      const cities = `${d.cities} completed ${pluralEn(d.cities, 'city', 'cities')}${castles}`
+      if (d.barn) return `${BARN_EMOJI} Barn (${cities})`
+      const pig = d.pig ? ` ${PIG_EMOJI}` : ''
+      return `${FEATURE_EMOJI.field} Field${pig} (${cities})`
     }
     case 'castle':
       return `${FEATURE_EMOJI.castle} Castle (${d.value})`
@@ -859,10 +891,18 @@ function formatRu(d: ScoreDescriptor): string {
       return d.completed
         ? `${FEATURE_EMOJI.cloister} Монастырь завершён (9)`
         : `${FEATURE_EMOJI.cloister} Монастырь (${d.surrounding} ${pluralRu(d.surrounding, ['тайл', 'тайла', 'тайлов'])} вокруг)`
+    case 'garden':
+      return `${FEATURE_EMOJI.garden} Сад (${d.surrounding} ${pluralRu(d.surrounding, ['тайл', 'тайла', 'тайлов'])} вокруг)`
+    case 'abbey':
+      return d.completed
+        ? `${FEATURE_EMOJI.abbey} Аббатство завершено (9)`
+        : `${FEATURE_EMOJI.abbey} Аббатство (${d.surrounding} ${pluralRu(d.surrounding, ['тайл', 'тайла', 'тайлов'])} вокруг)`
     case 'field': {
-      const pig = d.pig ? ` ${PIG_EMOJI}` : ''
       const castles = d.castles > 0 ? `, ${d.castles} ${FEATURE_EMOJI.castle}` : ''
-      return `${FEATURE_EMOJI.field} Поле${pig} (${d.cities} ${pluralRu(d.cities, ['завершённый город', 'завершённых города', 'завершённых городов'])}${castles})`
+      const cities = `${d.cities} ${pluralRu(d.cities, ['завершённый город', 'завершённых города', 'завершённых городов'])}${castles}`
+      if (d.barn) return `${BARN_EMOJI} Амбар (${cities})`
+      const pig = d.pig ? ` ${PIG_EMOJI}` : ''
+      return `${FEATURE_EMOJI.field} Поле${pig} (${cities})`
     }
     case 'castle':
       return `${FEATURE_EMOJI.castle} Замок (${d.value})`

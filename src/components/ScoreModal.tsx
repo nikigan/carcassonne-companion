@@ -12,6 +12,7 @@ import { formatDescriptor, useI18n } from '../i18n'
 import {
   ANIMAL_EMOJI,
   ANIMAL_VALUE,
+  BARN_EMOJI,
   CATHEDRAL_EMOJI,
   FAIRY_FEATURE_BONUS,
   FAIRY_TURN_BONUS,
@@ -181,6 +182,8 @@ function PresetForms({
     'road',
     'city',
     'cloister',
+    ...(expansions.abbot ? (['garden'] as const) : []),
+    ...(expansions.abbeyMayor ? (['abbey'] as const) : []),
     'field',
     ...(expansions.bridgesCastlesBazaars ? (['castle'] as const) : []),
     ...(expansions.messages && !endgame ? (['message'] as const) : []),
@@ -229,11 +232,14 @@ function PresetForms({
         />
       )}
       {active === 'cloister' && <CloisterForm onApply={onApply} />}
+      {active === 'garden' && <GardenForm onApply={onApply} />}
+      {active === 'abbey' && <AbbeyForm onApply={onApply} />}
       {active === 'field' && (
         <FieldForm
           onApply={onApply}
           tradersBuilders={expansions.tradersBuilders}
           bridgesCastlesBazaars={expansions.bridgesCastlesBazaars}
+          abbeyMayor={expansions.abbeyMayor}
         />
       )}
       {active === 'castle' && (
@@ -495,19 +501,68 @@ function CloisterForm({ onApply }: { onApply: ApplyFn }) {
   )
 }
 
+// The abbot's garden scores exactly like a monastery (1 + surrounding, max 9),
+// but is always taken at its current size, so there's no separate "completed".
+function GardenForm({ onApply }: { onApply: ApplyFn }) {
+  const { t } = useI18n()
+  const [surrounding, setSurrounding] = useState(8)
+  return (
+    <div>
+      <NumberField
+        label={t.surroundingTiles}
+        value={surrounding}
+        onChange={(n) => setSurrounding(Math.min(8, n))}
+      />
+      <p className="mt-1 text-xs text-fg/40">{t.gardenHint}</p>
+      <ApplyBar
+        amount={scoreCloister(surrounding, surrounding >= 8)}
+        desc={{ kind: 'garden', surrounding }}
+        onApply={onApply}
+      />
+    </div>
+  )
+}
+
+// An abbey tile scores like a monastery, completed toggle and all.
+function AbbeyForm({ onApply }: { onApply: ApplyFn }) {
+  const { t } = useI18n()
+  const [surrounding, setSurrounding] = useState(8)
+  const completed = surrounding >= 8
+  return (
+    <div>
+      <NumberField
+        label={t.surroundingTiles}
+        value={surrounding}
+        onChange={(n) => setSurrounding(Math.min(8, n))}
+      />
+      <p className="mt-1 text-xs text-fg/40">{t.abbeyHint}</p>
+      <ApplyBar
+        amount={scoreCloister(surrounding, completed)}
+        desc={{ kind: 'abbey', surrounding, completed }}
+        onApply={onApply}
+      />
+    </div>
+  )
+}
+
 function FieldForm({
   onApply,
   tradersBuilders,
   bridgesCastlesBazaars,
+  abbeyMayor,
 }: {
   onApply: ApplyFn
   tradersBuilders: boolean
   bridgesCastlesBazaars: boolean
+  abbeyMayor: boolean
 }) {
   const { t } = useI18n()
   const [cities, setCities] = useState(1)
   const [pig, setPig] = useState(false)
+  const [barn, setBarn] = useState(false)
   const [castles, setCastles] = useState(0)
+  // The pig boosts a farmer's field; the barn is a different player scoring the
+  // same field. One entry is one or the other, so keep them mutually exclusive.
   return (
     <div>
       <NumberField label={t.completedCities} value={cities} onChange={setCities} />
@@ -520,12 +575,29 @@ function FieldForm({
         />
       )}
       {tradersBuilders && (
-        <Toggle label={`${PIG_EMOJI} ${t.pig}`} checked={pig} onChange={setPig} />
+        <Toggle
+          label={`${PIG_EMOJI} ${t.pig}`}
+          checked={pig}
+          onChange={(v) => {
+            setPig(v)
+            if (v) setBarn(false)
+          }}
+        />
+      )}
+      {abbeyMayor && (
+        <Toggle
+          label={`${BARN_EMOJI} ${t.barn}`}
+          checked={barn}
+          onChange={(v) => {
+            setBarn(v)
+            if (v) setPig(false)
+          }}
+        />
       )}
       <p className="mt-1 text-xs text-fg/40">{t.fieldHint}</p>
       <ApplyBar
-        amount={scoreField(cities, pig, castles)}
-        desc={{ kind: 'field', cities, pig, castles }}
+        amount={scoreField(cities, pig, castles, barn)}
+        desc={{ kind: 'field', cities, pig, castles, barn }}
         onApply={onApply}
       />
     </div>

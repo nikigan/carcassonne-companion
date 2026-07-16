@@ -3,9 +3,11 @@ import type { CircusAnimal, GoodType, MagicFigure } from './types'
 /**
  * Carcassonne scoring math (base game + Inns & Cathedrals, Traders & Builders,
  * the Castle from Bridges, Castles & Bazaars, Gold Mines, The Messages, the
- * Mage & Witch, and Circus & Artists). These compute point values only;
- * human-readable labels are produced by the i18n layer from a ScoreDescriptor
- * so they can be localized.
+ * Mage & Witch, Circus & Artists, the Abbot's gardens, and Abbey & Mayor's
+ * abbeys and barns). These compute point values only; human-readable labels are
+ * produced by the i18n layer from a ScoreDescriptor so they can be localized.
+ * Gardens and abbeys score exactly like a monastery, so they reuse
+ * `scoreCloister` rather than duplicating it.
  */
 
 export type FeatureType =
@@ -20,6 +22,8 @@ export type FeatureType =
   | 'acrobats'
   | 'ringmaster'
   | 'fairy'
+  | 'garden'
+  | 'abbey'
 
 /** Emoji shown for each game feature (and for manual adjustments). */
 export const FEATURE_EMOJI: Record<FeatureType | 'manual', string> = {
@@ -34,6 +38,8 @@ export const FEATURE_EMOJI: Record<FeatureType | 'manual', string> = {
   acrobats: '🤸',
   ringmaster: '🎩',
   fairy: '🧚',
+  garden: '🌷',
+  abbey: '🏛️',
   manual: '✏️',
 }
 
@@ -41,6 +47,7 @@ export const FEATURE_EMOJI: Record<FeatureType | 'manual', string> = {
 export const INN_EMOJI = '🍺'
 export const CATHEDRAL_EMOJI = '✝️'
 export const PIG_EMOJI = '🐷'
+export const BARN_EMOJI = '🚜'
 export const MAGE_EMOJI = '🧙'
 export const WITCH_EMOJI = '🧹'
 
@@ -93,11 +100,17 @@ export function scoreCloister(surrounding: number, completed: boolean): number {
 
 /**
  * Field (game end): 3 points for each completed city the field borders, or 4
- * if the player has a pig in that field (Traders & Builders). Each adjacent
- * castle (Bridges, Castles & Bazaars) adds a flat 1 point.
+ * if the player has a pig in that field (Traders & Builders) — or if the field
+ * is scored by a barn (Abbey & Mayor), which likewise pays 4 per completed
+ * city. Each adjacent castle (Bridges, Castles & Bazaars) adds a flat 1 point.
  */
-export function scoreField(cities: number, pig: boolean, castles: number): number {
-  return clamp(cities) * (pig ? 4 : 3) + clamp(castles)
+export function scoreField(
+  cities: number,
+  pig: boolean,
+  castles: number,
+  barn = false,
+): number {
+  return clamp(cities) * (pig || barn ? 4 : 3) + clamp(castles)
 }
 
 /** Castle (Bridges, Castles & Bazaars): scores the value of the feature that triggered it. */

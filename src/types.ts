@@ -68,7 +68,9 @@ export type ScoreDescriptor =
       magic: MagicFigure
     }
   | { kind: 'cloister'; surrounding: number; completed: boolean }
-  | { kind: 'field'; cities: number; pig: boolean; castles: number }
+  | { kind: 'garden'; surrounding: number }
+  | { kind: 'abbey'; surrounding: number; completed: boolean }
+  | { kind: 'field'; cities: number; pig: boolean; castles: number; barn: boolean }
   | { kind: 'castle'; value: number }
   | { kind: 'gold'; ingots: number }
   | { kind: 'message'; points: number }
