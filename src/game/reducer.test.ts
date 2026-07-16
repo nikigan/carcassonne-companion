@@ -91,6 +91,36 @@ describe('applyAction', () => {
     expect(s3).toEqual(s2)
   })
 
+  it('copyEntry copies desc + amount to each target and adds to their score', () => {
+    const s0 = gameWith([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+    const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 8, desc: { kind: 'city', tiles: 4, pennants: 0, completed: true, cathedral: false, magic: 'none' }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'e1', targetIds: ['b', 'c'], timestamp: 2 })
+    expect(s2.players.find((p) => p.id === 'b')!.score).toBe(8)
+    expect(s2.players.find((p) => p.id === 'c')!.score).toBe(8)
+    expect(s2.players.find((p) => p.id === 'a')!.score).toBe(8) // source untouched
+    expect(s2.log[0]).toMatchObject({ id: 'cp-0', playerId: 'b', amount: 8, desc: { kind: 'city' } })
+    expect(s2.log[1]).toMatchObject({ id: 'cp-1', playerId: 'c', amount: 8 })
+    expect(s2.log).toHaveLength(3)
+  })
+
+  it('copyEntry ignores unknown or empty targets', () => {
+    const s0 = gameWith([{ id: 'a' }, { id: 'b' }])
+    const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 4, desc: { kind: 'castle', value: 4 }, timestamp: 1 })
+    const sUnknown = applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'e1', targetIds: ['ghost'], timestamp: 2 })
+    expect(sUnknown).toEqual(s1)
+    const sEmpty = applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'e1', targetIds: [], timestamp: 2 })
+    expect(sEmpty).toEqual(s1)
+  })
+
+  it('copyEntry produces independent copies — cancelling the source leaves them intact', () => {
+    const s0 = gameWith([{ id: 'a' }, { id: 'b' }])
+    const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 6, desc: { kind: 'castle', value: 6 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'e1', targetIds: ['b'], timestamp: 2 })
+    const s3 = applyAction(s2, { type: 'setEntryCancelled', entryId: 'e1', cancelled: true })
+    expect(s3.players.find((p) => p.id === 'b')!.score).toBe(6) // copy unaffected
+    expect(s3.log.find((e) => e.id === 'cp-0')!.cancelled).toBeUndefined()
+  })
+
   it('scoreTradeGoods awards majorities with deterministic entry ids; ties shared', () => {
     const s0: GameState = { ...gameWith([{ id: 'a' }, { id: 'b' }]) }
     s0.players[0].goods = { wine: 3, grain: 1, cloth: 0 }

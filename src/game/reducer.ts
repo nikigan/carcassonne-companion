@@ -37,6 +37,7 @@ export type GameAction =
   | { type: 'scoreGoldIngots'; id: string; timestamp: number }
   | { type: 'undoEntry'; entryId: string }
   | { type: 'setEntryCancelled'; entryId: string; cancelled: boolean }
+  | { type: 'copyEntry'; id: string; entryId: string; targetIds: string[]; timestamp: number }
   | { type: 'resetScores' }
   | { type: 'newGame' }
   // The Messengers (📜). The badge set is synced state; these mutate it.
@@ -186,6 +187,25 @@ export function applyAction(s: GameState, action: GameAction): GameState {
           p.id === entry.playerId ? { ...p, score: p.score + delta } : p),
         log: s.log.map((e) =>
           e.id === action.entryId ? { ...e, cancelled: action.cancelled } : e),
+      }
+    }
+    case 'copyEntry': {
+      const src = s.log.find((e) => e.id === action.entryId)
+      if (!src) return s
+      const targets = action.targetIds.filter((id) => s.players.some((p) => p.id === id))
+      if (targets.length === 0) return s
+      const entries: ScoreEntry[] = targets.map((playerId, i) => ({
+        id: `${action.id}-${i}`,
+        playerId,
+        amount: src.amount,
+        desc: { ...src.desc },
+        timestamp: action.timestamp,
+      }))
+      const add = new Map(entries.map((e) => [e.playerId, e.amount]))
+      return {
+        ...s,
+        players: s.players.map((p) => ({ ...p, score: p.score + (add.get(p.id) ?? 0) })),
+        log: [...entries, ...s.log],
       }
     }
     case 'undoEntry': {
