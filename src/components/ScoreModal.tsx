@@ -60,7 +60,7 @@ interface Props {
   onRecordTokens: (delta: TokenDelta) => void
 }
 
-type Tab = 'preset' | 'goods' | 'manual'
+type Tab = 'preset' | 'goods' | 'manual' | 'recent'
 
 /** Modal for adding points to a player via Carcassonne presets or manual entry. */
 export function ScoreModal({
@@ -82,12 +82,14 @@ export function ScoreModal({
   }
 
   const showGoodsTab = expansions.tradersBuilders || expansions.goldMines
+  const showRecentTab = recentFeatures.length > 0
   const tabs: { key: Tab; label: string }[] = [
     { key: 'preset', label: t.featuresTab },
     ...(showGoodsTab
       ? [{ key: 'goods' as const, label: `${GOODS_EMOJI.wine} ${t.goodsTab}` }]
       : []),
     { key: 'manual', label: `${FEATURE_EMOJI.manual} ${t.manualTab}` },
+    ...(showRecentTab ? [{ key: 'recent' as const, label: t.recentTab }] : []),
   ]
 
   return (
@@ -156,6 +158,9 @@ export function ScoreModal({
           />
         )}
         {tab === 'manual' && <ManualForm onApply={apply} />}
+        {tab === 'recent' && showRecentTab && (
+          <RecentForm recentFeatures={recentFeatures} onApply={apply} />
+        )}
       </div>
     </div>
   )
@@ -630,6 +635,36 @@ function FieldForm({
   )
 }
 
+/** One tappable recent-score row: colored dot, player, descriptor, +amount.
+ *  `onPick` receives the entry so each caller chooses the descriptor to apply. */
+function RecentScoreButton({
+  entry,
+  onPick,
+}: {
+  entry: CastleEntry
+  onPick: (entry: CastleEntry) => void
+}) {
+  const { lang } = useI18n()
+  return (
+    <button
+      onClick={() => onPick(entry)}
+      className="flex w-full items-center gap-2.5 rounded-lg bg-overlay/5 px-3 py-2 text-left text-sm transition hover:bg-overlay/10 active:scale-[0.99]"
+    >
+      <span
+        className="h-2.5 w-2.5 shrink-0 rounded-full"
+        style={{ backgroundColor: entry.playerColor }}
+      />
+      <span className="font-medium">{entry.playerName}</span>
+      <span className="min-w-0 flex-1 truncate text-fg/50">
+        {formatDescriptor(entry.desc, lang)}
+      </span>
+      <span className="shrink-0 font-bold tabular-nums text-emerald-400">
+        +{entry.amount}
+      </span>
+    </button>
+  )
+}
+
 function CastleForm({
   onApply,
   recentFeatures,
@@ -637,7 +672,7 @@ function CastleForm({
   onApply: ApplyFn
   recentFeatures: CastleEntry[]
 }) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const [value, setValue] = useState(4)
   return (
     <div>
@@ -653,27 +688,40 @@ function CastleForm({
           <ul className="space-y-1.5">
             {recentFeatures.map((e) => (
               <li key={e.id}>
-                <button
-                  onClick={() => onApply(e.amount, { kind: 'castle', value: e.amount })}
-                  className="flex w-full items-center gap-2.5 rounded-lg bg-overlay/5 px-3 py-2 text-left text-sm transition hover:bg-overlay/10 active:scale-[0.99]"
-                >
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: e.playerColor }}
-                  />
-                  <span className="font-medium">{e.playerName}</span>
-                  <span className="min-w-0 flex-1 truncate text-fg/50">
-                    {formatDescriptor(e.desc, lang)}
-                  </span>
-                  <span className="shrink-0 font-bold tabular-nums text-emerald-400">
-                    +{e.amount}
-                  </span>
-                </button>
+                <RecentScoreButton
+                  entry={e}
+                  onPick={(x) => onApply(x.amount, { kind: 'castle', value: x.amount })}
+                />
               </li>
             ))}
           </ul>
         </div>
       )}
+    </div>
+  )
+}
+
+function RecentForm({
+  recentFeatures,
+  onApply,
+}: {
+  recentFeatures: CastleEntry[]
+  onApply: ApplyFn
+}) {
+  const { t } = useI18n()
+  return (
+    <div>
+      <p className="mb-3 text-xs text-fg/40">{t.recentTabHint}</p>
+      <ul className="space-y-1.5">
+        {recentFeatures.map((e) => (
+          <li key={e.id}>
+            <RecentScoreButton
+              entry={e}
+              onPick={(x) => onApply(x.amount, { ...x.desc })}
+            />
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
