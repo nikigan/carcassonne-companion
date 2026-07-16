@@ -121,6 +121,14 @@ describe('applyAction', () => {
     expect(s3.log.find((e) => e.id === 'cp-0')!.cancelled).toBeUndefined()
   })
 
+  it('copyEntry dedupes duplicate target ids — one copy, one score bump', () => {
+    const s0 = gameWith([{ id: 'a' }, { id: 'b' }])
+    const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 5, desc: { kind: 'castle', value: 5 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'e1', targetIds: ['b', 'b'], timestamp: 2 })
+    expect(s2.players.find((p) => p.id === 'b')!.score).toBe(5)
+    expect(s2.log.filter((e) => e.playerId === 'b')).toHaveLength(1)
+  })
+
   it('scoreTradeGoods awards majorities with deterministic entry ids; ties shared', () => {
     const s0: GameState = { ...gameWith([{ id: 'a' }, { id: 'b' }]) }
     s0.players[0].goods = { wine: 3, grain: 1, cloth: 0 }

@@ -192,7 +192,7 @@ export function applyAction(s: GameState, action: GameAction): GameState {
     case 'copyEntry': {
       const src = s.log.find((e) => e.id === action.entryId)
       if (!src) return s
-      const targets = action.targetIds.filter((id) => s.players.some((p) => p.id === id))
+      const targets = [...new Set(action.targetIds)].filter((id) => s.players.some((p) => p.id === id))
       if (targets.length === 0) return s
       const entries: ScoreEntry[] = targets.map((playerId, i) => ({
         id: `${action.id}-${i}`,
