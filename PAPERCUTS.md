@@ -1,0 +1,1 @@
+- 2026-07-16 [claude-opus-4-8] implementing mayor-and-abbot: fresh git worktree had no node_modules, so 'npm run build' failed with 'tsc: command not found' until 'npm install' was run first — expected, but worth knowing when landing in a new worktree.

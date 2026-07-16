@@ -1,11 +1,13 @@
-import type { CircusAnimal, GoodType, MagicFigure } from './types'
+import type { CircusAnimal, FieldMode, GoodType, MagicFigure } from './types'
 
 /**
  * Carcassonne scoring math (base game + Inns & Cathedrals, Traders & Builders,
  * the Castle from Bridges, Castles & Bazaars, Gold Mines, The Messages, the
- * Mage & Witch, and Circus & Artists). These compute point values only;
- * human-readable labels are produced by the i18n layer from a ScoreDescriptor
- * so they can be localized.
+ * Mage & Witch, Circus & Artists, the Abbot's gardens, and Abbey & Mayor's
+ * abbeys and barns). These compute point values only; human-readable labels are
+ * produced by the i18n layer from a ScoreDescriptor so they can be localized.
+ * Gardens and abbeys score exactly like a monastery, so they reuse
+ * `scoreCloister` rather than duplicating it.
  */
 
 export type FeatureType =
@@ -20,6 +22,8 @@ export type FeatureType =
   | 'acrobats'
   | 'ringmaster'
   | 'fairy'
+  | 'garden'
+  | 'abbey'
 
 /** Emoji shown for each game feature (and for manual adjustments). */
 export const FEATURE_EMOJI: Record<FeatureType | 'manual', string> = {
@@ -34,6 +38,8 @@ export const FEATURE_EMOJI: Record<FeatureType | 'manual', string> = {
   acrobats: '🤸',
   ringmaster: '🎩',
   fairy: '🧚',
+  garden: '🌷',
+  abbey: '🏛️',
   manual: '✏️',
 }
 
@@ -41,6 +47,7 @@ export const FEATURE_EMOJI: Record<FeatureType | 'manual', string> = {
 export const INN_EMOJI = '🍺'
 export const CATHEDRAL_EMOJI = '✝️'
 export const PIG_EMOJI = '🐷'
+export const BARN_EMOJI = '🚜'
 export const MAGE_EMOJI = '🧙'
 export const WITCH_EMOJI = '🧹'
 
@@ -92,12 +99,23 @@ export function scoreCloister(surrounding: number, completed: boolean): number {
 }
 
 /**
- * Field (game end): 3 points for each completed city the field borders, or 4
- * if the player has a pig in that field (Traders & Builders). Each adjacent
- * castle (Bridges, Castles & Bazaars) adds a flat 1 point.
+ * Field: points per completed city depend on the scoring mode (Abbey & Mayor):
+ * - `farmer`  — 3 per completed city, or 4 with a pig (Traders & Builders).
+ * - `barn`    — the barn owner's flat 4 per completed city; the pig never
+ *               applies to the barn.
+ * - `barnCut` — a farmer whose field was joined to a barn's field: a reduced
+ *               1 per completed city, or 2 with a pig.
+ * Each adjacent castle (Bridges, Castles & Bazaars) adds a flat 1 point on top.
  */
-export function scoreField(cities: number, pig: boolean, castles: number): number {
-  return clamp(cities) * (pig ? 4 : 3) + clamp(castles)
+export function scoreField(
+  cities: number,
+  pig: boolean,
+  castles: number,
+  mode: FieldMode = 'farmer',
+): number {
+  const perCity =
+    mode === 'barn' ? 4 : mode === 'barnCut' ? (pig ? 2 : 1) : pig ? 4 : 3
+  return clamp(cities) * perCity + clamp(castles)
 }
 
 /** Castle (Bridges, Castles & Bazaars): scores the value of the feature that triggered it. */

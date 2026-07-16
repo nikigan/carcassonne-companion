@@ -5,6 +5,16 @@ export type GoodType = 'wine' | 'grain' | 'cloth'
 /** Mage & Witch: the magic figure sitting on a road/city when it scores. */
 export type MagicFigure = 'none' | 'mage' | 'witch'
 
+/**
+ * Abbey & Mayor: how a field entry is scored.
+ * - `farmer`  — a normal farmer: 3 points per completed city (4 with a pig).
+ * - `barn`    — the barn owner's end-game score: a flat 4 per completed city
+ *               (the pig never applies to the barn).
+ * - `barnCut` — a farmer whose field was joined to a barn's field, scored at the
+ *               reduced rate of 1 per completed city (2 with a pig).
+ */
+export type FieldMode = 'farmer' | 'barn' | 'barnCut'
+
 /** Circus & Artists: the animal token revealed at the Big Top. */
 export type CircusAnimal =
   | 'elephant'
@@ -68,7 +78,9 @@ export type ScoreDescriptor =
       magic: MagicFigure
     }
   | { kind: 'cloister'; surrounding: number; completed: boolean }
-  | { kind: 'field'; cities: number; pig: boolean; castles: number }
+  | { kind: 'garden'; surrounding: number }
+  | { kind: 'abbey'; surrounding: number; completed: boolean }
+  | { kind: 'field'; cities: number; pig: boolean; castles: number; mode: FieldMode }
   | { kind: 'castle'; value: number }
   | { kind: 'gold'; ingots: number }
   | { kind: 'message'; points: number }
