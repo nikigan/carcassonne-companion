@@ -124,11 +124,13 @@ from the menu at game end via `goldRate`); The Messages (📜 manual point entry
 The Mage & Witch (🧙 mage adds, 🧹 witch halves a road/city); Circus & Artists
 (🎪 Big Top animals, 🤸 acrobats, 🎩 ringmaster); The Princess & the Dragon (🧚
 fairy: +1 each turn, +3 when a feature scores); The Abbot (🌷 garden — scores
-like a monastery); Abbey & Mayor (🏛️ abbey — scores like a monastery; 🚜 barn —
-a Field toggle paying 4/completed-city, mutually exclusive with the pig). Gardens
-and abbeys reuse `scoreCloister`; the barn reuses `scoreField`. The Mayor and
-Wagon are intentionally omitted — they change city majority / figure movement,
-never point totals.
+like a monastery); Abbey & Mayor (🏛️ abbey — scores like a monastery; 🚜 the
+Field form's scoring **mode** — farmer / barn / linked — where the barn owner
+scores a flat 4/completed-city and a farmer whose field is *joined to* a barn
+scores a reduced 1/city (2 with a pig); the pig applies to farmer modes only,
+never the barn). Gardens and abbeys reuse `scoreCloister`; the field modes are a
+`FieldMode` on `scoreField`. The Mayor and Wagon are intentionally omitted — they
+change city majority / figure movement, never point totals.
 
 ## Deployment
 

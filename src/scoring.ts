@@ -1,4 +1,4 @@
-import type { CircusAnimal, GoodType, MagicFigure } from './types'
+import type { CircusAnimal, FieldMode, GoodType, MagicFigure } from './types'
 
 /**
  * Carcassonne scoring math (base game + Inns & Cathedrals, Traders & Builders,
@@ -99,18 +99,23 @@ export function scoreCloister(surrounding: number, completed: boolean): number {
 }
 
 /**
- * Field (game end): 3 points for each completed city the field borders, or 4
- * if the player has a pig in that field (Traders & Builders) — or if the field
- * is scored by a barn (Abbey & Mayor), which likewise pays 4 per completed
- * city. Each adjacent castle (Bridges, Castles & Bazaars) adds a flat 1 point.
+ * Field: points per completed city depend on the scoring mode (Abbey & Mayor):
+ * - `farmer`  — 3 per completed city, or 4 with a pig (Traders & Builders).
+ * - `barn`    — the barn owner's flat 4 per completed city; the pig never
+ *               applies to the barn.
+ * - `barnCut` — a farmer whose field was joined to a barn's field: a reduced
+ *               1 per completed city, or 2 with a pig.
+ * Each adjacent castle (Bridges, Castles & Bazaars) adds a flat 1 point on top.
  */
 export function scoreField(
   cities: number,
   pig: boolean,
   castles: number,
-  barn = false,
+  mode: FieldMode = 'farmer',
 ): number {
-  return clamp(cities) * (pig || barn ? 4 : 3) + clamp(castles)
+  const perCity =
+    mode === 'barn' ? 4 : mode === 'barnCut' ? (pig ? 2 : 1) : pig ? 4 : 3
+  return clamp(cities) * perCity + clamp(castles)
 }
 
 /** Castle (Bridges, Castles & Bazaars): scores the value of the feature that triggered it. */

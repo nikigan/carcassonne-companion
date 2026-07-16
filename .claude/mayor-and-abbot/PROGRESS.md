@@ -32,9 +32,24 @@ entries. No new scoring math — all reuse existing formulas.
 ## Done
 Feature complete and verified. Two expansion toggles added:
 - **The Abbot** → 🌷 Garden feature (monastery math)
-- **Abbey & Mayor** → 🏛️ Abbey feature (monastery math) + 🚜 Barn field toggle (4/city)
-No new scoring formulas — all reuse `scoreCloister` / `scoreField`. Mayor & Wagon
-omitted (no scoring impact).
+- **Abbey & Mayor** → 🏛️ Abbey feature (monastery math) + Field **scoring mode**
+  (farmer / barn / linked)
+
+## Rules-verified follow-up (barn / pig / corner case)
+Cross-checked the official Z-Man "Abbey & Mayor" rulebook (extracted the PDF text):
+- Barn owner scores a flat **4/completed-city** at game end; the **pig never
+  applies to the barn**.
+- The pig is a **farmer** modifier only (3→4/city).
+- **Corner case now covered:** when a barn's field is joined to a farmer's field,
+  those farmers score a reduced **1/completed-city (2 with a pig)** — modeled as
+  the `barnCut` ("Linked") field mode.
+
+Refactored the field to a `FieldMode = 'farmer' | 'barn' | 'barnCut'` (replacing
+the earlier `barn` boolean): a clean 3-way "Field scoring" control with the pig
+as an independent modifier hidden in barn mode. `scoreField(cities, pig, castles,
+mode)` computes the per-city rate. Migration maps any interim `barn:true` → mode
+`'barn'`. Verified in-app (both languages): mode control, hint/amount/pig changes,
+and all six field log labels EN + RU. Build clean, 90 tests green.
 
 ## Notes / decisions
 - Garden & Abbey reuse `scoreCloister` (they *are* monastery scoring) — no dup fns.

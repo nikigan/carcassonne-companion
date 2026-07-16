@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type {
   CircusAnimal,
+  FieldMode,
   MagicFigure,
   Player,
   ScoreDescriptor,
@@ -545,6 +546,44 @@ function AbbeyForm({ onApply }: { onApply: ApplyFn }) {
   )
 }
 
+// Abbey & Mayor gives a field three ways to be scored: a normal farmer, the
+// barn owner (flat 4/city), or a farmer whose field was joined to a barn
+// (reduced 1/city). The pig is an independent modifier for the two farmer modes
+// only — it never applies to the barn.
+function FieldModeControl({
+  value,
+  onChange,
+}: {
+  value: FieldMode
+  onChange: (m: FieldMode) => void
+}) {
+  const { t } = useI18n()
+  const opts: { key: FieldMode; label: string }[] = [
+    { key: 'farmer', label: `${FEATURE_EMOJI.field} ${t.featureNames.field}` },
+    { key: 'barn', label: `${BARN_EMOJI} ${t.barn}` },
+    { key: 'barnCut', label: `${BARN_EMOJI} ${t.barnCutShort}` },
+  ]
+  return (
+    <div className="py-1.5">
+      <span className="mb-1 block text-sm text-fg/80">{t.fieldModeLabel}</span>
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-field p-0.5 text-xs font-medium">
+        {opts.map((o) => (
+          <button
+            key={o.key}
+            onClick={() => onChange(o.key)}
+            className={`rounded-md px-2 py-1.5 transition ${
+              value === o.key ? 'bg-overlay/15' : 'text-fg/50'
+            }`}
+            aria-pressed={value === o.key}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function FieldForm({
   onApply,
   tradersBuilders,
@@ -559,10 +598,13 @@ function FieldForm({
   const { t } = useI18n()
   const [cities, setCities] = useState(1)
   const [pig, setPig] = useState(false)
-  const [barn, setBarn] = useState(false)
+  const [mode, setMode] = useState<FieldMode>('farmer')
   const [castles, setCastles] = useState(0)
-  // The pig boosts a farmer's field; the barn is a different player scoring the
-  // same field. One entry is one or the other, so keep them mutually exclusive.
+  // The barn owner's score ignores the pig; only farmer modes use it.
+  const pigApplies = mode !== 'barn'
+  const effectivePig = pigApplies && pig
+  const hint =
+    mode === 'barn' ? t.barnHint : mode === 'barnCut' ? t.barnCutHint : t.fieldHint
   return (
     <div>
       <NumberField label={t.completedCities} value={cities} onChange={setCities} />
@@ -574,30 +616,14 @@ function FieldForm({
           min={0}
         />
       )}
-      {tradersBuilders && (
-        <Toggle
-          label={`${PIG_EMOJI} ${t.pig}`}
-          checked={pig}
-          onChange={(v) => {
-            setPig(v)
-            if (v) setBarn(false)
-          }}
-        />
+      {abbeyMayor && <FieldModeControl value={mode} onChange={setMode} />}
+      {tradersBuilders && pigApplies && (
+        <Toggle label={`${PIG_EMOJI} ${t.pig}`} checked={pig} onChange={setPig} />
       )}
-      {abbeyMayor && (
-        <Toggle
-          label={`${BARN_EMOJI} ${t.barn}`}
-          checked={barn}
-          onChange={(v) => {
-            setBarn(v)
-            if (v) setPig(false)
-          }}
-        />
-      )}
-      <p className="mt-1 text-xs text-fg/40">{t.fieldHint}</p>
+      <p className="mt-1 text-xs text-fg/40">{hint}</p>
       <ApplyBar
-        amount={scoreField(cities, pig, castles, barn)}
-        desc={{ kind: 'field', cities, pig, castles, barn }}
+        amount={scoreField(cities, effectivePig, castles, mode)}
+        desc={{ kind: 'field', cities, pig: effectivePig, castles, mode }}
         onApply={onApply}
       />
     </div>

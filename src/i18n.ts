@@ -99,6 +99,8 @@ export interface Strings {
   gardenHint: string
   abbeyHint: string
   fieldHint: string
+  barnHint: string
+  barnCutHint: string
   currentScore: (score: number) => string
   addPoints: (n: number) => string
   points: string
@@ -111,6 +113,8 @@ export interface Strings {
   cathedral: string
   pig: string
   barn: string
+  fieldModeLabel: string
+  barnCutShort: string
   castleValue: string
   castleHint: string
   useRecentScore: string
@@ -320,7 +324,11 @@ const en: Strings = {
   gardenHint: '1 for the garden + 1 per surrounding tile (max 9), like a monastery.',
   abbeyHint: '1 for the abbey + 1 per surrounding tile (max 9), like a monastery.',
   fieldHint:
-    'Game end: 3 points per completed city it borders (4 with a pig or barn), +1 per adjacent castle.',
+    'Game end: 3 points per completed city it borders (4 with a pig), +1 per adjacent castle.',
+  barnHint:
+    'The barn owner scores 4 points per completed city in this field at game end.',
+  barnCutHint:
+    'Farmers in a field joined to a barn score only 1 point per completed city (2 with a pig).',
   currentScore: (score) => `Current: ${score} ${pluralEn(score, 'pt', 'pts')}`,
   addPoints: (n) => `Add ${n} ${pluralEn(n, 'point', 'points')}`,
   points: 'Points',
@@ -332,6 +340,8 @@ const en: Strings = {
   cathedral: 'Cathedral',
   pig: 'Pig',
   barn: 'Barn',
+  fieldModeLabel: 'Field scoring',
+  barnCutShort: 'Linked',
   castleValue: 'Feature value',
   castleHint:
     'Scores the points of the completed feature that triggered the castle.',
@@ -585,7 +595,11 @@ const ru: Strings = {
   abbeyHint:
     '1 за аббатство + 1 за каждый соседний тайл (максимум 9), как монастырь.',
   fieldHint:
-    'В конце игры: 3 очка за каждый завершённый город рядом (4 со свиньёй или амбаром), +1 за каждый соседний замок.',
+    'В конце игры: 3 очка за каждый завершённый город рядом (4 со свиньёй), +1 за каждый соседний замок.',
+  barnHint:
+    'Владелец амбара получает 4 очка за каждый завершённый город этого поля в конце игры.',
+  barnCutHint:
+    'Фермеры в поле, присоединённом к амбару, получают лишь 1 очко за завершённый город (2 со свиньёй).',
   currentScore: (score) =>
     `Сейчас: ${score} ${pluralRu(score, ['очко', 'очка', 'очков'])}`,
   addPoints: (n) =>
@@ -599,6 +613,8 @@ const ru: Strings = {
   cathedral: 'Собор',
   pig: 'Свинья',
   barn: 'Амбар',
+  fieldModeLabel: 'Подсчёт поля',
+  barnCutShort: 'Связь',
   castleValue: 'Очки объекта',
   castleHint: 'Начисляет очки завершённого объекта, который активировал замок.',
   useRecentScore: 'Выбрать из недавних',
@@ -839,8 +855,10 @@ function formatEn(d: ScoreDescriptor): string {
     case 'field': {
       const castles = d.castles > 0 ? `, ${d.castles} ${FEATURE_EMOJI.castle}` : ''
       const cities = `${d.cities} completed ${pluralEn(d.cities, 'city', 'cities')}${castles}`
-      if (d.barn) return `${BARN_EMOJI} Barn (${cities})`
+      if (d.mode === 'barn') return `${BARN_EMOJI} Barn (${cities})`
       const pig = d.pig ? ` ${PIG_EMOJI}` : ''
+      if (d.mode === 'barnCut')
+        return `${FEATURE_EMOJI.field} Field${pig} joined to a barn (${cities})`
       return `${FEATURE_EMOJI.field} Field${pig} (${cities})`
     }
     case 'castle':
@@ -900,8 +918,10 @@ function formatRu(d: ScoreDescriptor): string {
     case 'field': {
       const castles = d.castles > 0 ? `, ${d.castles} ${FEATURE_EMOJI.castle}` : ''
       const cities = `${d.cities} ${pluralRu(d.cities, ['завершённый город', 'завершённых города', 'завершённых городов'])}${castles}`
-      if (d.barn) return `${BARN_EMOJI} Амбар (${cities})`
+      if (d.mode === 'barn') return `${BARN_EMOJI} Амбар (${cities})`
       const pig = d.pig ? ` ${PIG_EMOJI}` : ''
+      if (d.mode === 'barnCut')
+        return `${FEATURE_EMOJI.field} Поле${pig}, присоединено к амбару (${cities})`
       return `${FEATURE_EMOJI.field} Поле${pig} (${cities})`
     }
     case 'castle':

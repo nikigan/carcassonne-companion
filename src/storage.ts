@@ -1,4 +1,4 @@
-import type { GameState, Player, ScoreEntry } from './types'
+import type { FieldMode, GameState, Player, ScoreEntry } from './types'
 import { emptyGoods } from './types'
 import { ALL_ON, normalizeConfig } from './expansions'
 import { emptyGame } from './game/reducer'
@@ -113,25 +113,36 @@ export function clearClub(): void {
  * Bring a stored log entry up to the current shape. Earlier versions stored a
  * pre-rendered `label` string instead of a structured `desc`; fall back to a
  * manual descriptor so old saves keep working. Field descriptors gained a
- * `castles` count and later a `barn` flag (Abbey & Mayor) — backfill both so
+ * `castles` count and later a `mode` (Abbey & Mayor: farmer / barn / barnCut) —
+ * backfill `castles` to 0 and derive `mode` (mapping any interim `barn` flag) so
  * old labels don't render `undefined`. Road/city descriptors gained a `magic`
- * figure (Mage & Witch) — backfill 'none' so old labels don't render `undefined`.
+ * figure (Mage & Witch) — backfill 'none' so old labels don't render `undefined'.
  */
 function migrateEntry(entry: ScoreEntry): ScoreEntry {
   if (!entry.desc) {
     return { ...entry, desc: { kind: 'manual', amount: entry.amount } }
   }
-  if (
-    entry.desc.kind === 'field' &&
-    (entry.desc.castles == null || entry.desc.barn == null)
-  ) {
-    return {
-      ...entry,
-      desc: {
-        ...entry.desc,
-        castles: entry.desc.castles ?? 0,
-        barn: entry.desc.barn ?? false,
-      },
+  if (entry.desc.kind === 'field') {
+    const d = entry.desc as {
+      kind: 'field'
+      cities: number
+      pig?: boolean
+      castles?: number
+      barn?: boolean
+      mode?: FieldMode
+    }
+    if (d.castles == null || d.mode == null) {
+      const mode: FieldMode = d.mode ?? (d.barn ? 'barn' : 'farmer')
+      return {
+        ...entry,
+        desc: {
+          kind: 'field',
+          cities: d.cities,
+          pig: mode === 'barn' ? false : Boolean(d.pig),
+          castles: d.castles ?? 0,
+          mode,
+        },
+      }
     }
   }
   if (
