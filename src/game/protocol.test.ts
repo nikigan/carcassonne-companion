@@ -4,6 +4,7 @@ import {
   roomCodeFromPath,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  HOST_ONLY_ACTIONS,
 } from './protocol'
 
 describe('generateRoomCode', () => {
@@ -75,5 +76,16 @@ describe('roomCodeFromPath', () => {
     expect(roomCodeFromPath(`/game/${valid}`)).toBeNull()
     expect(roomCodeFromPath('/')).toBeNull()
     expect(roomCodeFromPath('')).toBeNull()
+  })
+})
+
+describe('HOST_ONLY_ACTIONS', () => {
+  it('gates endgame toggling behind the host', () => {
+    expect(HOST_ONLY_ACTIONS).toContain('setEndgame')
+  })
+
+  it('still gates reset and new game', () => {
+    expect(HOST_ONLY_ACTIONS).toContain('resetScores')
+    expect(HOST_ONLY_ACTIONS).toContain('newGame')
   })
 })

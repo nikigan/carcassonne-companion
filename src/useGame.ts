@@ -61,6 +61,8 @@ export function useGame() {
   const editPlayers = useCallback(() => dispatch({ type: 'editPlayers' }), [dispatch])
   const setExpansion = useCallback((id: ExpansionId, on: boolean) =>
     dispatch({ type: 'setExpansion', expansion: id, on }), [dispatch])
+  const setEndgame = useCallback((on: boolean) =>
+    dispatch({ type: 'setEndgame', on }), [dispatch])
 
   const addScore = useCallback((playerId: string, amount: number, desc: ScoreDescriptor) => {
     if (!Number.isFinite(amount) || amount === 0) return
@@ -118,7 +120,7 @@ export function useGame() {
     joinRoom: room.joinRoom,
     leaveRoom: room.leaveRoom,
     addPlayer, updatePlayer, removePlayer, startGame, editPlayers,
-    setExpansion, addScore, recordTokens, scoreTradeGoods, scoreGoldIngots,
+    setExpansion, setEndgame, addScore, recordTokens, scoreTradeGoods, scoreGoldIngots,
     undoEntry, resetScores, newGame,
     earnMessage, dismissMessage, resolveMessages,
     // Clubs
