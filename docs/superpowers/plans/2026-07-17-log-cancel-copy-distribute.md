@@ -529,10 +529,11 @@ git commit -m "Add DistributeModal for copying a log entry to other players"
 A tab that copies a recent feature score (original `desc` + amount) onto the current player. Self-contained in `ScoreModal.tsx` — it reuses the existing `recentFeatures` prop and the existing `apply` helper (`onScore` + `onClose`).
 
 **Files:**
-- Modify: `src/components/ScoreModal.tsx` (`Tab` type ~line 63; `tabs` array ~line 85-91; tab body render ~line 139-158)
+- Modify: `src/components/ScoreModal.tsx` (`Tab` type ~line 63; `tabs` array ~line 85-91; tab body render ~line 139-158; extract a shared `RecentScoreButton`; refactor `CastleForm`'s recent list ~line 648-676)
 
 **Interfaces:**
 - Consumes: `recentFeatures: CastleEntry[]` (already a prop), `formatDescriptor`, `useI18n`, the local `apply(amount, desc)` helper.
+- Produces: `RecentScoreButton({ entry: CastleEntry, onPick: (entry: CastleEntry) => void })` — one tappable recent-score row, reused by both `CastleForm` and `RecentForm`.
 
 - [ ] **Step 1: Add `'recent'` to the `Tab` type**
 
@@ -569,9 +570,68 @@ After the `{tab === 'manual' && <ManualForm onApply={apply} />}` line (~line 158
         )}
 ```
 
-- [ ] **Step 4: Add the `RecentForm` component**
+- [ ] **Step 4: Extract `RecentScoreButton`, refactor `CastleForm`, add `RecentForm`**
 
-Add near `CastleForm` in `src/components/ScoreModal.tsx`. It preserves the original `desc` (unlike `CastleForm`, which rewrites to `{ kind: 'castle', value }`):
+The castle recent-scores list and the new Recent tab render the same row and
+differ only in the descriptor they apply. Extract the row into one shared
+component (avoids duplicating the block) and use it from both.
+
+Add the shared component near `CastleForm` in `src/components/ScoreModal.tsx`:
+
+```tsx
+/** One tappable recent-score row: colored dot, player, descriptor, +amount.
+ *  `onPick` receives the entry so each caller chooses the descriptor to apply. */
+function RecentScoreButton({
+  entry,
+  onPick,
+}: {
+  entry: CastleEntry
+  onPick: (entry: CastleEntry) => void
+}) {
+  const { lang } = useI18n()
+  return (
+    <button
+      onClick={() => onPick(entry)}
+      className="flex w-full items-center gap-2.5 rounded-lg bg-overlay/5 px-3 py-2 text-left text-sm transition hover:bg-overlay/10 active:scale-[0.99]"
+    >
+      <span
+        className="h-2.5 w-2.5 shrink-0 rounded-full"
+        style={{ backgroundColor: entry.playerColor }}
+      />
+      <span className="font-medium">{entry.playerName}</span>
+      <span className="min-w-0 flex-1 truncate text-fg/50">
+        {formatDescriptor(entry.desc, lang)}
+      </span>
+      <span className="shrink-0 font-bold tabular-nums text-emerald-400">
+        +{entry.amount}
+      </span>
+    </button>
+  )
+}
+```
+
+Refactor `CastleForm`'s recent list (~line 648-676) to use it. Replace the
+`<ul>…</ul>` block inside the `recentFeatures.length > 0` guard with:
+
+```tsx
+          <ul className="space-y-1.5">
+            {recentFeatures.map((e) => (
+              <li key={e.id}>
+                <RecentScoreButton
+                  entry={e}
+                  onPick={(x) => onApply(x.amount, { kind: 'castle', value: x.amount })}
+                />
+              </li>
+            ))}
+          </ul>
+```
+
+`CastleForm` no longer uses `lang` directly (it moved into `RecentScoreButton`),
+so change its `const { t, lang } = useI18n()` to `const { t } = useI18n()` —
+otherwise `noUnusedLocals` fails the build.
+
+Then add `RecentForm`, which preserves the original `desc` (unlike `CastleForm`,
+which rewrites to `{ kind: 'castle', value }`):
 
 ```tsx
 function RecentForm({
@@ -581,29 +641,17 @@ function RecentForm({
   recentFeatures: CastleEntry[]
   onApply: ApplyFn
 }) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   return (
     <div>
       <p className="mb-3 text-xs text-fg/40">{t.recentTabHint}</p>
       <ul className="space-y-1.5">
         {recentFeatures.map((e) => (
           <li key={e.id}>
-            <button
-              onClick={() => onApply(e.amount, { ...e.desc })}
-              className="flex w-full items-center gap-2.5 rounded-lg bg-overlay/5 px-3 py-2 text-left text-sm transition hover:bg-overlay/10 active:scale-[0.99]"
-            >
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: e.playerColor }}
-              />
-              <span className="font-medium">{e.playerName}</span>
-              <span className="min-w-0 flex-1 truncate text-fg/50">
-                {formatDescriptor(e.desc, lang)}
-              </span>
-              <span className="shrink-0 font-bold tabular-nums text-emerald-400">
-                +{e.amount}
-              </span>
-            </button>
+            <RecentScoreButton
+              entry={e}
+              onPick={(x) => onApply(x.amount, { ...x.desc })}
+            />
           </li>
         ))}
       </ul>
