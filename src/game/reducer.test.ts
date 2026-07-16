@@ -152,4 +152,60 @@ describe('applyAction', () => {
       expect(off.pendingMessages).toEqual([])
     })
   })
+
+  it('startGame stamps gameId and clubCode and marks started', () => {
+    const s0 = { ...gameWith([{ id: 'a' }]), started: false }
+    const s1 = applyAction(s0, { type: 'startGame', gameId: 'game-1', clubCode: 'MYCLUB' })
+    expect(s1.started).toBe(true)
+    expect(s1.gameId).toBe('game-1')
+    expect(s1.clubCode).toBe('MYCLUB')
+  })
+
+  it('startGame with no clubCode leaves the game unbound', () => {
+    const s0 = { ...gameWith([{ id: 'a' }]), started: false }
+    const s1 = applyAction(s0, { type: 'startGame', gameId: 'game-1' })
+    expect(s1.clubCode).toBeUndefined()
+  })
+
+  it('finishGame sets finishedAt only while started and not already finished', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    const s1 = applyAction(s0, { type: 'finishGame', at: 42 })
+    expect(s1.finishedAt).toBe(42)
+    // idempotent: a second finish is a no-op
+    expect(applyAction(s1, { type: 'finishGame', at: 99 })).toBe(s1)
+    // a not-started game cannot finish
+    const notStarted = { ...s0, started: false }
+    expect(applyAction(notStarted, { type: 'finishGame', at: 1 })).toBe(notStarted)
+  })
+
+  it('addPlayer carries a rosterId when supplied', () => {
+    const s0 = { ...emptyGame }
+    const s1 = applyAction(s0, { type: 'addPlayer', id: 'p1', name: 'Al', color: '#fff', rosterId: 'r1' })
+    expect(s1.players[0].rosterId).toBe('r1')
+  })
+
+  it('newGame clears gameId, clubCode and finishedAt', () => {
+    let s = applyAction(gameWith([{ id: 'a' }]), { type: 'startGame', gameId: 'g', clubCode: 'C' })
+    s = applyAction(s, { type: 'finishGame', at: 1 })
+    const ng = applyAction(s, { type: 'newGame' })
+    expect(ng.gameId).toBeUndefined()
+    expect(ng.clubCode).toBeUndefined()
+    expect(ng.finishedAt).toBeUndefined()
+  })
+
+  it('startGame clears a stale finishedAt (finish → editPlayers → startGame)', () => {
+    let s = applyAction(gameWith([{ id: 'a' }]), { type: 'startGame', gameId: 'g1', clubCode: 'C' })
+    s = applyAction(s, { type: 'finishGame', at: 5 })
+    s = applyAction(s, { type: 'editPlayers' })
+    const started = applyAction(s, { type: 'startGame', gameId: 'g2' })
+    expect(started.started).toBe(true)
+    expect(started.finishedAt).toBeUndefined()
+  })
+
+  it('resetScores clears finishedAt', () => {
+    let s = applyAction(gameWith([{ id: 'a' }]), { type: 'startGame', gameId: 'g1' })
+    s = applyAction(s, { type: 'finishGame', at: 5 })
+    const reset = applyAction(s, { type: 'resetScores' })
+    expect(reset.finishedAt).toBeUndefined()
+  })
 })

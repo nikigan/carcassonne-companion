@@ -23,10 +23,11 @@ export const MANUAL_MERGE_WINDOW = 3000
  * on both client and server. Multi-entry actions derive child ids as `${id}-${i}`.
  */
 export type GameAction =
-  | { type: 'addPlayer'; id: string; name: string; color: string }
+  | { type: 'addPlayer'; id: string; name: string; color: string; rosterId?: string }
   | { type: 'updatePlayer'; id: string; patch: Partial<Pick<Player, 'name' | 'color'>> }
   | { type: 'removePlayer'; id: string }
-  | { type: 'startGame' }
+  | { type: 'startGame'; gameId: string; clubCode?: string }
+  | { type: 'finishGame'; at: number }
   | { type: 'editPlayers' }
   | { type: 'setExpansion'; expansion: ExpansionId; on: boolean }
   | { type: 'addScore'; id: string; playerId: string; amount: number; desc: ScoreDescriptor; timestamp: number }
@@ -71,6 +72,7 @@ export function applyAction(s: GameState, action: GameAction): GameState {
           id: action.id,
           name: action.name.trim() || `#${s.players.length + 1}`,
           color: action.color, score: 0, goods: emptyGoods(), gold: 0,
+          rosterId: action.rosterId,
         }],
       }
     case 'updatePlayer':
@@ -83,7 +85,11 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         pendingMessages: (s.pendingMessages ?? []).filter((id) => id !== action.id),
       }
     case 'startGame':
-      return s.players.length > 0 ? { ...s, started: true } : s
+      return s.players.length > 0
+        ? { ...s, started: true, gameId: action.gameId, clubCode: action.clubCode, finishedAt: undefined }
+        : s
+    case 'finishGame':
+      return s.started && !s.finishedAt ? { ...s, finishedAt: action.at } : s
     case 'editPlayers':
       return { ...s, started: false }
     case 'setExpansion': {
@@ -176,6 +182,7 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         players: s.players.map((p) => ({ ...p, score: 0, goods: emptyGoods(), gold: 0 })),
         log: [],
         pendingMessages: [],
+        finishedAt: undefined,
       }
     case 'newGame':
       return { ...emptyGame, expansions: s.expansions }

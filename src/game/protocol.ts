@@ -9,7 +9,7 @@ export type ClientMessage = { type: 'action'; actionId: string; action: GameActi
 
 /** Actions only the room host (creator) may run. Typed against GameAction's
  *  type union so a rename or typo fails the build. */
-export const HOST_ONLY_ACTIONS: readonly GameAction['type'][] = ['newGame', 'resetScores']
+export const HOST_ONLY_ACTIONS: readonly GameAction['type'][] = ['newGame', 'resetScores', 'finishGame']
 
 /** Unambiguous alphabet — no 0/O/1/I/L. */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'

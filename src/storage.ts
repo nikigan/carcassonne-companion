@@ -22,6 +22,9 @@ export function loadGame(): GameState {
       expansions: normalizeConfig(parsed.expansions, ALL_ON),
       // The 📜 badge set predates older saves; default to none pending.
       pendingMessages: Array.isArray(parsed.pendingMessages) ? parsed.pendingMessages : [],
+      gameId: parsed.gameId,
+      clubCode: parsed.clubCode,
+      finishedAt: parsed.finishedAt,
     }
   } catch {
     return emptyGame
@@ -81,6 +84,27 @@ export function loadHostToken(code: string): string | null {
 
 export function saveHostToken(code: string, token: string): void {
   try { localStorage.setItem(hostKey(code), token) } catch { /* ignore */ }
+}
+
+// --- Club storage ----------------------------------------------------------
+// The device's active club (code + name + write token + cached roster/history)
+// so it stays unlocked across reloads and paints instantly.
+
+const CLUB_KEY = 'carcassonne-companion:club'
+
+export function loadClub<T>(): T | null {
+  try {
+    const raw = localStorage.getItem(CLUB_KEY)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch { return null }
+}
+
+export function saveClub(value: unknown): void {
+  try { localStorage.setItem(CLUB_KEY, JSON.stringify(value)) } catch { /* ignore */ }
+}
+
+export function clearClub(): void {
+  try { localStorage.removeItem(CLUB_KEY) } catch { /* ignore */ }
 }
 
 /**

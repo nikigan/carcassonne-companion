@@ -7,6 +7,11 @@
 > `roomConnection.ts`) and `src/server/index.ts`.
 > The sections below are the original design notes — still useful as rationale
 > and architectural record.
+>
+> **Clubs (shipped 2026-07):** a room can be bound to a club — the host binds
+> it at create time — and finished into it: only the host may finish, and the
+> final standings are written to the club's history for everyone to see later
+> in its leaderboard. See [`docs/clubs.md`](clubs.md).
 
 ---
 
