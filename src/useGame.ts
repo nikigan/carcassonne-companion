@@ -3,6 +3,7 @@ import type { GameState, Player, ScoreDescriptor, TokenDelta } from './types'
 import type { ExpansionId } from './expansions'
 import { applyAction, type GameAction } from './game/reducer'
 import { useRoom } from './useRoom'
+import { useClub } from './useClub'
 import { loadGame, saveGame, saveRoomCache, uid } from './storage'
 
 export type { RoomInfo } from './useRoom'
@@ -19,6 +20,10 @@ export function useGame() {
   // The multiplayer-room concern. It drives the displayed state through the
   // getState/setDisplayed pair below; `room.room` is null for solo play.
   const room = useRoom({ getState: () => stateRef.current, setDisplayed: setState })
+
+  const club = useClub()
+  const [finishSaving, setFinishSaving] = useState(false)
+  const [finishError, setFinishError] = useState(false)
 
   // Skip persisting on the very first render: `state` was just hydrated from
   // storage, so writing it straight back is redundant. After that, branch on
@@ -38,8 +43,8 @@ export function useGame() {
     if (!room.dispatchInRoom(action)) setState((s) => applyAction(s, action))
   }, [room.dispatchInRoom])
 
-  const addPlayer = useCallback((name: string, color: string) =>
-    dispatch({ type: 'addPlayer', id: uid(), name, color }), [dispatch])
+  const addPlayer = useCallback((name: string, color: string, rosterId?: string) =>
+    dispatch({ type: 'addPlayer', id: uid(), name, color, rosterId }), [dispatch])
 
   const updatePlayer = useCallback((id: string, patch: Partial<Pick<Player, 'name' | 'color'>>) =>
     dispatch({ type: 'updatePlayer', id, patch }), [dispatch])
@@ -47,7 +52,12 @@ export function useGame() {
   const removePlayer = useCallback((id: string) =>
     dispatch({ type: 'removePlayer', id }), [dispatch])
 
-  const startGame = useCallback(() => dispatch({ type: 'startGame' }), [dispatch])
+  const startGame = useCallback(() => {
+    // Bind the game to the active club only when this device may finish it:
+    // solo always, or the room host. A non-host start leaves the game unbound.
+    const clubCode = room.room && !room.room.isHost ? undefined : club.club?.code
+    dispatch({ type: 'startGame', gameId: uid(), clubCode })
+  }, [dispatch, room.room, club.club])
   const editPlayers = useCallback(() => dispatch({ type: 'editPlayers' }), [dispatch])
   const setExpansion = useCallback((id: ExpansionId, on: boolean) =>
     dispatch({ type: 'setExpansion', expansion: id, on }), [dispatch])
@@ -84,6 +94,24 @@ export function useGame() {
   const resolveMessages = useCallback(() =>
     dispatch({ type: 'resolveMessages' }), [dispatch])
 
+  // Finish-game orchestration: dispatch the synced `finishGame` action (all
+  // clients apply it), then have this client POST the pre-finish standings to
+  // the club API. `runFinishSave` is idempotent by gameId, so `retryFinish`
+  // can safely re-run it against the latest state after a failure.
+  const runFinishSave = useCallback(async (snapshot: GameState) => {
+    setFinishSaving(true); setFinishError(false)
+    const ok = await club.recordFinish(snapshot)
+    setFinishSaving(false); setFinishError(!ok)
+  }, [club])
+
+  const finishGame = useCallback(() => {
+    const snapshot = stateRef.current
+    dispatch({ type: 'finishGame', at: Date.now() })
+    void runFinishSave(snapshot)
+  }, [dispatch, runFinishSave])
+
+  const retryFinish = useCallback(() => { void runFinishSave(stateRef.current) }, [runFinishSave])
+
   return {
     state,
     room: room.room,
@@ -95,5 +123,18 @@ export function useGame() {
     setExpansion, setEndgame, addScore, recordTokens, scoreTradeGoods, scoreGoldIngots,
     undoEntry, resetScores, newGame,
     earnMessage, dismissMessage, resolveMessages,
+    // Clubs
+    club: club.club,
+    clubBusy: club.busy,
+    clubError: club.error,
+    clearClubError: club.clearError,
+    leaderboard: club.leaderboard,
+    createClub: club.createClub,
+    joinClub: club.joinClub,
+    leaveClub: club.leaveClub,
+    refreshClub: club.refresh,
+    renamePlayer: club.renamePlayer,
+    deletePlayer: club.deletePlayer,
+    finishGame, finishSaving, finishError, retryFinish,
   }
 }

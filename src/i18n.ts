@@ -202,6 +202,64 @@ export interface Strings {
   // PWA update prompt
   updateAvailable: string
   refresh: string
+
+  // Clubs
+  club: string
+  clubMenu: string
+  createClub: string
+  joinClub: string
+  leaveClub: string
+  leaveClubConfirm: string
+  clubCodeLabel: string
+  clubNameLabel: string
+  clubPasswordLabel: string
+  clubCodePlaceholder: string
+  clubNamePlaceholder: string
+  suggestCode: string
+  codeRequired: string
+  passwordRequired: string
+  clubCodeTaken: string
+  clubNotFound: string
+  wrongPassword: string
+  clubError: string
+  playingInClub: (name: string) => string
+  notInClubHint: string
+  rosterPickHint: string
+  rosterEmpty: string
+  nameInGameError: (name: string) => string
+  nameInRosterHint: (name: string) => string
+  duplicateNamesError: (name: string) => string
+  leaderboardTab: string
+  historyTab: string
+  rosterTab: string
+  leaderboardEmpty: string
+  historyEmpty: string
+  colWins: string
+  colPlayed: string
+  colWinRate: string
+  colAvg: string
+  colBest: string
+  ariaWins: string
+  ariaPlayed: string
+  ariaWinRate: string
+  ariaAvg: string
+  ariaBest: string
+  finishGame: string
+  confirmFinish: string
+  gameOver: string
+  winnerLabel: string
+  winnersLabel: string
+  savedToClub: (name: string) => string
+  savingToClub: string
+  saveFailed: string
+  retry: string
+  finishedBanner: string
+  viewResults: string
+  renameAction: string
+  deleteAction: string
+  confirmDeletePlayer: (name: string) => string
+  gamesPlural: (n: number) => string
+  winsPlural: (n: number) => string
 }
 
 const en: Strings = {
@@ -395,6 +453,63 @@ const en: Strings = {
 
   updateAvailable: 'A new version is available.',
   refresh: 'Refresh',
+
+  club: 'Club',
+  clubMenu: 'Club 🏆',
+  createClub: 'Create club',
+  joinClub: 'Join club',
+  leaveClub: 'Leave club',
+  leaveClubConfirm: 'Leave this club on this device?',
+  clubCodeLabel: 'Club code',
+  clubNameLabel: 'Name',
+  clubPasswordLabel: 'Password',
+  clubCodePlaceholder: 'e.g. FRIDAY-KNIGHTS',
+  clubNamePlaceholder: 'Optional display name',
+  suggestCode: 'Suggest',
+  codeRequired: 'Enter a club code.',
+  passwordRequired: 'Enter a password.',
+  clubCodeTaken: 'That club code is taken.',
+  clubNotFound: 'Club not found.',
+  wrongPassword: 'Wrong password.',
+  clubError: "Couldn't reach the club. Try again.",
+  playingInClub: (name) => `Playing in ${name}`,
+  notInClubHint: 'Create or join a club to pick saved players and keep a leaderboard.',
+  rosterPickHint: 'Tap a saved player to add them, or type a new name.',
+  rosterEmpty: 'No saved players yet.',
+  nameInGameError: (name) => `${name} is already playing — choose a different name.`,
+  nameInRosterHint: (name) => `${name} is in your club:`,
+  duplicateNamesError: (name) => `Two players are named "${name}" — names must be unique in a club.`,
+  leaderboardTab: 'Leaderboard',
+  historyTab: 'History',
+  rosterTab: 'Players',
+  leaderboardEmpty: 'No finished games yet.',
+  historyEmpty: 'No finished games yet.',
+  colWins: 'W',
+  colPlayed: 'GP',
+  colWinRate: 'Win%',
+  colAvg: 'Avg',
+  colBest: 'Best',
+  ariaWins: 'Wins',
+  ariaPlayed: 'Games played',
+  ariaWinRate: 'Win rate',
+  ariaAvg: 'Average score',
+  ariaBest: 'Best score',
+  finishGame: 'Finish game',
+  confirmFinish: 'Finish this game and save the result to the club?',
+  gameOver: 'Game over',
+  winnerLabel: 'Winner',
+  winnersLabel: 'Winners',
+  savedToClub: (name) => `Saved to ${name}`,
+  savingToClub: 'Saving…',
+  saveFailed: "Couldn't save to the club.",
+  retry: 'Retry',
+  finishedBanner: 'Game finished',
+  viewResults: 'View results',
+  renameAction: 'Rename',
+  deleteAction: 'Delete',
+  confirmDeletePlayer: (name) => `Remove ${name} from the roster? Past games stay in history.`,
+  gamesPlural: (n) => pluralEn(n, 'game', 'games'),
+  winsPlural: (n) => pluralEn(n, 'win', 'wins'),
 }
 
 // Russian uses the official Carcassonne (Hobby World) rule terms:
@@ -593,6 +708,63 @@ const ru: Strings = {
 
   updateAvailable: 'Доступно обновление.',
   refresh: 'Обновить',
+
+  club: 'Клуб',
+  clubMenu: 'Клуб 🏆',
+  createClub: 'Создать клуб',
+  joinClub: 'Войти в клуб',
+  leaveClub: 'Выйти из клуба',
+  leaveClubConfirm: 'Выйти из клуба на этом устройстве?',
+  clubCodeLabel: 'Код клуба',
+  clubNameLabel: 'Название',
+  clubPasswordLabel: 'Пароль',
+  clubCodePlaceholder: 'напр. FRIDAY-KNIGHTS',
+  clubNamePlaceholder: 'Название (необязательно)',
+  suggestCode: 'Сгенерировать',
+  codeRequired: 'Введите код клуба.',
+  passwordRequired: 'Введите пароль.',
+  clubCodeTaken: 'Такой код клуба уже занят.',
+  clubNotFound: 'Клуб не найден.',
+  wrongPassword: 'Неверный пароль.',
+  clubError: 'Не удалось связаться с клубом. Попробуйте ещё раз.',
+  playingInClub: (name) => `Клуб: ${name}`,
+  notInClubHint: 'Создайте клуб или войдите, чтобы выбирать сохранённых игроков и вести таблицу лидеров.',
+  rosterPickHint: 'Нажмите на сохранённого игрока, чтобы добавить его, или введите новое имя.',
+  rosterEmpty: 'Пока нет сохранённых игроков.',
+  nameInGameError: (name) => `${name} уже в игре — выберите другое имя.`,
+  nameInRosterHint: (name) => `${name} есть в клубе:`,
+  duplicateNamesError: (name) => `Два игрока с именем «${name}» — в клубе имена должны быть уникальными.`,
+  leaderboardTab: 'Таблица лидеров',
+  historyTab: 'История',
+  rosterTab: 'Игроки',
+  leaderboardEmpty: 'Ещё нет завершённых игр.',
+  historyEmpty: 'Ещё нет завершённых игр.',
+  colWins: 'П',
+  colPlayed: 'И',
+  colWinRate: '%П',
+  colAvg: 'Ср.',
+  colBest: 'Рек.',
+  ariaWins: 'Победы',
+  ariaPlayed: 'Сыграно игр',
+  ariaWinRate: 'Процент побед',
+  ariaAvg: 'Средний счёт',
+  ariaBest: 'Лучший счёт',
+  finishGame: 'Завершить игру',
+  confirmFinish: 'Завершить игру и сохранить результат в клуб?',
+  gameOver: 'Игра завершена',
+  winnerLabel: 'Победитель',
+  winnersLabel: 'Победители',
+  savedToClub: (name) => `Сохранено в «${name}»`,
+  savingToClub: 'Сохранение…',
+  saveFailed: 'Не удалось сохранить в клуб.',
+  retry: 'Повторить',
+  finishedBanner: 'Игра завершена',
+  viewResults: 'Показать результаты',
+  renameAction: 'Переименовать',
+  deleteAction: 'Удалить',
+  confirmDeletePlayer: (name) => `Удалить ${name} из состава? Прошлые игры останутся в истории.`,
+  gamesPlural: (n) => pluralRu(n, ['игра', 'игры', 'игр']),
+  winsPlural: (n) => pluralRu(n, ['победа', 'победы', 'побед']),
 }
 
 const TABLES: Record<Lang, Strings> = { en, ru }

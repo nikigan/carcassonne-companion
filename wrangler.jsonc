@@ -17,10 +17,14 @@
   // One SQLite-backed Durable Object per game room holds the authoritative
   // GameState and brokers WebSocket connections.
   "durable_objects": {
-    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
+    "bindings": [
+      { "name": "GAME_ROOM", "class_name": "GameRoom" },
+      { "name": "CLUB", "class_name": "Club" }
+    ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] }
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["Club"] }
   ],
 
   // Custom domain on the gankin.xyz zone. Wrangler auto-provisions the DNS record

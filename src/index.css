@@ -67,3 +67,12 @@ input[type='number'] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+
+/* Hide the scrollbar on horizontally-scrolling chip rows (visual only; the row
+   still scrolls by touch/wheel/keyboard). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
