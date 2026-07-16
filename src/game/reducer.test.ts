@@ -64,6 +64,33 @@ describe('applyAction', () => {
     expect(s2.log).toHaveLength(0)
   })
 
+  it('setEntryCancelled crosses out an entry and removes its points', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 5, desc: { kind: 'castle', value: 5 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'e1', cancelled: true })
+    expect(s2.players[0].score).toBe(0)
+    expect(s2.log).toHaveLength(1)
+    expect(s2.log[0].cancelled).toBe(true)
+  })
+
+  it('setEntryCancelled restores the points when un-cancelled', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 5, desc: { kind: 'castle', value: 5 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'e1', cancelled: true })
+    const s3 = applyAction(s2, { type: 'setEntryCancelled', entryId: 'e1', cancelled: false })
+    expect(s3.players[0].score).toBe(5)
+    expect(s3.log[0].cancelled).toBe(false)
+  })
+
+  it('setEntryCancelled is idempotent — cancelling twice does not double-subtract', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 5, desc: { kind: 'castle', value: 5 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'e1', cancelled: true })
+    const s3 = applyAction(s2, { type: 'setEntryCancelled', entryId: 'e1', cancelled: true })
+    expect(s3.players[0].score).toBe(0)
+    expect(s3).toEqual(s2)
+  })
+
   it('scoreTradeGoods awards majorities with deterministic entry ids; ties shared', () => {
     const s0: GameState = { ...gameWith([{ id: 'a' }, { id: 'b' }]) }
     s0.players[0].goods = { wine: 3, grain: 1, cloth: 0 }

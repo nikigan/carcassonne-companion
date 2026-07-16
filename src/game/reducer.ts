@@ -36,6 +36,7 @@ export type GameAction =
   | { type: 'scoreTradeGoods'; id: string; timestamp: number }
   | { type: 'scoreGoldIngots'; id: string; timestamp: number }
   | { type: 'undoEntry'; entryId: string }
+  | { type: 'setEntryCancelled'; entryId: string; cancelled: boolean }
   | { type: 'resetScores' }
   | { type: 'newGame' }
   // The Messengers (📜). The badge set is synced state; these mutate it.
@@ -172,6 +173,19 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         ...s,
         players: s.players.map((p) => ({ ...p, score: p.score + (bonus[p.id] ?? 0), goods: emptyGoods() })),
         log: [...entries, ...s.log],
+      }
+    }
+    case 'setEntryCancelled': {
+      const entry = s.log.find((e) => e.id === action.entryId)
+      if (!entry) return s
+      if (Boolean(entry.cancelled) === action.cancelled) return s
+      const delta = action.cancelled ? -entry.amount : entry.amount
+      return {
+        ...s,
+        players: s.players.map((p) =>
+          p.id === entry.playerId ? { ...p, score: p.score + delta } : p),
+        log: s.log.map((e) =>
+          e.id === action.entryId ? { ...e, cancelled: action.cancelled } : e),
       }
     }
     case 'undoEntry': {
