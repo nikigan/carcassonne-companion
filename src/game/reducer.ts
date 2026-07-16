@@ -35,7 +35,6 @@ export type GameAction =
   | { type: 'recordTokens'; playerId: string; delta: TokenDelta }
   | { type: 'scoreTradeGoods'; id: string; timestamp: number }
   | { type: 'scoreGoldIngots'; id: string; timestamp: number }
-  | { type: 'undoEntry'; entryId: string }
   | { type: 'setEntryCancelled'; entryId: string; cancelled: boolean }
   | { type: 'copyEntry'; id: string; entryId: string; targetIds: string[]; timestamp: number }
   | { type: 'resetScores' }
@@ -206,15 +205,6 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         ...s,
         players: s.players.map((p) => ({ ...p, score: p.score + (add.get(p.id) ?? 0) })),
         log: [...entries, ...s.log],
-      }
-    }
-    case 'undoEntry': {
-      const entry = s.log.find((e) => e.id === action.entryId)
-      if (!entry) return s
-      return {
-        ...s,
-        players: s.players.map((p) => (p.id === entry.playerId ? { ...p, score: p.score - entry.amount } : p)),
-        log: s.log.filter((e) => e.id !== action.entryId),
       }
     }
     case 'resetScores':

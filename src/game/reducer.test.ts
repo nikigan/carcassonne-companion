@@ -56,14 +56,6 @@ describe('applyAction', () => {
     expect(s2.log).toHaveLength(2)
   })
 
-  it('undoEntry reverts the score and removes the entry', () => {
-    const s0 = gameWith([{ id: 'a' }])
-    const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 5, desc: { kind: 'castle', value: 5 }, timestamp: 1 })
-    const s2 = applyAction(s1, { type: 'undoEntry', entryId: 'e1' })
-    expect(s2.players[0].score).toBe(0)
-    expect(s2.log).toHaveLength(0)
-  })
-
   it('setEntryCancelled crosses out an entry and removes its points', () => {
     const s0 = gameWith([{ id: 'a' }])
     const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 5, desc: { kind: 'castle', value: 5 }, timestamp: 1 })

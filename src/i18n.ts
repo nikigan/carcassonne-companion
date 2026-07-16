@@ -161,8 +161,6 @@ export interface Strings {
   addPointAria: (name: string) => string
   scoreLog: string
   noPointsYet: string
-  undo: string
-  undoAria: string
   cancelEntry: string
   restoreEntry: string
   cancelAria: string
@@ -433,8 +431,6 @@ const en: Strings = {
   addPointAria: (name) => `Add a point to ${name}`,
   scoreLog: 'Score log',
   noPointsYet: 'No points scored yet.',
-  undo: 'undo',
-  undoAria: 'Undo this entry',
   cancelEntry: 'cancel',
   restoreEntry: 'restore',
   cancelAria: 'Cancel this entry',
@@ -716,8 +712,6 @@ const ru: Strings = {
   addPointAria: (name) => `Добавить очко: ${name}`,
   scoreLog: 'История очков',
   noPointsYet: 'Очки ещё не начислены.',
-  undo: 'отмена',
-  undoAria: 'Отменить запись',
   cancelEntry: 'отменить',
   restoreEntry: 'вернуть',
   cancelAria: 'Отменить эту запись',
