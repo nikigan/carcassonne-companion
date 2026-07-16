@@ -10,19 +10,21 @@ import { contrastText } from '../colors'
 import { formatDescriptor, useI18n } from '../i18n'
 import { FEATURE_EMOJI, GOODS_EMOJI, type FeatureType } from '../scoring'
 import { ScoreModal } from './ScoreModal'
+import { DistributeModal } from './DistributeModal'
 
 interface Props {
   state: GameState
   onScore: (playerId: string, amount: number, desc: ScoreDescriptor) => void
   onRecordTokens: (playerId: string, delta: TokenDelta) => void
-  onUndo: (entryId: string) => void
+  onCancel: (entryId: string, cancelled: boolean) => void
+  onCopy: (entryId: string, targetIds: string[]) => void
   /** Player ids with an unresolved 📜 message (The Messengers). */
   messagePending?: Set<string>
   /** Resolve the message moment — clears every badge. */
   onClearMessages?: () => void
   /** Dismiss one player's badge (they earned no message — not their turn). */
   onDismissMessage?: (playerId: string) => void
-  /** Hides mutating controls (score buttons, undo) once the game is finished. */
+  /** Hides mutating controls (score buttons, cancel/distribute) once the game is finished. */
   readOnly?: boolean
 }
 
@@ -48,7 +50,8 @@ export function Scoreboard({
   state,
   onScore,
   onRecordTokens,
-  onUndo,
+  onCancel,
+  onCopy,
   messagePending,
   onClearMessages,
   onDismissMessage,
@@ -60,6 +63,9 @@ export function Scoreboard({
     undefined,
   )
   const active = state.players.find((p) => p.id === activeId) ?? null
+
+  const [distributeId, setDistributeId] = useState<string | null>(null)
+  const distributeEntry = state.log.find((e) => e.id === distributeId) ?? null
 
   const openScore = (id: string) => {
     setInitialFeature(undefined)
@@ -140,7 +146,7 @@ export function Scoreboard({
   // Recent feature scores a castle can borrow its value from: completed
   // road/city/monastery/field entries (positive points), newest 5.
   const recentFeatures = state.log
-    .filter((e) => FEATURE_DESC_KINDS.has(e.desc.kind) && e.amount > 0)
+    .filter((e) => FEATURE_DESC_KINDS.has(e.desc.kind) && e.amount > 0 && !e.cancelled)
     .slice(0, 5)
     .map((e) => ({
       id: e.id,
@@ -243,38 +249,66 @@ export function Scoreboard({
           </p>
         ) : (
           <ul className="space-y-1.5">
-            {state.log.slice(0, 50).map((e) => (
-              <li
-                key={e.id}
-                className="flex items-center gap-2.5 rounded-lg bg-overlay/5 px-3 py-2 text-sm"
-              >
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: colorById(e.playerId) }}
-                />
-                <span className="font-medium">{nameById(e.playerId)}</span>
-                <span className="min-w-0 flex-1 truncate text-fg/50">
-                  {formatDescriptor(e.desc, lang)}
-                </span>
-                <span
-                  className={`shrink-0 font-bold tabular-nums ${
-                    e.amount >= 0 ? 'text-emerald-400' : 'text-red-400'
-                  }`}
-                >
-                  {e.amount > 0 ? '+' : ''}
-                  {e.amount}
-                </span>
-                {!readOnly && (
-                  <button
-                    onClick={() => onUndo(e.id)}
-                    className="shrink-0 rounded px-1.5 py-0.5 text-xs text-fg/40 hover:bg-overlay/10 hover:text-fg/80"
-                    aria-label={t.undoAria}
+            {state.log.slice(0, 50).map((e) => {
+              const cancelled = Boolean(e.cancelled)
+              const rowInner = (
+                <>
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: colorById(e.playerId) }}
+                  />
+                  <span className={`font-medium ${cancelled ? 'text-fg/40 line-through' : ''}`}>
+                    {nameById(e.playerId)}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 truncate ${
+                      cancelled ? 'text-fg/30 line-through' : 'text-fg/50'
+                    }`}
                   >
-                    {t.undo}
-                  </button>
-                )}
-              </li>
-            ))}
+                    {formatDescriptor(e.desc, lang)}
+                  </span>
+                  <span
+                    className={`shrink-0 font-bold tabular-nums ${
+                      cancelled
+                        ? 'text-fg/30 line-through'
+                        : e.amount >= 0
+                          ? 'text-emerald-400'
+                          : 'text-red-400'
+                    }`}
+                  >
+                    {e.amount > 0 ? '+' : ''}
+                    {e.amount}
+                  </span>
+                </>
+              )
+              return (
+                <li
+                  key={e.id}
+                  className="flex items-center gap-2.5 rounded-lg bg-overlay/5 px-1 text-sm"
+                >
+                  {readOnly ? (
+                    <span className="flex flex-1 items-center gap-2.5 px-2 py-2">{rowInner}</span>
+                  ) : (
+                    <button
+                      onClick={() => setDistributeId(e.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left transition hover:bg-overlay/10 active:scale-[0.99]"
+                      aria-label={t.distributeAria}
+                    >
+                      {rowInner}
+                    </button>
+                  )}
+                  {!readOnly && (
+                    <button
+                      onClick={() => onCancel(e.id, !cancelled)}
+                      className="shrink-0 rounded px-1.5 py-0.5 text-xs text-fg/40 hover:bg-overlay/10 hover:text-fg/80"
+                      aria-label={cancelled ? t.restoreAria : t.cancelAria}
+                    >
+                      {cancelled ? t.restoreEntry : t.cancelEntry}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
@@ -289,6 +323,16 @@ export function Scoreboard({
           onClose={() => setActiveId(null)}
           onScore={(amount, desc) => onScore(active.id, amount, desc)}
           onRecordTokens={(delta) => onRecordTokens(active.id, delta)}
+        />
+      )}
+
+      {distributeEntry && (
+        <DistributeModal
+          key={distributeEntry.id}
+          entry={distributeEntry}
+          players={state.players}
+          onClose={() => setDistributeId(null)}
+          onCopy={onCopy}
         />
       )}
     </div>

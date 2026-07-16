@@ -253,7 +253,8 @@ export default function App() {
             state={state}
             onScore={game.addScore}
             onRecordTokens={game.recordTokens}
-            onUndo={game.undoEntry}
+            onCancel={game.cancelEntry}
+            onCopy={game.copyEntry}
             readOnly={isFinished}
             messagePending={alerts.pending}
             onClearMessages={alerts.clear}
