@@ -81,6 +81,12 @@ export function useGame() {
   const undoEntry = useCallback((entryId: string) =>
     dispatch({ type: 'undoEntry', entryId }), [dispatch])
 
+  const cancelEntry = useCallback((entryId: string, cancelled: boolean) =>
+    dispatch({ type: 'setEntryCancelled', entryId, cancelled }), [dispatch])
+
+  const copyEntry = useCallback((entryId: string, targetIds: string[]) =>
+    dispatch({ type: 'copyEntry', id: uid(), entryId, targetIds, timestamp: Date.now() }), [dispatch])
+
   const resetScores = useCallback(() => dispatch({ type: 'resetScores' }), [dispatch])
   const newGame = useCallback(() => dispatch({ type: 'newGame' }), [dispatch])
 
@@ -121,7 +127,7 @@ export function useGame() {
     leaveRoom: room.leaveRoom,
     addPlayer, updatePlayer, removePlayer, startGame, editPlayers,
     setExpansion, setEndgame, addScore, recordTokens, scoreTradeGoods, scoreGoldIngots,
-    undoEntry, resetScores, newGame,
+    undoEntry, cancelEntry, copyEntry, resetScores, newGame,
     earnMessage, dismissMessage, resolveMessages,
     // Clubs
     club: club.club,
