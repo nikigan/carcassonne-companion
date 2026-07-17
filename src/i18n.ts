@@ -170,7 +170,7 @@ export interface Strings {
   distributeTitle: string
   distributeHint: string
   copyToPlayers: (n: number) => string
-  distributeAria: string
+  distributeAria: (entry: string) => string
   noOtherPlayers: string
   leadingTitle: string
   leads: (name: string, score: number) => string
@@ -440,7 +440,7 @@ const en: Strings = {
   distributeTitle: 'Copy to players',
   distributeHint: 'Give a copy of this entry to the players you pick.',
   copyToPlayers: (n) => (n === 0 ? 'Pick players' : `Copy to ${n} ${n === 1 ? 'player' : 'players'}`),
-  distributeAria: 'Copy this entry to other players',
+  distributeAria: (entry) => `Copy to other players: ${entry}`,
   noOtherPlayers: 'No other players to copy to.',
   leadingTitle: 'Leading',
   leads: (name, score) =>
@@ -722,7 +722,7 @@ const ru: Strings = {
   distributeHint: 'Выдайте копию этой записи выбранным игрокам.',
   copyToPlayers: (n) =>
     n === 0 ? 'Выберите игроков' : `Скопировать ${n} ${pluralRu(n, ['игроку', 'игрокам', 'игрокам'])}`,
-  distributeAria: 'Скопировать эту запись другим игрокам',
+  distributeAria: (entry) => `Скопировать другим игрокам: ${entry}`,
   noOtherPlayers: 'Нет других игроков для копирования.',
   leadingTitle: 'Лидер',
   leads: (name, score) =>

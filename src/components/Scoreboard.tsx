@@ -251,6 +251,7 @@ export function Scoreboard({
           <ul className="space-y-1.5">
             {state.log.slice(0, 50).map((e) => {
               const cancelled = Boolean(e.cancelled)
+              const canDistribute = !readOnly && state.players.length > 1
               const rowInner = (
                 <>
                   <span
@@ -286,16 +287,18 @@ export function Scoreboard({
                   key={e.id}
                   className="flex items-center gap-2.5 rounded-lg bg-overlay/5 px-1 text-sm"
                 >
-                  {readOnly ? (
-                    <span className="flex flex-1 items-center gap-2.5 px-2 py-2">{rowInner}</span>
-                  ) : (
+                  {canDistribute ? (
                     <button
                       onClick={() => setDistributeId(e.id)}
                       className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left transition hover:bg-overlay/10 active:scale-[0.99]"
-                      aria-label={t.distributeAria}
+                      aria-label={t.distributeAria(
+                        `${nameById(e.playerId)} ${formatDescriptor(e.desc, lang)} ${e.amount > 0 ? '+' : ''}${e.amount}`,
+                      )}
                     >
                       {rowInner}
                     </button>
+                  ) : (
+                    <span className="flex flex-1 items-center gap-2.5 px-2 py-2">{rowInner}</span>
                   )}
                   {!readOnly && (
                     <button

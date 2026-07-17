@@ -57,10 +57,18 @@ export function DistributeModal({ entry, players, onClose, onCopy }: DistributeM
             style={{ backgroundColor: owner?.color ?? '#666' }}
           />
           <span className="font-medium">{owner?.name ?? '—'}</span>
-          <span className="min-w-0 flex-1 truncate text-fg/50">
+          <span
+            className={`min-w-0 flex-1 truncate ${
+              entry.cancelled ? 'line-through text-fg/30' : 'text-fg/50'
+            }`}
+          >
             {formatDescriptor(entry.desc, lang)}
           </span>
-          <span className="shrink-0 font-bold tabular-nums text-emerald-400">
+          <span
+            className={`shrink-0 font-bold tabular-nums ${
+              entry.cancelled ? 'line-through text-fg/30' : 'text-emerald-400'
+            }`}
+          >
             {entry.amount > 0 ? '+' : ''}
             {entry.amount}
           </span>
