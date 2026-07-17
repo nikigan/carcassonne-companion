@@ -98,6 +98,10 @@ export interface ScoreEntry {
   /** What was scored. Formatted for display via the active language. */
   desc: ScoreDescriptor
   timestamp: number
+  /** Crossed-out entry: kept in the log but excluded from the score. Absent =
+   *  active. Reversible via the `setEntryCancelled` action. Optional so old
+   *  saves/rooms read it as falsy — no migration needed. */
+  cancelled?: boolean
 }
 
 export interface GameState {

@@ -161,8 +161,17 @@ export interface Strings {
   addPointAria: (name: string) => string
   scoreLog: string
   noPointsYet: string
-  undo: string
-  undoAria: string
+  cancelEntry: string
+  restoreEntry: string
+  cancelAria: string
+  restoreAria: string
+  recentTab: string
+  recentTabHint: string
+  distributeTitle: string
+  distributeHint: string
+  copyToPlayers: (n: number) => string
+  distributeAria: (entry: string) => string
+  noOtherPlayers: string
   leadingTitle: string
   leads: (name: string, score: number) => string
 
@@ -422,8 +431,17 @@ const en: Strings = {
   addPointAria: (name) => `Add a point to ${name}`,
   scoreLog: 'Score log',
   noPointsYet: 'No points scored yet.',
-  undo: 'undo',
-  undoAria: 'Undo this entry',
+  cancelEntry: 'cancel',
+  restoreEntry: 'restore',
+  cancelAria: 'Cancel this entry',
+  restoreAria: 'Restore this entry',
+  recentTab: 'Recent',
+  recentTabHint: 'Tap a recent feature to copy it onto this player.',
+  distributeTitle: 'Copy to players',
+  distributeHint: 'Give a copy of this entry to the players you pick.',
+  copyToPlayers: (n) => (n === 0 ? 'Pick players' : `Copy to ${n} ${n === 1 ? 'player' : 'players'}`),
+  distributeAria: (entry) => `Copy to other players: ${entry}`,
+  noOtherPlayers: 'No other players to copy to.',
   leadingTitle: 'Leading',
   leads: (name, score) =>
     `${name} leads with ${score} ${pluralEn(score, 'pt', 'pts')}`,
@@ -694,8 +712,18 @@ const ru: Strings = {
   addPointAria: (name) => `Добавить очко: ${name}`,
   scoreLog: 'История очков',
   noPointsYet: 'Очки ещё не начислены.',
-  undo: 'отмена',
-  undoAria: 'Отменить запись',
+  cancelEntry: 'отменить',
+  restoreEntry: 'вернуть',
+  cancelAria: 'Отменить эту запись',
+  restoreAria: 'Вернуть эту запись',
+  recentTab: 'Недавние',
+  recentTabHint: 'Нажмите на недавний объект, чтобы скопировать его этому игроку.',
+  distributeTitle: 'Скопировать игрокам',
+  distributeHint: 'Выдайте копию этой записи выбранным игрокам.',
+  copyToPlayers: (n) =>
+    n === 0 ? 'Выберите игроков' : `Скопировать ${n} ${pluralRu(n, ['игроку', 'игрокам', 'игрокам'])}`,
+  distributeAria: (entry) => `Скопировать другим игрокам: ${entry}`,
+  noOtherPlayers: 'Нет других игроков для копирования.',
   leadingTitle: 'Лидер',
   leads: (name, score) =>
     `${name} лидирует: ${score} ${pluralRu(score, ['очко', 'очка', 'очков'])}`,
