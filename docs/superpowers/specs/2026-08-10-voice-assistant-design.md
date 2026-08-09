@@ -6,13 +6,15 @@
 ## Goal
 
 Let a player *say* what just happened at the table — "розовый закрыл город на 6
-клеток со щитом", "красный и зелёный закрыли дорогу на 8 клеток с таверной" —
-and have the companion show a pre-filled, editable card that, on one tap, lands
-as ordinary score-log entries.
+клеток со щитом", "красный и зелёный закрыли дорогу на 8 клеток с таверной",
+"Насте бочка вина" — and have the companion show a pre-filled, editable card
+that, on one tap, applies it.
 
-The chain ends at the existing `game.addScore(...)` / `game.recordTokens(...)`
-actions. The reducer, the room protocol and the club API do not change, so voice
-works in solo play and in rooms on day one.
+Voice covers the two things that happen dozens of times per game: **scoring a
+feature** and **handing a player trade goods or gold ingots**. The chain ends at
+the existing `game.addScore(...)` and `game.recordTokens(...)` actions. The
+reducer, the room protocol and the club API do not change, so voice works in solo
+play and in rooms on day one.
 
 Background and provider cost comparison: [`docs/voice-assistant-plan.html`](../../voice-assistant-plan.html).
 
@@ -20,6 +22,10 @@ Background and provider cost comparison: [`docs/voice-assistant-plan.html`](../.
 
 - **Command** — one intent extracted from one utterance. A single utterance can
   yield several ("красный и зелёный закрыли дорогу" → two commands).
+- **Scoring command** — awards points and writes a score-log entry.
+- **Token command** — hands a player trade goods or gold ingots. Changes a
+  counter, awards nothing and writes nothing to the log. The two behave
+  differently all the way through the card.
 - **Voice context** — the slice of `GameState` the pipeline needs in order to
   build a vocabulary and a response schema: players, their colors, the active
   expansions, the language and the endgame flag.
@@ -36,8 +42,13 @@ Background and provider cost comparison: [`docs/voice-assistant-plan.html`](../.
 - **Hands-free / continuous listening.** Push-to-talk only. `@cf/deepgram/flux`
   and its WebSocket streaming stay out; see *Future work*.
 - **Player setup by voice.** The mic only exists once the game has started.
-- **Trade-goods and gold *scoring*** — those stay menu actions
-  (`scoreTradeGoods`, `scoreGoldIngots`). Voice only *collects* tokens.
+- **Game lifecycle by voice** — `startGame`, `newGame`, `resetScores`,
+  `setEndgame`, `finishGame`. Destructive or club-writing, and all are one tap
+  from the menu already.
+- **Cashing in trade goods and gold** (`scoreTradeGoods`, `scoreGoldIngots`) —
+  the end-of-game majority and ingot-rate payouts stay menu actions. Voice
+  *hands out* the tokens (see below); converting them to points does not need a
+  spoken form, since it is one tap and happens once per game.
 
 ## Researched constraints
 
@@ -101,9 +112,13 @@ single source of truth.
 `src/voice/fields.ts` declares, per descriptor kind, the fields it carries:
 
 ```ts
-/** Every intent voice can express: the ScoreDescriptor kinds it supports, plus
- *  `token` for collecting trade goods / gold ingots. */
-export type VoiceKind = ScoreDescriptor['kind'] | 'token'
+export type VoiceKind =
+  // Scoring kinds. `gold` and `goodsBonus` are excluded: those descriptors exist
+  // in the log but are produced by the reducer's end-of-game payouts, never
+  // named by a speaker.
+  | Exclude<ScoreDescriptor['kind'], 'gold' | 'goodsBonus'>
+  // Token kind — hands out goods / ingots. → recordTokens
+  | 'token'
 
 export type VoiceField =
   | { key: string; type: 'int'; min: number; max: number }
@@ -112,6 +127,8 @@ export type VoiceField =
   | { key: string; type: 'enum'; options: readonly { value: string; requires?: ExpansionId }[] }
 
 export interface VoiceKindSpec {
+  /** Absent = a scoring kind. `token` marks the counter-only kind. */
+  effect?: 'token'
   /** Which expansion must be on for this kind to be offered. Absent = base game. */
   requires?: ExpansionId
   fields: VoiceField[]
@@ -120,12 +137,56 @@ export interface VoiceKindSpec {
 export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec>
 ```
 
-Gating is therefore two-level: a whole kind can require an expansion (`castle`
-needs Bridges, Castles & Bazaars), and an individual enum *value* can require one
+Gating is two-level: a whole kind can require an expansion (`castle` needs
+Bridges, Castles & Bazaars), and an individual enum *value* can require one
 (`token` is always offered, but its `wine`/`grain`/`cloth` values need Traders &
 Builders and its `gold` value needs Gold Mines). Both levels are applied when the
 schema is generated, so a kind whose every enum value is gated off is dropped
 entirely.
+
+### The `token` kind — handing out goods and ingots
+
+Trade goods and gold ingots are *collected* during play and only converted to
+points at the end. Voice covers the collection, which is the part that happens
+dozens of times per game: "Насте бочка вина", "жёлтому два золота", "красному
+зерно и ткань", "give the pink player a cloth".
+
+```ts
+token: {
+  effect: 'token',
+  fields: [
+    { key: 'token', type: 'enum', options: [
+      { value: 'wine',  requires: 'tradersBuilders' },
+      { value: 'grain', requires: 'tradersBuilders' },
+      { value: 'cloth', requires: 'tradersBuilders' },
+      { value: 'gold',  requires: 'goldMines' },
+    ] },
+    { key: 'count', type: 'int', min: 1, max: 20 },
+  ],
+}
+```
+
+Consequences that run through the rest of the design:
+
+- **One token type per command.** The flat command object carries a single
+  `token` + `count`, so "зерно и ткань" yields *two* commands. The system prompt
+  states this explicitly — it is exactly what the `commands` array is for.
+- **`recordTokens` takes one `playerId`, not an array.** A command naming
+  several players expands into one dispatch each, the same way scoring rows do.
+- **No points, no log entry.** The reducer only bumps counters. So a token row
+  in the confirmation card shows a counter delta, never a `+N`, and
+  `NormalizedCommand` for tokens carries no `amount`.
+- **Additive only.** `count` is bounded at 1–20; taking tokens *away* by voice is
+  out of scope, since the token tally in the `Scoreboard` already adjusts them
+  directly.
+- **The reducer does not clamp.** `recordTokens` is a plain addition, so nothing
+  stops a counter going negative. Voice never emits a negative `count`, and
+  `normalize.ts` rejects one as `out-of-range` rather than trusting the schema
+  alone — a corrupted tally would silently distort the end-game majority payout.
+
+If neither Traders & Builders nor Gold Mines is active, every option is gated
+off, the kind is dropped from the schema entirely, and its vocabulary terms are
+not emitted.
 
 This one table drives all three of:
 
@@ -196,7 +257,10 @@ Content, in descending priority:
    misheard and the most damaging to get wrong.
 2. **Expansion-specific nouns of active expansions only** — щит, трактир, собор,
    свинья, амбар, аббатство, шапито, канатоходцы / coat of arms, inn, cathedral,
-   pig, barn, abbey. Rare words the models have weak priors for.
+   pig, barn, abbey. Rare words the models have weak priors for. **Token nouns
+   belong here** — вино, бочка, зерно, пшеница, ткань, сукно, слиток, золото /
+   wine, barrel, grain, wheat, cloth, ingot, gold — gated by Traders & Builders
+   and Gold Mines respectively.
 3. **Color words** of the colors actually in play, localized via the existing
    `Strings.colors` table.
 4. **Base-game feature nouns** — дорога, город, монастырь, поле. Common words
@@ -229,6 +293,10 @@ time from the live game:
   from `properties` — expansion gating becomes a property of the schema rather
   than a request the model may ignore.
 
+`players` is `required` with `minItems: 1` — every kind names at least one
+player. `normalize.ts` re-checks it anyway: `required` and `minItems` are honored
+by the decoder, not guaranteed by it.
+
 The command object is intentionally **flat** — one object with the union of all
 optional fields and a `kind` discriminator — because small models under
 constrained decoding handle a flat schema far more reliably than nested
@@ -244,10 +312,12 @@ union and drops fields that do not belong to the emitted `kind`.
       "items": {
         "type": "object",
         "properties": {
-          "players": { "type": "array", "items": { "type": "string", "enum": ["p1", "p2"] } },
+          "players": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["p1", "p2"] } },
           "kind":    { "type": "string", "enum": ["road", "city", "cloister", "field", "manual", "token"] },
           "tiles":   { "type": "integer" },
-          "completed": { "type": "boolean" }
+          "completed": { "type": "boolean" },
+          "token":   { "type": "string", "enum": ["wine", "grain", "cloth", "gold"] },
+          "count":   { "type": "integer" }
           // …remaining fields emitted from VOICE_KINDS for active expansions
         },
         "required": ["players", "kind"]
@@ -270,11 +340,18 @@ listing all of them.
  *  descriptor's own discriminator and nesting the two would read badly. */
 export type NormalizedCommand =
   | { action: 'score'; playerIds: string[]; desc: ScoreDescriptor; amount: number }
+  /** No `amount` — tokens move a counter, they do not score. */
   | { action: 'tokens'; playerIds: string[]; delta: TokenDelta }
+
+export type RejectReason =
+  | 'unknown-player'  // a ref not in the roster
+  | 'no-player'       // a command naming nobody
+  | 'bad-shape'       // not an object, missing kind, unknown kind
+  | 'out-of-range'    // an integer outside its VOICE_KINDS bounds
 
 export interface NormalizeResult {
   commands: NormalizedCommand[]
-  rejected: { reason: 'unknown-player' | 'bad-shape' | 'out-of-range'; raw: unknown }[]
+  rejected: { reason: RejectReason; raw: unknown }[]
 }
 
 export function normalizeCommands(raw: unknown, state: GameState): NormalizeResult
@@ -292,12 +369,16 @@ as hostile. It:
   rejected row tells the user something went wrong,
 - computes `amount` via `scoring.ts` (`scoreRoad`, `scoreCity`, `scoreCloister`,
   `scoreField`, `scoreCastle`, `applyMagic`, …),
+- rejects a command naming nobody as `no-player`,
+- builds a `TokenDelta` for `effect: 'token'` kinds instead of a descriptor, and
+  computes no amount for them,
 - returns `rejected` entries so the card can show what was dropped instead of
   quietly losing it.
 
-A command naming N players expands into N rows sharing one descriptor. For
-Carcassonne that is correct: equal majority means each owner scores the feature
-in full.
+A command naming N players expands into N rows. For a scoring command that is
+correct Carcassonne — equal majority means each owner scores the feature in full.
+For a token command it means each named player receives the tokens, which is what
+"красному и синему по бочке вина" says.
 
 ## Confirmation card
 
@@ -308,10 +389,11 @@ block for `position: fixed`).
 ```
 ┌────────────────────────────────────────┐
 │ «красный и зелёный закрыли дорогу      │
-│  на 8 клеток с таверной»               │
+│  на 8 клеток с таверной, а Насте вино» │
 ├────────────────────────────────────────┤
 │ 🔴 Красный · Дорога 8 🍺 · +9      ✎ ✕ │
 │ 🟢 Зелёный  · Дорога 8 🍺 · +9      ✎ ✕ │
+│ 🩷 Настя   · 🍷 вино ×1            ✎ ✕ │
 │ ⚠️ одну команду не удалось разобрать    │
 ├────────────────────────────────────────┤
 │              [ Отмена ]  [ Применить ] │
@@ -320,8 +402,10 @@ block for `position: fixed`).
 
 - The transcript is shown verbatim at the top — when a row looks wrong, the
   transcript tells you whether STT or the parse was at fault.
-- Row labels reuse `formatDescriptor(desc, lang)`, so they re-localize like every
-  other log entry.
+- Scoring rows reuse `formatDescriptor(desc, lang)`, so they re-localize like
+  every other log entry. Token rows have no descriptor and get their own small
+  formatter — `GOODS_EMOJI` plus the token noun and the count — and show a
+  counter delta where a scoring row shows `+N`, because tokens award nothing.
 - Editing is **inline**, driven by `VOICE_KINDS`: integers get a stepper,
   booleans a toggle chip, enums a chip row, and the player a swatch picker.
   Uniform across every kind and no duplication of `ScoreModal`'s 940 lines. A
@@ -431,9 +515,14 @@ Pure modules under Vitest, no network:
   `properties`.
 - `src/voice/normalize.test.ts` — a checked-in fixture set of ~20 recorded model
   outputs (RU + EN, including multi-command and multi-player utterances) mapped
-  to expected commands; plus adversarial inputs: unknown ref, negative `tiles`,
-  `pennants > tiles`, empty `commands`, extra properties, missing `required`,
-  and non-object garbage.
+  to expected commands; plus adversarial inputs: unknown ref, empty `players`,
+  negative `tiles`, `pennants > tiles`, empty `commands`, extra properties,
+  missing `required`, and non-object garbage.
+- Token coverage specifically: one token type per command; "зерно и ткань"
+  arriving as two commands; a multi-player token command expanding to one
+  `recordTokens` dispatch per player; a negative or zero `count` rejected as
+  `out-of-range`; a `gold` token rejected when Gold Mines is off; the `token`
+  kind absent from the schema when both expansions are off.
 - `src/voice/fields.test.ts` — every `VoiceKind` has a `VOICE_KINDS` entry and
   every entry maps onto a real `ScoreDescriptor` variant.
 
