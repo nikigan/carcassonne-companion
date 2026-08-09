@@ -1,8 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { VOICE_KINDS, type VoiceKind } from './fields'
 import { EXPANSIONS, type ExpansionId } from '../expansions'
+import type { ScoreDescriptor } from '../types'
 
 const EXPANSION_IDS = new Set<ExpansionId>(EXPANSIONS.map((e) => e.id))
+
+/** One legal descriptor per scoring kind. TypeScript enforces that each value
+ *  is a real member of the ScoreDescriptor union, so a misspelled or missing
+ *  property fails the BUILD; the assertion below then pins VOICE_KINDS to the
+ *  same shape, so the table cannot drift from the descriptor it feeds. */
+const SAMPLES = {
+  road: { kind: 'road', tiles: 3, completed: true, inn: false, magic: 'none' },
+  city: { kind: 'city', tiles: 3, pennants: 1, completed: true, cathedral: false, magic: 'none' },
+  cloister: { kind: 'cloister', surrounding: 4, completed: false },
+  garden: { kind: 'garden', surrounding: 4 },
+  abbey: { kind: 'abbey', surrounding: 4, completed: false },
+  field: { kind: 'field', cities: 2, pig: false, castles: 0, mode: 'farmer' },
+  castle: { kind: 'castle', value: 5 },
+  message: { kind: 'message', points: 4 },
+  circus: { kind: 'circus', animal: 'bear', meeples: 2 },
+  acrobats: { kind: 'acrobats', count: 2 },
+  ringmaster: { kind: 'ringmaster', tiles: 2 },
+  fairy: { kind: 'fairy', bonus: 3 },
+  manual: { kind: 'manual', amount: 5 },
+} satisfies Record<Exclude<VoiceKind, 'token'>, ScoreDescriptor>
 
 describe('VOICE_KINDS', () => {
   it('excludes the reducer-produced descriptors', () => {
@@ -57,5 +78,13 @@ describe('VOICE_KINDS', () => {
       { value: 'cloth', requires: 'tradersBuilders' },
       { value: 'gold', requires: 'goldMines' },
     ])
+  })
+
+  it('pins every scoring kind to the exact fields its ScoreDescriptor carries', () => {
+    for (const [kind, sample] of Object.entries(SAMPLES)) {
+      const declared = [...VOICE_KINDS[kind as VoiceKind].fields.map((f) => f.key)].sort()
+      const actual = Object.keys(sample).filter((k) => k !== 'kind').sort()
+      expect(declared, `VOICE_KINDS.${kind} fields`).toEqual(actual)
+    }
   })
 })
