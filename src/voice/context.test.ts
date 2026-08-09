@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { activeExpansions, buildVoiceContext, playerRefs } from './context'
 import type { GameState, Player } from '../types'
 import { emptyGoods } from '../types'
-import { BASE_ONLY } from '../expansions'
+import { BASE_ONLY, EXPANSIONS, type ExpansionConfig } from '../expansions'
 
 const player = (id: string, name: string, color: string): Player => ({
   id, name, color, score: 0, goods: emptyGoods(), gold: 0,
@@ -49,9 +49,15 @@ describe('buildVoiceContext', () => {
 })
 
 describe('playerRefs', () => {
-  it('maps refs back to real ids in the same order buildVoiceContext used', () => {
-    const state = game([player('a1', 'A', '#D33A2C'), player('b2', 'B', '#2C6FD3')])
-    expect(playerRefs(state).get('p2')).toBe('b2')
+  it('round-trips: every ref buildVoiceContext assigns resolves back to that player', () => {
+    const state = game([
+      player('a1', 'Настя', '#D33A2C'),
+      player('b2', 'Женя', '#2C6FD3'),
+      player('c3', 'Custom', '#123456'),
+    ])
+    const ctx = buildVoiceContext(state, 'en')
+    const refs = playerRefs(state)
+    expect(ctx.players.map((p) => refs.get(p.ref))).toEqual(state.players.map((p) => p.id))
   })
 })
 
@@ -61,5 +67,20 @@ describe('activeExpansions', () => {
       expansions: { ...BASE_ONLY, circus: true, abbot: true },
     })
     expect(activeExpansions(state)).toEqual(buildVoiceContext(state, 'en').expansions)
+  })
+
+  it('orders by the EXPANSIONS registry, not by object key order', () => {
+    // Keys written abbeyMayor-first; the registry puts innsCathedrals first.
+    const expansions = EXPANSIONS.reduce(
+      (acc, e) => { acc[e.id] = false; return acc },
+      {} as ExpansionConfig,
+    )
+    const outOfOrder: ExpansionConfig = { ...expansions }
+    delete (outOfOrder as Record<string, unknown>).abbeyMayor
+    delete (outOfOrder as Record<string, unknown>).innsCathedrals
+    const config = { abbeyMayor: true, ...outOfOrder, innsCathedrals: true } as ExpansionConfig
+
+    const state = game([player('a', 'A', '#D33A2C')], { expansions: config })
+    expect(activeExpansions(state)).toEqual(['innsCathedrals', 'abbeyMayor'])
   })
 })
