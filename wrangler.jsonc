@@ -27,6 +27,21 @@
     { "tag": "v2", "new_sqlite_classes": ["Club"] }
   ],
 
+  // Workers AI: speech-to-text and the command-extraction LLM for the voice
+  // assistant. Inference has no local emulation — `wrangler dev` bills the
+  // real account.
+  "ai": { "binding": "AI" },
+
+  // Cost guardrail on /api/voice, which spends GPU time on an open endpoint.
+  // Limits are per-colo and eventually consistent — permissive by design.
+  "ratelimits": [
+    { "name": "VOICE_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }
+  ],
+
+  // Which STT provider /api/voice uses by default. Overridable per request
+  // with ?stt= so the bench can force either.
+  "vars": { "VOICE_STT": "nova3" },
+
   // Custom domain on the gankin.xyz zone. Wrangler auto-provisions the DNS record
   // and TLS certificate on first deploy.
   "routes": [
