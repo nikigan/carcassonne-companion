@@ -507,9 +507,14 @@ quietly narrow what the models can hear.
 
 Pure modules under Vitest, no network:
 
-- `src/voice/context.test.ts` — expansion gating; a custom-hex player yields no
-  color word; `terms` drops from the tail at 500 tokens; `prompt` trims from the
-  **front** at 224 and ends with the highest-priority items; both languages.
+- `src/voice/context.test.ts` — short synthetic refs rather than real uids; a
+  palette hex resolves to its color key case-insensitively while a custom hex
+  yields none; only the active expansions are listed.
+- `src/voice/vocabulary.test.ts` — expansion gating; `terms` drops from the tail
+  at 500 tokens; `prompt` trims from the **front** at 224 and ends with the
+  highest-priority items; both languages.
+- `src/voice/prompt.test.ts` — the roster renders with refs and color words; the
+  endgame default is stated; the prompt is stable for a given context.
 - `src/voice/schema.test.ts` — the `players` enum matches the roster; a disabled
   expansion's kinds are absent from the `kind` enum and its fields absent from
   `properties`.
@@ -527,10 +532,12 @@ Pure modules under Vitest, no network:
   every entry maps onto a real `ScoreDescriptor` variant.
 
 `scripts/voice-bench.ts` (manual, not part of `test:run`) posts recorded audio
-clips at the deployed Worker with `?stt=` forced each way and prints a per-clip
-table of transcript, extracted commands and latency. This is how the STT choice
-gets made. It needs ~20 clips recorded on both an iPhone and an Android/Chrome
-device — without real iOS audio, spike 2 below is not genuinely tested.
+clips at the deployed Worker and prints a per-clip table of transcript, extracted
+commands, word error rate and latency. Each clip runs **three** ways — nova-3
+with the vocabulary, nova-3 without it, and whisper-turbo — so the bench answers
+both "which provider" and "is the vocabulary earning its keep". It needs ~20
+clips recorded on both an iPhone and an Android/Chrome device; without real iOS
+audio, spike 2 below is not genuinely tested.
 
 Hooks and components are verified by running the app, as elsewhere in this repo.
 
