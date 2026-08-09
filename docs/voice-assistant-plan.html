@@ -1,0 +1,495 @@
+<style>
+  :root {
+    /* Light palette — cool stone neutrals with a violet bias, meeple-pink accent */
+    --canvas: #F3F1F5;
+    --surface: #FFFFFF;
+    --surface-2: #FAF8FB;
+    --fg: #1C1A22;
+    --muted: #6B6675;
+    --faint: #928D9C;
+    --line: rgba(28, 26, 34, 0.10);
+    --line-strong: rgba(28, 26, 34, 0.16);
+    --accent: #C93F84;          /* pink meeple, deepened for light-mode contrast */
+    --accent-soft: #E86AA6;     /* the app's real pink swatch — dots & chips */
+    --accent-wash: rgba(201, 63, 132, 0.08);
+    --good: #217A54;
+    --good-wash: rgba(33, 122, 84, 0.10);
+    --warn: #9A6414;
+    --warn-wash: rgba(154, 100, 20, 0.10);
+    --code-bg: #F1EEF4;
+    --shadow: 0 1px 2px rgba(28,26,34,.04), 0 8px 24px rgba(28,26,34,.06);
+  }
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      --canvas: #131118;
+      --surface: #1C1922;
+      --surface-2: #211D2A;
+      --fg: #ECE8F2;
+      --muted: #A69FB2;
+      --faint: #746E80;
+      --line: rgba(236, 232, 242, 0.11);
+      --line-strong: rgba(236, 232, 242, 0.18);
+      --accent: #E86AA6;
+      --accent-soft: #F088BA;
+      --accent-wash: rgba(232, 106, 166, 0.12);
+      --good: #4FC08D;
+      --good-wash: rgba(79, 192, 141, 0.14);
+      --warn: #E0A44A;
+      --warn-wash: rgba(224, 164, 74, 0.13);
+      --code-bg: #24202E;
+      --shadow: 0 1px 2px rgba(0,0,0,.30), 0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --canvas: #131118;
+    --surface: #1C1922;
+    --surface-2: #211D2A;
+    --fg: #ECE8F2;
+    --muted: #A69FB2;
+    --faint: #746E80;
+    --line: rgba(236, 232, 242, 0.11);
+    --line-strong: rgba(236, 232, 242, 0.18);
+    --accent: #E86AA6;
+    --accent-soft: #F088BA;
+    --accent-wash: rgba(232, 106, 166, 0.12);
+    --good: #4FC08D;
+    --good-wash: rgba(79, 192, 141, 0.14);
+    --warn: #E0A44A;
+    --warn-wash: rgba(224, 164, 74, 0.13);
+    --code-bg: #24202E;
+    --shadow: 0 1px 2px rgba(0,0,0,.30), 0 10px 30px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono {
+    font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  .wrap {
+    max-width: 940px;
+    margin: 0 auto;
+    padding: clamp(1.5rem, 4vw, 3.5rem) clamp(1.1rem, 4vw, 2rem) 5rem;
+  }
+
+  /* ---- Header ---- */
+  .eyebrow {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: .72rem;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 600;
+    display: flex; align-items: center; gap: .6rem;
+  }
+  .eyebrow::before {
+    content: "🎙";
+    font-size: 1rem;
+  }
+  h1 {
+    font-size: clamp(1.9rem, 5vw, 2.9rem);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    font-weight: 800;
+    margin: .7rem 0 .5rem;
+    text-wrap: balance;
+  }
+  .lede {
+    color: var(--muted);
+    font-size: clamp(1rem, 2.4vw, 1.14rem);
+    max-width: 62ch;
+    margin: 0;
+  }
+  .meta {
+    margin-top: 1.4rem;
+    display: flex; flex-wrap: wrap; gap: .5rem;
+  }
+  .tag {
+    font-size: .74rem;
+    font-family: ui-monospace, Menlo, monospace;
+    letter-spacing: .02em;
+    padding: .28rem .6rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--muted);
+    background: var(--surface);
+  }
+
+  /* ---- Pipeline strip ---- */
+  .pipe {
+    margin: 2.4rem 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: .5rem;
+    counter-reset: p;
+  }
+  .pipe .node {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: .85rem .9rem;
+    position: relative;
+    box-shadow: var(--shadow);
+  }
+  .pipe .node .n {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: .68rem;
+    color: var(--accent);
+    letter-spacing: .1em;
+  }
+  .pipe .node .t { font-weight: 700; font-size: .92rem; margin-top: .15rem; }
+  .pipe .node .d { color: var(--muted); font-size: .78rem; margin-top: .1rem; }
+  @media (max-width: 620px) {
+    .pipe { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* ---- Sections ---- */
+  section { margin-top: 3.2rem; }
+  h2 {
+    font-size: 1.35rem;
+    letter-spacing: -0.01em;
+    margin: 0 0 .3rem;
+    display: flex; align-items: baseline; gap: .7rem;
+  }
+  h2 .idx {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: .8rem;
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .sub { color: var(--muted); margin: 0 0 1.4rem; max-width: 64ch; }
+  p { max-width: 68ch; }
+  a { color: var(--accent); }
+
+  /* ---- Flow variants ---- */
+  .variants { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+  @media (max-width: 720px) { .variants { grid-template-columns: 1fr; } }
+  .flow {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 1.3rem 1.2rem 1.5rem;
+    box-shadow: var(--shadow);
+  }
+  .flow h3 {
+    margin: 0 0 .2rem; font-size: 1.02rem;
+    display: flex; align-items: center; gap: .55rem;
+  }
+  .flow h3 .badge {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: .68rem; font-weight: 700;
+    color: #fff; background: var(--accent);
+    padding: .12rem .45rem; border-radius: 6px; letter-spacing: .05em;
+  }
+  .flow .caption { color: var(--muted); font-size: .82rem; margin: 0 0 1rem; }
+  .step {
+    border: 1px solid var(--line-strong);
+    border-radius: 11px;
+    padding: .6rem .75rem;
+    background: var(--surface-2);
+    font-size: .86rem;
+  }
+  .step .lbl {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: .66rem; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--faint);
+  }
+  .step .val { font-weight: 600; }
+  .step.mic { background: var(--accent-wash); border-color: var(--accent); }
+  .step.out { background: var(--good-wash); border-color: color-mix(in srgb, var(--good) 55%, transparent); }
+  .arrow {
+    text-align: center; color: var(--faint);
+    font-size: 1rem; line-height: 1; margin: .38rem 0;
+  }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .split .step .role {
+    display: inline-block; margin-top: .25rem;
+    font-family: ui-monospace, Menlo, monospace; font-size: .64rem;
+    color: var(--accent); letter-spacing: .05em;
+  }
+
+  /* ---- Files list ---- */
+  .files { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: 1rem; }
+  @media (max-width: 620px) { .files { grid-template-columns: 1fr; } }
+  .file {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 11px; padding: .7rem .85rem; box-shadow: var(--shadow);
+  }
+  .file code {
+    font-family: ui-monospace, Menlo, monospace; font-size: .8rem;
+    color: var(--accent); font-weight: 600;
+  }
+  .file .desc { color: var(--muted); font-size: .82rem; margin-top: .15rem; }
+
+  /* ---- Tables ---- */
+  .scroll { overflow-x: auto; margin-top: 1rem; border-radius: 14px; border: 1px solid var(--line); }
+  table {
+    width: 100%; border-collapse: collapse; background: var(--surface);
+    font-size: .9rem; min-width: 460px;
+  }
+  caption {
+    caption-side: top; text-align: left; padding: .2rem .2rem .7rem;
+    color: var(--muted); font-size: .84rem;
+  }
+  th, td { padding: .62rem .85rem; text-align: left; border-bottom: 1px solid var(--line); }
+  thead th {
+    font-family: ui-monospace, Menlo, monospace; font-size: .68rem;
+    text-transform: uppercase; letter-spacing: .08em; color: var(--faint);
+    font-weight: 600; background: var(--surface-2);
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; }
+  tr.best td { background: var(--good-wash); }
+  tr.best td:first-child { box-shadow: inset 3px 0 0 var(--good); font-weight: 700; }
+  .pill {
+    display: inline-block; font-size: .66rem; font-weight: 700;
+    font-family: ui-monospace, Menlo, monospace; letter-spacing: .04em;
+    padding: .1rem .42rem; border-radius: 6px; vertical-align: middle; margin-left: .4rem;
+  }
+  .pill.good { background: var(--good-wash); color: var(--good); }
+  .dot { display:inline-block; width:.6rem; height:.6rem; border-radius:50%; margin-right:.45rem; vertical-align: middle; }
+
+  /* ---- Verdict cards ---- */
+  .verdicts { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+  @media (max-width: 620px) { .verdicts { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 1.1rem 1.15rem; box-shadow: var(--shadow); position: relative;
+  }
+  .card.lead { border-color: var(--accent); }
+  .card .rank {
+    font-family: ui-monospace, Menlo, monospace; font-size: .7rem; letter-spacing: .1em;
+    color: var(--accent); font-weight: 700;
+  }
+  .card h4 { margin: .25rem 0 .35rem; font-size: 1.02rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .86rem; max-width: none; }
+  .card .cost {
+    margin-top: .6rem; font-family: ui-monospace, Menlo, monospace;
+    font-weight: 700; font-size: .84rem; color: var(--fg);
+  }
+
+  /* ---- Callouts ---- */
+  .note {
+    display: flex; gap: .7rem; align-items: flex-start;
+    background: var(--warn-wash); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+    border-radius: 12px; padding: .8rem .95rem; margin-top: 1rem; font-size: .88rem;
+  }
+  .note b { color: var(--warn); }
+  .note .ic { font-size: 1rem; line-height: 1.5; }
+
+  ul.clean { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .55rem; }
+  ul.clean li { display: flex; gap: .6rem; align-items: flex-start; font-size: .92rem; max-width: 68ch; }
+  ul.clean li::before { content: "◆"; color: var(--accent); font-size: .7rem; line-height: 1.7; }
+
+  code.inl {
+    font-family: ui-monospace, Menlo, monospace; font-size: .84em;
+    background: var(--code-bg); padding: .08em .4em; border-radius: 5px;
+  }
+
+  footer {
+    margin-top: 4rem; padding-top: 1.4rem; border-top: 1px solid var(--line);
+    color: var(--faint); font-size: .8rem;
+  }
+  footer a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line-strong); }
+  footer .srcs { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin-top: .5rem; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .fade { animation: rise .5s cubic-bezier(.2,.7,.3,1) both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  }
+</style>
+
+<div class="wrap">
+  <header class="fade">
+    <div class="eyebrow">Голосовой ассистент · Архитектура и стоимость</div>
+    <h1>Голос как ещё один способ вызвать&nbsp;<span style="color:var(--accent)">addScore</span></h1>
+    <p class="lede">Игрок говорит игровое событие — «розовый закрыл город на 6 клеток» — ассистент показывает готовую запись счёта в приложении Carcassonne&nbsp;Companion. Ниже: два варианта архитектуры и полный расчёт стоимости по актуальным ценам провайдеров.</p>
+    <div class="meta">
+      <span class="tag">React 19 · Cloudflare Worker</span>
+      <span class="tag">RU / EN</span>
+      <span class="tag">push-to-talk</span>
+      <span class="tag">цены ≈ авг 2026</span>
+    </div>
+  </header>
+
+  <div class="pipe fade">
+    <div class="node"><div class="n">01</div><div class="t">🎙 Речь → Текст</div><div class="d">STT (или аудио-модель)</div></div>
+    <div class="node"><div class="n">02</div><div class="t">Текст → Интент</div><div class="d">чистый парсер / LLM</div></div>
+    <div class="node"><div class="n">03</div><div class="t">Подтверждение</div><div class="d">редактируемая карточка</div></div>
+    <div class="node"><div class="n">04</div><div class="t">Применение</div><div class="d">существующий dispatch</div></div>
+  </div>
+
+  <section>
+    <h2><span class="idx">01</span> Принцип</h2>
+    <p class="sub">Финал цепочки — обычный <code class="inl">game.addScore(playerId, amount, desc)</code>. Reducer и сервер не меняются, поэтому голос сразу работает и в solo, и в комнатах, и офлайн (для solo). «Грязный» браузерный/облачный слой изолирован, вся сложность разбора — в чистой тестируемой функции, как <code class="inl">scoring.ts</code> и reducer.</p>
+    <div class="files">
+      <div class="file"><code>src/useSpeech.ts</code><div class="desc">хук записи/распознавания (сайд-эффекты)</div></div>
+      <div class="file"><code>src/voice/parse.ts</code><div class="desc">чистый разбор → <code class="inl">ScoreDescriptor</code> + Vitest</div></div>
+      <div class="file"><code>src/components/VoiceAssistant.tsx</code><div class="desc">FAB-микрофон + карточка подтверждения (portal)</div></div>
+      <div class="file"><code>src/server/index.ts → /api/voice</code><div class="desc">прокси к STT/LLM (ключ прячется на сервере)</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="idx">02</span> Два варианта потока</h2>
+    <p class="sub">Точка расширения одна — интерфейс в Worker; провайдер меняется строкой. Команды короткие, поэтому STT работает в режиме batch (записали клип → отправили), а не streaming.</p>
+    <div class="variants">
+      <div class="flow fade">
+        <h3><span class="badge">A</span> STT + LLM раздельно</h3>
+        <p class="caption">Максимальная гибкость — каждый слой независим и заменяем.</p>
+        <div class="step mic"><span class="lbl">запись</span><br><span class="val">🎙 аудиоклип 3–5 сек</span></div>
+        <div class="arrow">↓</div>
+        <div class="step"><span class="lbl">Worker · /api/voice</span></div>
+        <div class="arrow">↓</div>
+        <div class="split">
+          <div class="step"><span class="val">transcribe(audio)</span><br>→ текст<span class="role">STT</span></div>
+          <div class="step"><span class="val">parseVoice(текст)</span><br>→ JSON<span class="role">LLM</span></div>
+        </div>
+        <div class="arrow">↓</div>
+        <div class="step"><span class="val">Карточка подтверждения</span><br><span class="lbl">редактируемая</span></div>
+        <div class="arrow">↓</div>
+        <div class="step out"><span class="val">game.addScore(id, amount, desc)</span></div>
+      </div>
+
+      <div class="flow fade">
+        <h3><span class="badge">B</span> Одна аудио-модель</h3>
+        <p class="caption">Проще всего — STT и разбор в один вызов (Gemini принимает аудио).</p>
+        <div class="step mic"><span class="lbl">запись</span><br><span class="val">🎙 аудиоклип 3–5 сек</span></div>
+        <div class="arrow">↓</div>
+        <div class="step"><span class="lbl">Worker · /api/voice</span></div>
+        <div class="arrow">↓</div>
+        <div class="step"><span class="val">audioModel(audio, schema)</span><br>→ <span class="mono" style="font-size:.8rem">{ transcript, intent }</span><span class="role" style="display:block">АУДИО-LLM</span></div>
+        <div class="arrow">↓</div>
+        <div class="step"><span class="val">Карточка подтверждения</span><br><span class="lbl">редактируемая</span></div>
+        <div class="arrow">↓</div>
+        <div class="step out"><span class="val">game.addScore(id, amount, desc)</span></div>
+      </div>
+    </div>
+    <div class="note">
+      <span class="ic">⚠️</span>
+      <div><b>iOS Safari</b> распознаёт речь капризно и требует сети — поэтому облачный STT (или вариант B) надёжнее встроенного Web Speech API как основной путь на мобильных.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="idx">03</span> Исходные цены провайдеров</h2>
+    <p class="sub">Найдено в открытых источниках, август 2026. Тарифы быстро меняются — сверяйте актуальные перед выбором.</p>
+
+    <div class="scroll">
+      <table>
+        <caption>STT — стоимость за минуту аудио</caption>
+        <thead><tr><th>Провайдер · модель</th><th class="num">$/мин</th><th>Особенность</th></tr></thead>
+        <tbody>
+          <tr><td>Cloudflare Workers AI — Whisper</td><td class="num">≈ 0.00045</td><td>41.14 нейрона/мин · 10k нейр./день бесплатно</td></tr>
+          <tr><td>Groq — whisper-large-v3-turbo</td><td class="num">≈ 0.00067</td><td>$0.04/час · мин. 10 сек за запрос</td></tr>
+          <tr><td>OpenAI — gpt-4o-mini-transcribe</td><td class="num">0.0030</td><td>—</td></tr>
+          <tr><td>Deepgram — Nova-3 (batch)</td><td class="num">0.0043</td><td>биллинг посекундно</td></tr>
+          <tr><td>OpenAI — whisper-1</td><td class="num">0.0060</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="scroll">
+      <table>
+        <caption>LLM (разбор текста → JSON) — за 1M токенов</caption>
+        <thead><tr><th>Модель</th><th class="num">Вход $/1M</th><th class="num">Выход $/1M</th></tr></thead>
+        <tbody>
+          <tr><td>Cloudflare — Qwen 3 30b</td><td class="num">≈ 0.051</td><td class="num">≈ 0.335</td></tr>
+          <tr><td>OpenAI — GPT-5 nano</td><td class="num">0.05</td><td class="num">0.40</td></tr>
+          <tr><td>Google — Gemini 2.5 Flash-Lite</td><td class="num">0.10</td><td class="num">0.40</td></tr>
+          <tr><td>OpenAI — GPT-5 mini</td><td class="num">0.13</td><td class="num">1.00</td></tr>
+          <tr><td>Anthropic — Haiku 4.5</td><td class="num">1.00</td><td class="num">5.00</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">
+      <span class="ic">📐</span>
+      <div><b>Допущения расчёта:</b> 1 команда = клип 5&nbsp;сек + LLM-вызов ≈ 1500 ток. вход / 100 ток. выход · <b>~50 команд на игру</b> (≈ 4.2 мин аудио). Аудио у Gemini = 32 ток/сек.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="idx">04</span> Стоимость за игру и за 1000 игр</h2>
+    <p class="sub">Полные связки STT + LLM, плюс одноходовый вариант B. Отсортировано по цене.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Связка</th><th class="num">$ / игра</th><th class="num">$ / 1000 игр</th></tr></thead>
+        <tbody>
+          <tr class="best"><td><span class="dot" style="background:var(--accent-soft)"></span>CF Whisper + CF Qwen 3 <span class="pill good">весь стек на Cloudflare</span></td><td class="num">≈ 0.008</td><td class="num">≈ 8</td></tr>
+          <tr><td>Groq + GPT-5 nano</td><td class="num">≈ 0.011</td><td class="num">≈ 11</td></tr>
+          <tr><td>Gemini одним вызовом <span class="pill good">вариант B</span></td><td class="num">≈ 0.012</td><td class="num">≈ 12</td></tr>
+          <tr><td>Groq + Gemini Flash-Lite</td><td class="num">≈ 0.015</td><td class="num">≈ 15</td></tr>
+          <tr><td>gpt-4o-mini-transcribe + GPT-5 mini</td><td class="num">≈ 0.027</td><td class="num">≈ 27</td></tr>
+          <tr><td>OpenAI whisper-1 + Haiku 4.5</td><td class="num">≈ 0.125</td><td class="num">≈ 125</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">
+      <span class="ic">💡</span>
+      <div><b>Цена — не фактор выбора.</b> Даже дорогой стек — это ~$125 за <b>тысячу игр</b>, а дешёвый — часто бесплатен по дневному лимиту Cloudflare (≈14 игр/день). Выбирайте по <b>латентности, качеству русского и простоте инфры</b>, а не по стоимости.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="idx">05</span> Рекомендация</h2>
+    <p class="sub">Два реально осмысленных финалиста плюс два запасных.</p>
+    <div class="verdicts">
+      <div class="card lead">
+        <div class="rank">🏆 ФИНАЛИСТ · ИНФРА</div>
+        <h4>Весь стек на Cloudflare</h4>
+        <p>Whisper + Qwen&nbsp;3 крутятся в вашем же Worker: ноль внешних вендоров, edge-латентность, часто бесплатно. Риск — качество Qwen на «грязном» русском; проверить на тестовом наборе.</p>
+        <div class="cost">≈ $8 / 1000 игр</div>
+      </div>
+      <div class="card lead">
+        <div class="rank">🥈 ФИНАЛИСТ · ПРОСТОТА</div>
+        <h4>Gemini одним вызовом</h4>
+        <p>Нет отдельного STT-слоя — аудио сразу в JSON. Сильный русский, минимум кода. Риск — привязка к вендору и модель снимают 16.10.2026 (нужен преемник).</p>
+        <div class="cost">≈ $12 / 1000 игр</div>
+      </div>
+      <div class="card">
+        <div class="rank">⚡ ЕСЛИ ВАЖНА ЗАДЕРЖКА</div>
+        <h4>Groq + GPT-5 nano</h4>
+        <p>Сверхбыстрый инференс при раздельной схеме — заметно для голосового UX.</p>
+        <div class="cost">≈ $11 / 1000 игр</div>
+      </div>
+      <div class="card">
+        <div class="rank">🎯 ЕСЛИ ЦЕНИТЕ РАЗБОР</div>
+        <h4>OpenAI/Deepgram + Haiku 4.5</h4>
+        <p>Самая стабильная экстракция, если уже в экосистеме Anthropic. В ~10× дороже — но всё ещё копейки.</p>
+        <div class="cost">≈ $125 / 1000 игр</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="idx">06</span> Что важнее выбора провайдера</h2>
+    <ul class="clean">
+      <li><b>Structured outputs / JSON-schema</b> — гарантируют валидный <code class="inl">ScoreDescriptor</code> без парсинга «на удачу».</li>
+      <li><b>Подсказка доменного словаря STT</b> (Whisper <code class="inl">prompt</code>, Deepgram keyterms) — «щит», «трактир», названия цветов, числа прописью. Даёт больше точности, чем смена вендора.</li>
+      <li><b>Никогда не коммитить молча</b> — предзаполненная редактируемая карточка ловит ошибки распознавания (принцип «hard-to-reverse → confirm first»).</li>
+      <li><b>Абстракция с двумя реализациями</b> (вариант A и B за одним интерфейсом) — прогнать ~20 тестовых фраз RU/EN и выбрать по точности + задержке.</li>
+      <li><b>Комнаты и офлайн — бесплатно</b> — финал это обычный <code class="inl">addScore</code>, синхронизация и оффлайн уже покрыты.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Цены — открытые источники, август 2026; ориентировочные, проверяйте актуальные.
+    <div class="srcs">
+      <a href="https://costgoat.com/pricing/openai-transcription">OpenAI STT</a>
+      <a href="https://pricepertoken.com/pricing-page/model/openai-gpt-5-nano">GPT-5 nano/mini</a>
+      <a href="https://ai.google.dev/gemini-api/docs/pricing">Gemini pricing</a>
+      <a href="https://ai.google.dev/gemini-api/docs/tokens">Gemini audio tokens</a>
+      <a href="https://convertaudiototext.com/blog/deepgram-nova-3-explained">Deepgram Nova-3</a>
+      <a href="https://www.spheron.network/blog/groq-api-pricing-2026-cost-per-token-vs-gpu-rental/">Groq Whisper</a>
+      <a href="https://developers.cloudflare.com/workers-ai/platform/pricing/">Cloudflare Workers AI</a>
+    </div>
+  </footer>
+</div>
