@@ -1,6 +1,6 @@
 import type { ExpansionId } from '../expansions'
 import type { VoiceContext } from './context'
-import { SURROUNDING_OPTIONAL_WHEN_COMPLETE, VOICE_KINDS, type VoiceField, type VoiceKind } from './fields'
+import { VOICE_KINDS, type VoiceField, type VoiceKind } from './fields'
 
 /** One command exactly as the model emitted it — validated only by the schema. */
 export interface RawCommand {
@@ -46,15 +46,14 @@ export function activeKinds(expansions: ExpansionId[]): VoiceKind[] {
  *
  * A magnitude (no `default`) must NOT be nullable: that is precisely the
  * guarantee worth having, since omitting it means we do not know what was
- * scored. The two exceptions both mirror `normalize.ts` exactly, so the model
- * is never forced to invent a value the validator would have excused:
- * `completed` derives from the endgame flag, and `surrounding` is irrelevant
- * to a completed cloister/abbey.
+ * scored. `completed` is the one exception, and mirrors `normalize.ts`
+ * exactly, so the model is never forced to invent a value the validator would
+ * have excused — it derives from the endgame flag on a road or city, and from
+ * the tile count on a monastery-like feature, which carries no `completed`
+ * field at all.
  */
-const optional = (kind: VoiceKind, f: VoiceField): boolean =>
-  f.default !== undefined
-  || f.key === 'completed'
-  || (f.key === 'surrounding' && SURROUNDING_OPTIONAL_WHEN_COMPLETE.has(kind))
+const optional = (_kind: VoiceKind, f: VoiceField): boolean =>
+  f.default !== undefined || f.key === 'completed'
 
 const jsonType = (f: VoiceField, nullable: boolean): object => {
   const t = (base: string) => (nullable ? [base, 'null'] : base)

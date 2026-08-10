@@ -4,7 +4,7 @@ import {
   scoreField, scoreMessage, scoreRingmaster, scoreRoad, FAIRY_TURN_BONUS,
   FAIRY_FEATURE_BONUS,
 } from '../scoring'
-import { SURROUNDING_OPTIONAL_WHEN_COMPLETE, VOICE_KINDS, type VoiceKind } from './fields'
+import { COMPLETED_FROM_SURROUNDING, SURROUNDING_FULL, VOICE_KINDS, type VoiceKind } from './fields'
 import { activeExpansions, playerRefs } from './context'
 import { activeFields, activeKinds } from './schema'
 
@@ -51,30 +51,6 @@ export function amountOf(d: ScoreDescriptor): number {
   }
 }
 
-/**
- * `cloister` and `abbey` list `surrounding` BEFORE `completed`, so the field
- * loop in `normalizeCommands` can't simply peek at `completed`'s
- * not-yet-resolved value the moment it reaches `surrounding` — this is a
- * targeted pre-pass, run once per command, that resolves `completed` the same
- * way the loop itself would (a supplied boolean value, else `!state.endgame`)
- * so the loop can consult the result up front. Which kinds this applies to,
- * and why, lives in `SURROUNDING_OPTIONAL_WHEN_COMPLETE` in fields.ts — the
- * response schema reads the same set to decide the field's nullability.
- */
-
-function resolvesCompletedTrue(
-  kind: VoiceKind, c: Record<string, unknown>, state: GameState,
-): boolean {
-  if (!SURROUNDING_OPTIONAL_WHEN_COMPLETE.has(kind)) return false
-  const v = c.completed
-  if (typeof v === 'boolean') return v
-  if (v === undefined || v === null) return !state.endgame
-  // Malformed (present but not a boolean) — leave `surrounding` mandatory;
-  // the field loop's own `completed` check rejects the command as
-  // out-of-range regardless of what's decided here.
-  return false
-}
-
 export function normalizeCommands(raw: unknown, state: GameState): NormalizeResult {
   const out: NormalizeResult = { commands: [], rejected: [] }
   const list = (raw as { commands?: unknown })?.commands
@@ -110,17 +86,12 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
     // once up front (see the doc comment above) so the loop can use it the
     // moment it reaches `surrounding`, which precedes `completed` in the
     // field list for both kinds it applies to.
-    const completedTrue = resolvesCompletedTrue(kind, c, state)
     const values: Record<string, string | number | boolean> = {}
     let badReason: RejectReason | null = null
     for (const f of activeFields(kind, expansions)) {
       const v = c[f.key]
       if (v === undefined || v === null) {
         if (f.key === 'completed') { values[f.key] = !state.endgame; continue }
-        // `surrounding` on a cloister/abbey that resolves `completed` is the
-        // one magnitude field allowed to go unstated — its value can never
-        // affect the score in that branch, so defaulting it invents nothing.
-        if (f.key === 'surrounding' && completedTrue) { values[f.key] = 0; continue }
         // No `default` on the field spec means this is a magnitude — defaulting
         // it would invent a score the speaker never said, so the command is
         // incomplete rather than malformed-but-fixable.
@@ -152,6 +123,17 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
       values[f.key] = f.default
     }
     if (badReason) { reject(badReason); continue }
+
+    // `completed` on a monastery-like feature is not something the speaker
+    // states independently — it IS "all eight neighbours are placed", which is
+    // how CloisterForm/AbbeyForm derive it in ScoreModal.tsx. Deriving it here
+    // keeps voice from minting a descriptor the scoring sheet cannot produce
+    // (`{ surrounding: 3, completed: true }` scoring a flat 9) and stops a
+    // missing value falling back to the endgame flag instead of to the tile
+    // count the speaker actually gave.
+    if (COMPLETED_FROM_SURROUNDING.has(kind)) {
+      values.completed = Number(values.surrounding) >= SURROUNDING_FULL
+    }
 
     if (VOICE_KINDS[kind].effect === 'token') {
       const good = values.token

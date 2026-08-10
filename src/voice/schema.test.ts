@@ -147,13 +147,15 @@ describe('buildResponseSchema', () => {
       .toEqual({ type: 'integer', enum: [1, 3] })
   })
 
-  // Mirrors normalize.ts: scoreCloister ignores `surrounding` once completed,
-  // so the model must not be forced to invent a count there — while a garden,
-  // which has no `completed` at all, keeps it mandatory.
-  it('mirrors normalize on conditionally-optional surrounding', () => {
-    const s = buildResponseSchema(ctx({ expansions: ['abbot'] }))
-    expect(props(s, 'cloister').surrounding.type).toEqual(['integer', 'null'])
-    expect(props(s, 'garden').surrounding.type).toBe('integer')
+  // A monastery-like feature carries no `completed` — it is derived from the
+  // tile count — so `surrounding` is an unconditional magnitude for all of
+  // them and the model can never answer it with null.
+  it('keeps surrounding mandatory and offers no completed on monastery-likes', () => {
+    const s = buildResponseSchema(ctx({ expansions: ['abbot', 'abbeyMayor'] }))
+    for (const kind of ['cloister', 'garden', 'abbey']) {
+      expect(props(s, kind).surrounding.type, kind).toBe('integer')
+      expect(props(s, kind), kind).not.toHaveProperty('completed')
+    }
   })
 
   it('pins each branch to its own kind and forbids extra keys at the root', () => {

@@ -51,6 +51,14 @@ export interface VoiceKindSpec {
   fields: readonly VoiceField[]
 }
 
+/**
+ * A monastery is complete when all eight neighbouring tiles are placed, so
+ * eight is both the upper bound on `surrounding` and the threshold at which
+ * the feature counts as finished. One constant governs both, and matches the
+ * clamp inside `scoreCloister`.
+ */
+export const SURROUNDING_FULL = 8
+
 /** The mage/witch rides on roads and cities alike — a modifier, defaults off. */
 const MAGIC: VoiceField = {
   key: 'magic', type: 'enum', requires: 'mageWitch', default: 'none',
@@ -79,18 +87,15 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
     ],
   },
   cloister: {
-    fields: [
-      // The only number driving `scoreCloister`'s incomplete case — its
-      // magnitude in that branch. No `default` here (defaulting a magnitude
-      // would invent a score), but it is NOT unconditionally mandatory:
-      // `scoreCloister` ignores `surrounding` entirely once `completed` is
-      // true (see scoring.ts), so `normalize.ts` special-cases it —
-      // conditionally optional on `completed`'s resolved value, in the same
-      // spirit as `completed` itself being unconditionally exempt from
-      // `default` below.
-      { key: 'surrounding', type: 'int', min: 0, max: 8 },
-      { key: 'completed', type: 'bool' },
-    ],
+    // `completed` is deliberately NOT a field. It is not an independent fact:
+    // a monastery is finished exactly when all eight neighbours are placed, so
+    // it is `surrounding >= SURROUNDING_FULL` — which is precisely how
+    // `CloisterForm` computes it in ScoreModal.tsx. Declaring it separately
+    // let voice produce descriptors the scoring sheet cannot, such as
+    // `{ surrounding: 3, completed: true }` scoring a flat 9, and made a
+    // missing `completed` fall back to the endgame flag rather than to the
+    // tile count the speaker actually gave. `normalize.ts` derives it.
+    fields: [{ key: 'surrounding', type: 'int', min: 0, max: SURROUNDING_FULL }],
   },
   garden: {
     requires: 'abbot',
@@ -100,16 +105,13 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
     // current, possibly-incomplete size), so there is no resolved value that
     // could make `surrounding` conditionally optional here — it stays a
     // plain, unconditional magnitude.
-    fields: [{ key: 'surrounding', type: 'int', min: 0, max: 8 }],
+    fields: [{ key: 'surrounding', type: 'int', min: 0, max: SURROUNDING_FULL }],
   },
   abbey: {
     requires: 'abbeyMayor',
-    fields: [
-      // Same conditional-on-`completed` exemption as cloister's
-      // `surrounding` above — an abbey scores exactly like a monastery.
-      { key: 'surrounding', type: 'int', min: 0, max: 8 },
-      { key: 'completed', type: 'bool' },
-    ],
+    // An abbey scores exactly like a monastery, so `completed` is derived
+    // from `surrounding` here too — see the note on `cloister` above.
+    fields: [{ key: 'surrounding', type: 'int', min: 0, max: SURROUNDING_FULL }],
   },
   field: {
     fields: [
@@ -191,20 +193,13 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
 }
 
 /**
- * Kinds whose `surrounding` is a magnitude only while the feature is
- * INCOMPLETE. `scoreCloister` ignores `surrounding` entirely once `completed`
- * is true (see scoring.ts), so a speaker who says "the monastery is closed"
- * has stated everything the score needs and must not be forced to name a tile
- * count that would be thrown away.
+ * Kinds whose `completed` is DERIVED from `surrounding` rather than stated:
+ * finished exactly when all eight neighbours are placed. `CloisterForm` and
+ * `AbbeyForm` in ScoreModal.tsx compute it the same way, so voice and the
+ * scoring sheet can no longer disagree about what a monastery's descriptor
+ * may look like.
  *
- * It lives here, beside the table both consumers read, because two modules
- * must agree on it: `normalize.ts` uses it to decide whether a missing
- * `surrounding` is a rejection, and `schema.ts` uses it to decide whether the
- * field is nullable under strict mode. Disagreement would mean the model is
- * forced to invent a number the validator would have excused — or forbidden
- * from omitting one the validator would have accepted.
- *
- * `garden` is deliberately absent: it carries no `completed` field at all, so
- * its `surrounding` is an unconditional magnitude.
+ * `garden` is absent because it has no `completed` at all — a garden is always
+ * taken at its current size — so there is nothing to derive.
  */
-export const SURROUNDING_OPTIONAL_WHEN_COMPLETE = new Set<VoiceKind>(['cloister', 'abbey'])
+export const COMPLETED_FROM_SURROUNDING = new Set<VoiceKind>(['cloister', 'abbey'])

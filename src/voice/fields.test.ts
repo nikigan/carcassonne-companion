@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { VOICE_KINDS, type VoiceKind } from './fields'
+import { COMPLETED_FROM_SURROUNDING, VOICE_KINDS, type VoiceKind } from './fields'
 import { EXPANSIONS, type ExpansionId } from '../expansions'
 import type { ScoreDescriptor } from '../types'
 
@@ -90,11 +90,17 @@ describe('VOICE_KINDS', () => {
     ])
   })
 
+  // Every descriptor key must be either a declared voice field or an
+  // explicitly derived one — `completed` on a monastery-like feature is
+  // `surrounding >= SURROUNDING_FULL`, never spoken. Listing the derivation
+  // here keeps the guard as strict as before: a typo or a genuinely forgotten
+  // field still fails.
   it('pins every scoring kind to the exact fields its ScoreDescriptor carries', () => {
     for (const [kind, sample] of Object.entries(SAMPLES)) {
-      const declared = [...VOICE_KINDS[kind as VoiceKind].fields.map((f) => f.key)].sort()
+      const derived = COMPLETED_FROM_SURROUNDING.has(kind as VoiceKind) ? ['completed'] : []
+      const declared = [...VOICE_KINDS[kind as VoiceKind].fields.map((f) => f.key), ...derived].sort()
       const actual = Object.keys(sample).filter((k) => k !== 'kind').sort()
-      expect(declared, `VOICE_KINDS.${kind} fields`).toEqual(actual)
+      expect(declared, `VOICE_KINDS.${kind} fields + derived`).toEqual(actual)
     }
   })
 })

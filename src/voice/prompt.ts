@@ -60,37 +60,26 @@ function surroundingMax(kind: VoiceKind): number | null {
 }
 
 /**
- * "Closed", with no number. A speaker who says «Синий закрыл монастырь» has
- * already stated everything the score needs — a completed monastery is 9
- * points however many tiles surround it — but WHICH field carries that
- * differs by kind, and the model cannot infer the difference:
+ * "Closed", with no number. «Синий закрыл монастырь» already states the whole
+ * score — a finished monastery is 9 points — but none of the monastery-like
+ * kinds carries a "completed" field for the model to set. A monastery is
+ * finished exactly when all eight neighbours are placed, so `normalize.ts`
+ * derives completion from the tile count (and a garden, always taken at its
+ * current size, has no completion at all). "Closed" therefore has exactly one
+ * expression for all of them: `surrounding` at its maximum.
  *
- *   - `cloister` and `abbey` have `completed`. Setting it true makes the tile
- *     count irrelevant (`scoreCloister` returns 9 outright), which is exactly
- *     why the schema lets those two omit `surrounding`.
- *   - `garden` has NO `completed` field — a garden is scored at its current
- *     size, see `GardenForm` — so "closed" can only be said as `surrounding`
- *     at its maximum. Left unstated, a fully-closed garden gets an invented
- *     tile count or no command at all.
- *
- * The scoring sheet's own forms already default `surrounding` to 8 for all
- * three, so this only teaches voice what the manual path has always assumed.
+ * The bound is read from the table rather than written out, so the prompt
+ * cannot drift from what the strict schema will accept, and the sentence lists
+ * only the kinds actually in play.
  */
-function closedRules(ctx: VoiceContext): string[] {
-  const kinds = new Set(activeKinds(ctx.expansions))
-  const out: string[] = []
-  const withCompleted = (['cloister', 'abbey'] as const).filter((k) => kinds.has(k))
-  if (withCompleted.length > 0) {
-    out.push(
-      `- A feature said to be closed or finished with NO number is fully closed. For ${withCompleted.join(' and ')}, `
-      + 'set completed true and leave surrounding out — a closed one scores the same whatever surrounds it.',
-    )
-  }
-  const gardenMax = kinds.has('garden') ? surroundingMax('garden') : null
-  if (gardenMax !== null) {
-    out.push(`- A garden has no completed field, so a garden said to be closed is surrounding: ${gardenMax}.`)
-  }
-  return out
+function closedRule(ctx: VoiceContext): string[] {
+  const kinds = activeKinds(ctx.expansions).filter((k) => surroundingMax(k) !== null)
+  if (kinds.length === 0) return []
+  const max = surroundingMax(kinds[0])
+  return [
+    `- ${kinds.join(', ')}: a feature said to be closed or finished with NO number is fully `
+    + `surrounded — emit surrounding: ${max}. Only give a smaller number if the speaker states one.`,
+  ]
 }
 
 /**
@@ -132,7 +121,7 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     // "на четыре клетки" rather than "на 4 клетки" and the conversion has
     // to be asked for here instead.
     '- A number may be spoken as a word ("четыре", "four"). Always emit it as an integer.',
-    ...closedRules(ctx),
+    ...closedRule(ctx),
     '- One utterance may contain several commands. Emit one array entry per command.',
     '- A feature scored by several players at once is ONE command listing all of them.',
     '- A command carries one token type only. "grain and cloth" is two commands.',

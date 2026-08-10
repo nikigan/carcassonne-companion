@@ -190,11 +190,9 @@ nothing has yet confirmed it is honoured. One check remains outside the schema
 regardless: `pennants > tiles` is a cross-field rule no JSON Schema here
 expresses.
 
-`SURROUNDING_OPTIONAL_WHEN_COMPLETE` (in `fields.ts`) is read by both modules,
-so they cannot disagree about whether a completed cloister may omit its tile
-count — a disagreement would either force the model to invent a number the
-validator would have excused, or forbid it from omitting one the validator
-would have accepted.
+`COMPLETED_FROM_SURROUNDING` (in `fields.ts`) names the kinds whose
+`completed` is **derived, not spoken** — see *A monastery has no completed
+flag* below.
 
 `buildSystemPrompt(ctx)` (`prompt.ts`) carries what the schema cannot: the
 roster (`ref = name (color)`), **which fields belong to which kind**, the
@@ -219,18 +217,31 @@ the schema is built from so the two cannot drift. That is now belt-and-braces
 rather than the only enforcement — worth keeping, because whether Workers AI
 honours `strict` is unconfirmed, and it costs nothing if it does.
 
-It also carries the **"closed with no number"** rules, which no schema can
-express. «Синий закрыл монастырь» states the whole score — `scoreCloister`
-returns 9 for a completed monastery however many tiles surround it — but which
-field says so differs by kind. `cloister` and `abbey` have `completed`, and
-setting it true is what lets them omit `surrounding` (the same exemption
-`SURROUNDING_OPTIONAL_WHEN_COMPLETE` grants in `normalize.ts` and the schema).
-A `garden` has **no** `completed` field, since a garden is scored at its
-current size, so "closed" can only be said as `surrounding` at its maximum —
-read from `fields.ts` rather than written into the prompt. Both rules are
-emitted only when the relevant kinds are active. The scoring sheet's own
-Cloister/Garden/Abbey forms already default `surrounding` to 8, so this
-teaches voice what the manual path always assumed.
+It also carries the **"closed with no number"** rule, which no schema can
+express: «Синий закрыл монастырь» states the whole score, but carries no
+number. Since completion is derived from the tile count (below), "closed" has
+exactly one expression — `surrounding` at its maximum — for every
+monastery-like kind. The bound is read from `fields.ts` rather than written
+into the prompt, and the sentence lists only the kinds actually in play.
+
+### A monastery has no completed flag
+
+`cloister` and `abbey` used to declare `completed` as an independent boolean
+field. They no longer do, because it is not an independent fact: a monastery
+is finished exactly when all eight neighbours are placed, so
+`completed === surrounding >= SURROUNDING_FULL`. That is precisely how
+`CloisterForm` and `AbbeyForm` compute it in `ScoreModal.tsx` — the scoring
+sheet has never offered a completed toggle for them, only a tile count.
+
+Declaring it separately let voice mint descriptors the scoring sheet cannot
+produce — `{ surrounding: 3, completed: true }`, a three-tile monastery
+scoring a flat 9 — and made a missing `completed` fall back to `!endgame`
+rather than to the count the speaker actually gave, so mid-game «монастырь на
+три клетки» silently scored 9 instead of 4. `normalize.ts` now derives it
+after validation, listed in `COMPLETED_FROM_SURROUNDING`, and `surrounding`
+becomes an unconditional magnitude for all three kinds — non-nullable in the
+strict schema, so the model can never answer it with null. A `garden` keeps no
+completion at all: it is always taken at its current size.
 
 ## Vocabulary — two shapes, two budgets
 
