@@ -1,5 +1,6 @@
 import type { VoiceContext } from './context'
-import { COLOR_TERMS } from './terms'
+import type { Lang } from '../lang'
+import { COLOR_TERMS, FIELD_TERMS, KIND_TERMS, TOKEN_TERMS } from './terms'
 import { VOICE_KINDS, type VoiceField, type VoiceKind } from './fields'
 import { activeFields, activeKinds } from './schema'
 
@@ -30,24 +31,114 @@ function describeField(f: VoiceField): string {
 }
 
 /**
- * Which fields each kind actually takes. This exists because the generated
- * schema CANNOT express it: it is deliberately flat — one shared property set
- * across every kind, since small models decode a flat schema far more
- * reliably than a nested oneOf — so every kind's fields are structurally legal
- * on every command. Observed consequence: for "Никита закрыл город на 4
- * клетки" the model emitted `count: 4` (a field belonging to `acrobats` and
- * `token`) instead of `tiles: 4`, which the schema accepted happily and
- * `normalize.ts` then rejected as `missing-field`.
+ * What each field actually counts, in English, keyed `${kind}.${key}`.
+ *
+ * A field NAME is not a definition, and `tiles` is the proof: on a road or a
+ * city it is the feature's size, on a `ringmaster` it is the circus tiles
+ * standing next to a figure. Given only the name, «зелёный директор цирка стоял
+ * рядом с тремя объектами из циркового набора» — a perfectly clear ringmaster
+ * score, transcribed perfectly — came back as an EMPTY command list: the model
+ * had no way to know that sentence was describing `ringmaster.tiles`.
+ *
+ * Every active field must appear here; `prompt.test.ts` walks `VOICE_KINDS` and
+ * fails if one is missing, so a new field cannot silently ship undescribed.
+ */
+export const FIELD_HINTS: Record<string, string> = {
+  'road.tiles': 'how many tiles long the road is',
+  'road.completed': 'the road is finished at both ends',
+  'road.inn': 'an inn sits on the road',
+  'road.magic': 'the mage or the witch stands on it',
+  'city.tiles': 'how many tiles the city covers',
+  'city.pennants': 'coats of arms inside the city',
+  'city.completed': 'the city wall is closed',
+  'city.cathedral': 'a cathedral stands in the city',
+  'city.magic': 'the mage or the witch stands on it',
+  'cloister.surrounding': 'neighbouring tiles already placed around it, 8 = finished',
+  'garden.surrounding': 'neighbouring tiles already placed around it, 8 = finished',
+  'abbey.surrounding': 'neighbouring tiles already placed around it, 8 = finished',
+  'field.cities': 'completed cities the field touches',
+  'field.pig': 'a pig stands on the field',
+  'field.castles': 'castles next to the field',
+  'field.mode': 'an ordinary farmer, the barn owner, or a farmer whose field was joined to a barn',
+  'castle.value': 'points the feature that triggered the castle was worth',
+  'message.points': 'points the message tile awards',
+  'circus.animal': 'the animal token revealed at the Big Top',
+  'circus.meeples': "this player's own followers standing near the Big Top",
+  'acrobats.count': "this player's own acrobats in the pyramid",
+  'ringmaster.tiles': "circus and acrobat tiles on or next to the ringmaster's own tile",
+  'fairy.bonus': '1 at the start of the turn the fairy shares with a follower, '
+    + '3 when a feature scores with that follower on the fairy tile',
+  'manual.amount': 'points to add, or negative to subtract',
+  'token.token': 'which good was collected',
+  'token.count': 'how many of that good',
+}
+
+/** The words a player might actually SAY for this field, in the utterance's
+ *  language. Same tables the STT vocabulary is built from, so the two cannot
+ *  disagree about what a concept is called. */
+function spokenFor(kind: VoiceKind, key: string, lang: Lang): string[] {
+  return (FIELD_TERMS[`${kind}.${key}`] ?? FIELD_TERMS[key])?.[lang] ?? []
+}
+
+const quoted = (terms: string[]) => terms.map((t) => `"${t}"`).join(', ')
+
+/**
+ * One field: its type and bounds, what it counts, and how it is spoken.
+ *
+ * `token.token` gets its enum values glossed individually — the values are
+ * English (`"wine"`) while the speaker says «бочка», and that mapping lives in
+ * `TOKEN_TERMS` rather than being guessable from the value.
+ */
+function describeFieldLine(kind: VoiceKind, f: VoiceField, ctx: VoiceContext): string {
+  const parts = [FIELD_HINTS[`${kind}.${f.key}`]].filter(Boolean) as string[]
+  const spoken = spokenFor(kind, f.key, ctx.lang)
+  if (spoken.length) parts.push(`spoken as ${quoted(spoken)}`)
+  if (kind === 'token' && f.key === 'token' && f.type === 'enum') {
+    const goods = f.options
+      .map((o) => {
+        const terms = TOKEN_TERMS[String(o.value)]?.[ctx.lang] ?? []
+        // Synonyms joined with "/" and the pairs with " | ": both levels are
+        // lists, so a comma at each would leave "вино, бочка = wine, зерно"
+        // unreadable as to where one good ends.
+        return terms.length
+          ? `${terms.map((t) => `"${t}"`).join('/')} = ${JSON.stringify(o.value)}`
+          : null
+      })
+      .filter(Boolean)
+    if (goods.length) parts.push(goods.join(' | '))
+  }
+  return `    ${describeField(f)} — ${parts.join('; ')}`
+}
+
+/**
+ * Which fields each kind takes, what each one means, and the words that name
+ * the kind out loud.
+ *
+ * The field list has always been here because the schema cannot express the
+ * mapping in a form the model reads back reliably: asked for the fields by name
+ * only, "Никита закрыл город на 4 клетки" came back as `count: 4`, a field
+ * belonging to `acrobats`.
+ *
+ * The GLOSSES and the spoken terms are newer, and answer a different failure:
+ * the model returning nothing at all. `KIND_TERMS` already knew «директор» is a
+ * ringmaster — but it fed only the STT vocabulary, so the transcript came back
+ * word-perfect and then had to be mapped onto bare English identifiers by a
+ * model that had never been told what they mean. Both halves of the vocabulary
+ * now reach both models.
  *
  * Built from `activeKinds`/`activeFields` — the very functions that build the
  * schema — so this list cannot drift from what the schema actually permits,
  * and a gated-off expansion drops out of both at once.
- *
- * See `describeField` for why each field carries its type, not just its name.
  */
 function fieldsByKind(ctx: VoiceContext): string {
   return activeKinds(ctx.expansions)
-    .map((kind) => `- ${kind}: ${activeFields(kind, ctx.expansions).map(describeField).join(', ')}`)
+    .map((kind) => {
+      const spoken = KIND_TERMS[kind]?.[ctx.lang] ?? []
+      const head = spoken.length ? `- ${kind} — spoken as ${quoted(spoken)}` : `- ${kind}`
+      const fields = activeFields(kind, ctx.expansions)
+        .map((f) => describeFieldLine(kind, f, ctx))
+      return [head, ...fields].join('\n')
+    })
     .join('\n')
 }
 
@@ -138,7 +229,9 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     'above) and `kind`, plus the fields listed below for that kind. Use ONLY the',
     'fields listed for the kind you chose; a field belonging to another kind is',
     'invalid, a field marked (required) must always be given, and every value',
-    'must match the type shown in brackets:',
+    'must match the type shown in brackets. The quoted words are what a player',
+    'says out loud for that kind or field — match them loosely, inside longer',
+    'phrases and in any grammatical form:',
     fieldsByKind(ctx),
     '',
     'Rules:',

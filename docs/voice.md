@@ -338,6 +338,42 @@ that matters at that point: a row worth nothing (`amount === 0`, or a goods row
 emptied out) blocks Apply rather than reaching the reducer to be silently
 ignored.
 
+## Vocabulary reaches BOTH models, not just STT
+
+`terms.ts` was built for the STT vocabulary, and for a long time that is all it
+fed. The extraction model got the kinds and fields as bare English identifiers:
+`ringmaster`, `tiles`. Nothing told it that «директор» is a ringmaster, or that
+`ringmaster.tiles` counts circus tiles beside a figure rather than the length of
+something.
+
+The failure that surfaced it: «Зелёный директор цирка стоял рядом с тремя
+объектами из циркового набора» — an unambiguous ringmaster score — transcribed
+**word-perfectly** and then extracted to an **empty** command list. Not a
+rejection, so nothing showed in the card's ⚠️ count; just nothing. The STT half
+of the vocabulary had done its job and the other half did not exist.
+
+`prompt.ts` now renders, per active kind:
+
+```
+- ringmaster — spoken as "директор", "шпрехшталмейстер", "конферансье"
+    tiles (integer 1 to 20, required) — circus and acrobat tiles on or next to the ringmaster's own tile
+```
+
+Two separate additions, for two separate hops:
+
+- **Spoken terms**, from the same `KIND_TERMS`/`FIELD_TERMS`/`TOKEN_TERMS` the
+  STT vocabulary is built from, in the utterance's language. One table, so the
+  two models cannot disagree about what a concept is called. Token goods get
+  their values glossed individually (`"вино"/"бочка" = "wine"`), since the enum
+  value is English and the speaker is not.
+- **`FIELD_HINTS`**, an English gloss of what each field counts. A field *name*
+  is not a definition — `tiles` means the road's length, the city's size, and
+  the ringmaster's neighbours, and only the gloss separates them.
+
+`prompt.test.ts` asserts `FIELD_HINTS` matches `VOICE_KINDS` key for key in both
+directions, so a new field cannot ship undescribed and a removed one cannot
+leave prose behind.
+
 ## Vocabulary — two shapes, two budgets
 
 `terms.ts` holds the spoken-term tables (`KIND_TERMS`, `FIELD_TERMS`,
@@ -347,6 +383,10 @@ speech needs every synonym a player might actually say ("трактир" and
 "таверна", "щит" and "герб"). Reusing the display strings would quietly
 narrow what the models can hear. `terms.ts` also stays free of value imports
 from `i18n.ts` for the same DOM-free-Worker reason as `Lang` below.
+
+It has **two** consumers: `vocabulary.ts` below, for STT, and `prompt.ts`, for
+the extraction model (see the section above — it had only the first for a while,
+and a perfectly transcribed utterance extracted to nothing as a result).
 
 `vocabulary.ts`'s `buildVocabulary(ctx)` walks the same content — player
 names, then gated expansion/field/token nouns, then color words in play, then

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildSystemPrompt } from './prompt'
+import { FIELD_HINTS, buildSystemPrompt } from './prompt'
+import { VOICE_KINDS, type VoiceKind } from './fields'
 import type { VoiceContext } from './context'
 
 const ctx = (over: Partial<VoiceContext> = {}): VoiceContext => ({
@@ -96,11 +97,11 @@ describe('buildSystemPrompt', () => {
   })
 
   it('lists the fields each kind takes', () => {
-    expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*\btiles\b/m)
+    expect(buildSystemPrompt(ctx())).toMatch(/^- city\b[\s\S]*?^ +tiles\b/m)
   })
 
   it('marks a magnitude field as required', () => {
-    expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*tiles \(integer \d+ to \d+, required\)/m)
+    expect(buildSystemPrompt(ctx())).toMatch(/^ +tiles \(integer \d+ to \d+, required\)/m)
   })
 
   it('does not mark completed required — it derives from the endgame flag', () => {
@@ -122,12 +123,66 @@ describe('buildSystemPrompt', () => {
   })
 
   it('does not offer a kind whose expansion is off', () => {
-    expect(buildSystemPrompt(ctx())).not.toMatch(/^- castle:/m)
-    expect(buildSystemPrompt(ctx({ expansions: ['bridgesCastlesBazaars'] }))).toMatch(/^- castle:/m)
+    expect(buildSystemPrompt(ctx())).not.toMatch(/^- castle\b/m)
+    expect(buildSystemPrompt(ctx({ expansions: ['bridgesCastlesBazaars'] }))).toMatch(/^- castle\b/m)
   })
 
   it('omits a field gated off by an inactive expansion', () => {
-    expect(buildSystemPrompt(ctx())).not.toMatch(/^- city: .*\bcathedral\b/m)
-    expect(buildSystemPrompt(ctx({ expansions: ['innsCathedrals'] }))).toMatch(/^- city: .*\bcathedral\b/m)
+    expect(buildSystemPrompt(ctx())).not.toMatch(/^ +cathedral\b/m)
+    expect(buildSystemPrompt(ctx({ expansions: ['innsCathedrals'] }))).toMatch(/^ +cathedral\b/m)
+  })
+})
+
+/**
+ * The words a player actually says used to reach only the STT model, as the
+ * `keyterm`/`initial_prompt` vocabulary. So «зелёный директор цирка стоял рядом
+ * с тремя объектами из циркового набора» transcribed word-perfectly and then
+ * extracted to NOTHING: the model that had to turn it into a command saw only
+ * the identifier `ringmaster` and a field called `tiles`, which on every other
+ * kind means the length of a feature.
+ */
+describe('buildSystemPrompt — the glossary the extraction model needs', () => {
+  it('names each kind in the words a player says', () => {
+    const p = buildSystemPrompt(ctx({ expansions: ['circus'] }))
+    expect(p).toMatch(/^- ringmaster — spoken as "директор", "шпрехшталмейстер", "конферансье"$/m)
+    expect(p).toMatch(/^- cloister — spoken as "монастырь"$/m)
+  })
+
+  it('follows the utterance language', () => {
+    expect(buildSystemPrompt(ctx({ lang: 'en' }))).toMatch(/^- cloister — spoken as "monastery", "cloister"$/m)
+  })
+
+  // The heart of the ringmaster failure: `tiles` means three different things.
+  it('says what a field counts, not just what it is called', () => {
+    const p = buildSystemPrompt(ctx({ expansions: ['circus'] }))
+    expect(p).toMatch(/tiles \(integer 1 to 20, required\) — circus and acrobat tiles on or next to the ringmaster's own tile/)
+    expect(p).toMatch(/tiles \(integer 1 to 50, required\) — how many tiles long the road is/)
+  })
+
+  it('carries a modifier field\'s spoken terms too', () => {
+    const p = buildSystemPrompt(ctx({ expansions: ['innsCathedrals', 'tradersBuilders'] }))
+    expect(p).toMatch(/inn \(true or false\) — an inn sits on the road; spoken as "трактир", "таверна"/)
+    expect(p).toMatch(/pig \(true or false\) — a pig stands on the field; spoken as "свинья"/)
+  })
+
+  // The enum values are English while the speaker says «бочка», and nothing in
+  // the value itself carries that mapping.
+  it('maps each good to the words spoken for it', () => {
+    const p = buildSystemPrompt(ctx({ expansions: ['tradersBuilders', 'goldMines'] }))
+    expect(p).toMatch(/"вино"\/"бочка" = "wine" \| "зерно"\/"пшеница" = "grain"/)
+    expect(p).toMatch(/"золото"\/"слиток" = "gold"/)
+  })
+
+  /**
+   * The gate. `FIELD_HINTS` is keyed by a template string, so nothing in the
+   * type system ties it to `VOICE_KINDS` — this walks the table and fails if a
+   * field would reach the model with only its name, which is exactly the state
+   * `ringmaster.tiles` was in. It also fails on a stale key, so a removed field
+   * does not leave prose behind describing something the schema no longer has.
+   */
+  it('describes every field of every kind, and nothing else', () => {
+    const declared = (Object.keys(VOICE_KINDS) as VoiceKind[])
+      .flatMap((kind) => VOICE_KINDS[kind].fields.map((f) => `${kind}.${f.key}`))
+    expect(Object.keys(FIELD_HINTS).sort()).toEqual(declared.sort())
   })
 })

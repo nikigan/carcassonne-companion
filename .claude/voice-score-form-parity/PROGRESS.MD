@@ -112,3 +112,28 @@ a player's own figures. The model resolved the conflict by adding the numbers.
   splitting, since the single number it holds is already wrong for both.
 
 285 tests (was 273): 4 schema, 3 prompt, 5 normalize.
+
+## Follow-up 2: ringmaster never extracted (same session)
+
+Live: «Зелёный директор цирка стоял рядом с тремя объектами из циркового
+набора» → transcript perfect, `commands: []`, card showed "Не расслышал, что
+начислить" with no ⚠️ (so nothing was rejected — the model returned nothing).
+
+Root cause: `terms.ts` fed only `vocabulary.ts` → STT. The extraction model saw
+`- ringmaster: tiles (integer 1 to 20, required)` and had to guess both that
+«директор» means ringmaster and that `tiles` here counts circus tiles beside a
+figure rather than a feature's length.
+
+- `prompt.ts`: per-kind spoken terms from `KIND_TERMS` in the utterance's
+  language; `FIELD_HINTS` glossing what every field counts; token goods mapped
+  to their spoken words (`"вино"/"бочка" = "wine"`); `FIELD_TERMS` appended to
+  each field line. Rewrote the stale `fieldsByKind` comment (it still described
+  the flat schema, replaced two rounds ago).
+- `prompt.test.ts`: `FIELD_HINTS` must match `VOICE_KINDS` key for key in both
+  directions — mutation-checked by removing one hint (fails as expected).
+
+291 tests (was 285). Prompt grew ~450 → ~950 tokens; stable per context, so
+still cacheable.
+
+**Not verified live** — no `/api/voice` call was made (billing). The next real
+utterance is the test.
