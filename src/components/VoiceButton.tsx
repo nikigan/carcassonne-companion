@@ -31,24 +31,25 @@ function errorLabel(error: VoiceError | null, t: ReturnType<typeof useI18n>['t']
  * they realise mid-sentence they said the wrong thing.
  *
  * The inside/outside decision is made EXPLICITLY from pointer position on
- * every move, not from `pointerleave` — and it is gated on our OWN "a press
- * is in flight" ref, never on `status`. Two separate reasons, both load-
- * bearing:
+ * every move, not implicitly from boundary events — and it is gated on our
+ * OWN "a press is in flight" ref, never on `status`. Two separate reasons,
+ * both load-bearing:
  *
- * 1. On a touchscreen, `pointerdown` implicitly captures the pointer to its
- *    target. While that capture holds, `pointerleave`/`pointerout` never fire
- *    as the finger drags off, and `pointerup` still targets THIS button no
- *    matter where the finger actually lifts — so a leave/up-based
- *    implementation would silently submit on the exact gesture this comment
- *    promises cancels. Capturing the pointer OURSELVES (so we keep receiving
- *    `pointermove`/`pointerup` once the finger leaves) and testing its
- *    coordinates against the button's rect on every move sidesteps that: the
- *    outcome is decided by where the pointer IS, which behaves identically
- *    for mouse and touch regardless of capture semantics. (`pointerleave` is
- *    deliberately NOT wired at all: per spec it keeps firing from real
- *    hit-testing even under capture, so keeping it would let it fire
- *    *alongside* this positional check — two independent paths deciding the
- *    same outcome. One source of truth, or none.)
+ * 1. Pointer capture — implicit on touch the instant `pointerdown` fires, and
+ *    taken explicitly here (`setPointerCapture`) for every pointer type —
+ *    makes the pointer behave as though it never leaves the capturing
+ *    element: `pointerover`/`pointerenter`/`pointerout`/`pointerleave` do NOT
+ *    fire for it while captured, and `pointermove`/`pointerup` keep targeting
+ *    THIS button no matter where the pointer actually is. That is exactly why
+ *    the decision has to be made positionally on `pointermove` and read back
+ *    on `pointerup` — there is no boundary event to lean on once capture is
+ *    held. `onPointerLeave` below is NOT a second decision path competing
+ *    with this one (it cannot even fire while capture succeeded); it exists
+ *    solely as the fallback for the rare case `setPointerCapture` itself
+ *    fails (see the `captured` ref) — without capture, normal hit-testing
+ *    applies, `pointermove` stops arriving once the pointer leaves, and
+ *    `pointerup` retargets elsewhere, so a boundary event is the ONLY signal
+ *    left that the press exited the button.
  * 2. `status` lags a whole `getUserMedia` permission round-trip behind the
  *    real gesture — it is still `'idle'` for as long as the permission
  *    prompt is open, only becoming `'recording'` after the browser grants
@@ -69,6 +70,13 @@ export function VoiceButton({ status, error, disabled, onStart, onStop, onCancel
   // when the pointer actually crosses the button's edge.
   const pressing = useRef(false)
   const inside = useRef(true)
+  /** Whether `setPointerCapture` actually succeeded for the current press —
+   *  distinguishes "pointerleave can't fire" from "pointerleave is our only
+   *  signal". Set inside the try/catch below, nowhere else. */
+  const captured = useRef(false)
+  /** The button's rect, read once per press. It cannot move or resize while
+   *  held, so re-reading it on every `pointermove` would be pure waste. */
+  const rect = useRef<DOMRect | null>(null)
   const [outside, setOutside] = useState(false)
 
   const label = disabled ? t.voiceOffline
@@ -86,17 +94,22 @@ export function VoiceButton({ status, error, disabled, onStart, onStop, onCancel
       disabled={disabled || busy}
       onPointerDown={(e) => {
         e.preventDefault()
-        // Best-effort: without capture we fall back to normal hit-testing,
-        // which is still correct for a press that never leaves the button.
-        try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* unsupported */ }
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          captured.current = true
+        } catch {
+          // Unsupported or rejected — onPointerLeave below is the fallback.
+          captured.current = false
+        }
         pressing.current = true
         inside.current = true
+        rect.current = e.currentTarget.getBoundingClientRect()
         setOutside(false)
         onStart()
       }}
       onPointerMove={(e) => {
-        if (!pressing.current) return
-        const r = e.currentTarget.getBoundingClientRect()
+        if (!pressing.current || !rect.current) return
+        const r = rect.current
         const now = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
         if (now === inside.current) return
         inside.current = now
@@ -120,6 +133,16 @@ export function VoiceButton({ status, error, disabled, onStart, onStop, onCancel
         if (!pressing.current) return
         pressing.current = false
         try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* already released */ }
+        setOutside(false)
+        onCancel()
+      }}
+      onPointerLeave={() => {
+        // No-op whenever capture is held — it suppresses this event entirely,
+        // so there is nothing to guard against. Fires only in the capture-
+        // failure fallback, where it is the sole signal that the press left
+        // the button; treat that exactly like a drag-off-and-release: cancel.
+        if (!pressing.current || captured.current) return
+        pressing.current = false
         setOutside(false)
         onCancel()
       }}
