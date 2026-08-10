@@ -243,6 +243,58 @@ describe('normalizeCommands', () => {
     // scoreCloister(2, true) = 9 (completed monasteries always score 9).
     expect(r.commands[0]).toMatchObject({ amount: 9 })
   })
+
+  // A closed monastery/abbey ("the monastery is closed") carries no number to
+  // say — `surrounding` is provably irrelevant once `completed` is true (see
+  // scoreCloister in scoring.ts) — so it must be accepted without it. An
+  // incomplete one still needs its tile count; omitting it stays rejected.
+  it.each(['cloister', 'abbey'] as const)(
+    'accepts a completed %s with no surrounding stated, scoring the flat 9',
+    (kind) => {
+      const state = game({ expansions: { ...BASE_ONLY, abbeyMayor: true } })
+      const r = run([{ players: ['p1'], kind, completed: true }], state)
+      expect(r.rejected).toEqual([])
+      expect(r.commands[0]).toMatchObject({ desc: { kind, completed: true, surrounding: 0 }, amount: 9 })
+    },
+  )
+
+  it.each(['cloister', 'abbey'] as const)(
+    'still rejects an incomplete %s with no surrounding stated as missing-field',
+    (kind) => {
+      const state = game({ expansions: { ...BASE_ONLY, abbeyMayor: true } })
+      const r = run([{ players: ['p1'], kind, completed: false }], state)
+      expect(r.commands).toEqual([])
+      expect(r.rejected[0].reason).toBe('missing-field')
+    },
+  )
+
+  it.each(['cloister', 'abbey'] as const)(
+    "resolves %s's missing `completed` from the endgame flag before deciding whether surrounding is optional",
+    (kind) => {
+      const expansions = { ...BASE_ONLY, abbeyMayor: true }
+      // Mid-game: `completed` defaults to true, so a bare `{ kind }` (no
+      // `completed`, no `surrounding`) is accepted and scores the flat 9.
+      const midGame = run([{ players: ['p1'], kind }], game({ expansions }))
+      expect(midGame.rejected).toEqual([])
+      expect(midGame.commands[0]).toMatchObject({ amount: 9 })
+
+      // At endgame: `completed` defaults to false, so the same bare command
+      // is rejected for lacking a tile count.
+      const endgame = run([{ players: ['p1'], kind }], game({ expansions, endgame: true }))
+      expect(endgame.commands).toEqual([])
+      expect(endgame.rejected[0].reason).toBe('missing-field')
+    },
+  )
+
+  // `garden` has no `completed` field at all (see fields.ts) — there is
+  // nothing for the conditional exemption to key off, so `surrounding` stays
+  // a plain, unconditional magnitude, unlike cloister/abbey above.
+  it('never exempts garden\'s surrounding — it has no completed field to resolve', () => {
+    const state = game({ expansions: { ...BASE_ONLY, abbot: true } })
+    const r = run([{ players: ['p1'], kind: 'garden' }], state)
+    expect(r.commands).toEqual([])
+    expect(r.rejected[0].reason).toBe('missing-field')
+  })
 })
 
 /**

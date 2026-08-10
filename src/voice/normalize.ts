@@ -16,11 +16,14 @@ export type NormalizedCommand =
 export type RejectReason =
   | 'unknown-player'  // a players[] ref that does not resolve to a real player
   | 'no-player'       // players[] present but empty
-  | 'bad-shape'       // not an object, or `kind` is missing/unknown/inactive
+  | 'bad-shape'       // not an object, or `kind` is missing/unknown/inactive, or
+                       // (belt-and-braces) a computed amount that is non-finite
   | 'missing-field'   // a field with no VoiceField `default` (a magnitude) was omitted
-  | 'out-of-range'    // a supplied value fails its type/bounds/enum check, or a
+  | 'out-of-range'    // a supplied value fails its type/bounds/enum check, a
                        // cross-field rule (e.g. pennants > tiles), or a computed
-                       // amount that is somehow still non-finite
+                       // amount that rounds to zero — `addScore` silently no-ops
+                       // on zero, so an accepted zero row would look applied
+                       // while doing nothing
 
 export interface NormalizeResult {
   commands: NormalizedCommand[]
@@ -46,6 +49,36 @@ export function amountOf(d: ScoreDescriptor): number {
     case 'manual': return d.amount
     default: return 0
   }
+}
+
+/**
+ * `cloister` and `abbey` list `surrounding` BEFORE `completed` in fields.ts,
+ * so the field loop in `normalizeCommands` can't simply peek at `completed`'s
+ * not-yet-resolved value the moment it reaches `surrounding` — this is a
+ * targeted pre-pass, run once per command, that resolves `completed` the same
+ * way the loop itself would (a supplied boolean value, else `!state.endgame`)
+ * so the loop can consult the result up front. A completed cloister/abbey's
+ * `surrounding` is provably irrelevant to its score (`scoreCloister` ignores
+ * it whenever `completed` is true — see scoring.ts), so a speaker who says
+ * "the monastery is closed" has stated everything the score needs and should
+ * not be rejected for not also naming a tile count that would be thrown away.
+ * `garden` is deliberately excluded: it carries no `completed` field at all
+ * (see fields.ts), so there is nothing here to resolve and its `surrounding`
+ * stays an unconditional magnitude.
+ */
+const SURROUNDING_OPTIONAL_WHEN_COMPLETE = new Set<VoiceKind>(['cloister', 'abbey'])
+
+function resolvesCompletedTrue(
+  kind: VoiceKind, c: Record<string, unknown>, state: GameState,
+): boolean {
+  if (!SURROUNDING_OPTIONAL_WHEN_COMPLETE.has(kind)) return false
+  const v = c.completed
+  if (typeof v === 'boolean') return v
+  if (v === undefined || v === null) return !state.endgame
+  // Malformed (present but not a boolean) — leave `surrounding` mandatory;
+  // the field loop's own `completed` check rejects the command as
+  // out-of-range regardless of what's decided here.
+  return false
 }
 
 export function normalizeCommands(raw: unknown, state: GameState): NormalizeResult {
@@ -79,13 +112,21 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
     // player once — same precedent as copyEntry's target-id dedup.
     const playerIds = [...new Set(rawIds)]
 
-    // Fields: read the active ones, range-check, default the rest.
+    // Fields: read the active ones, range-check, default the rest. Resolved
+    // once up front (see the doc comment above) so the loop can use it the
+    // moment it reaches `surrounding`, which precedes `completed` in the
+    // field list for both kinds it applies to.
+    const completedTrue = resolvesCompletedTrue(kind, c, state)
     const values: Record<string, string | number | boolean> = {}
     let badReason: RejectReason | null = null
     for (const f of activeFields(kind, expansions)) {
       const v = c[f.key]
       if (v === undefined || v === null) {
         if (f.key === 'completed') { values[f.key] = !state.endgame; continue }
+        // `surrounding` on a cloister/abbey that resolves `completed` is the
+        // one magnitude field allowed to go unstated — its value can never
+        // affect the score in that branch, so defaulting it invents nothing.
+        if (f.key === 'surrounding' && completedTrue) { values[f.key] = 0; continue }
         // No `default` on the field spec means this is a magnitude — defaulting
         // it would invent a score the speaker never said, so the command is
         // incomplete rather than malformed-but-fixable.

@@ -81,7 +81,13 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
   cloister: {
     fields: [
       // The only number driving `scoreCloister`'s incomplete case — its
-      // magnitude. No default.
+      // magnitude in that branch. No `default` here (defaulting a magnitude
+      // would invent a score), but it is NOT unconditionally mandatory:
+      // `scoreCloister` ignores `surrounding` entirely once `completed` is
+      // true (see scoring.ts), so `normalize.ts` special-cases it —
+      // conditionally optional on `completed`'s resolved value, in the same
+      // spirit as `completed` itself being unconditionally exempt from
+      // `default` below.
       { key: 'surrounding', type: 'int', min: 0, max: 8 },
       { key: 'completed', type: 'bool' },
     ],
@@ -89,11 +95,18 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
   garden: {
     requires: 'abbot',
     // Scores exactly like a monastery — `surrounding` is its sole magnitude.
+    // Unlike cloister/abbey, a garden has no `completed` field at all (see
+    // `GardenForm` in ScoreModal.tsx: a garden is always scored at its
+    // current, possibly-incomplete size), so there is no resolved value that
+    // could make `surrounding` conditionally optional here — it stays a
+    // plain, unconditional magnitude.
     fields: [{ key: 'surrounding', type: 'int', min: 0, max: 8 }],
   },
   abbey: {
     requires: 'abbeyMayor',
     fields: [
+      // Same conditional-on-`completed` exemption as cloister's
+      // `surrounding` above — an abbey scores exactly like a monastery.
       { key: 'surrounding', type: 'int', min: 0, max: 8 },
       { key: 'completed', type: 'bool' },
     ],
