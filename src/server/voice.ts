@@ -280,10 +280,19 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     return Response.json({ error: 'llm failed', transcript }, { status: llmSignal.aborted ? 504 : 502 })
   }
 
+  const llmMs = Date.now() - llmStart
+  // What the model actually emitted, so a row the CLIENT rejects
+  // (normalizeCommands runs there) can be traced back to the structured
+  // output rather than guessed at from the confirmation card. Deliberately
+  // NOT the transcript: that is raw user speech, and `observability` ships
+  // these logs off-box.
+  console.log('[voice] ok', JSON.stringify({
+    stt: provider.id, sttMs, llmMs, commands,
+  }))
   return Response.json({
     transcript,
     unsure: heard.unsure,
     commands,
-    meta: { stt: provider.id, sttMs, llmMs: Date.now() - llmStart },
+    meta: { stt: provider.id, sttMs, llmMs },
   })
 }
