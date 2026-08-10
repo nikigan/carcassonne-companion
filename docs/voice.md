@@ -334,14 +334,24 @@ the player to un-block a permission the browser never asked for.
 To test voice on a real phone, put an HTTPS origin in front of the dev server:
 
 ```bash
-npm run dev                                       # terminal 1
-cloudflared tunnel --url http://localhost:5173    # terminal 2 → https://….trycloudflare.com
+npm run dev              # terminal 1 — ngrok reaches 127.0.0.1, so no --host needed
+ngrok http 5173          # terminal 2 → https://<random>.ngrok-free.app
 ```
 
 Open the printed HTTPS URL on the device. The tunnel fronts the Vite dev
 server *and* the Worker, so `/api/voice` is same-origin and needs no extra
-setup. Remember that every press bills real Workers AI neurons — `env.AI.run`
-has no local emulation (see the gotcha in `CLAUDE.md`).
+setup.
+
+`vite.config.ts` allowlists `.ngrok-free.app` under `server.allowedHosts` —
+Vite rejects any `Host` header it doesn't recognise (an anti-DNS-rebinding
+measure; only `localhost`, `*.localhost` and raw IPs pass by default), so
+without that entry the tunnel returns a blocked-request page instead of the
+app. The leading dot matches every subdomain because a **free ngrok tunnel is
+assigned a new random subdomain on every restart**. `cloudflared tunnel --url
+http://localhost:5173` works the same way if you add `.trycloudflare.com`.
+
+Remember that every press bills real Workers AI neurons — `env.AI.run` has no
+local emulation (see the gotcha in `CLAUDE.md`).
 
 `VoiceButton` is a press-and-hold control: releasing outside the button
 cancels. The inside/outside decision is made from live pointer position on

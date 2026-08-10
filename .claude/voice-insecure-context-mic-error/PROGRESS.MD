@@ -32,8 +32,12 @@ the code.
       failure reason now renders as a visible pill above the button
       (`aria-hidden`, `pointer-events-none`), since `title` never shows on
       touch. Not shown for the offline case by design.
-- [x] `docs/voice.md` — secure-context section with the `cloudflared tunnel`
-      recipe for testing on a real phone; note on the visible error pill.
+- [x] `docs/voice.md` — secure-context section with the ngrok tunnel recipe
+      for testing on a real phone; note on the visible error pill.
+- [x] `vite.config.ts` — `server.allowedHosts: ['.ngrok-free.app']`. Vite
+      rejects unrecognised `Host` headers (anti-DNS-rebinding), so a tunnel is
+      blocked without it. Leading dot, not a pinned subdomain: free ngrok
+      rotates the subdomain on every restart.
 - [x] `PAPERCUTS.md` — logged the `dev:lan`-can't-do-voice friction.
 
 ## Verification

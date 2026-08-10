@@ -8,6 +8,21 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   // Served from the domain root (https://carcassonne.gankin.xyz/) on Cloudflare.
   base: '/',
+  server: {
+    // An HTTPS tunnel fronts the dev server under its OWN hostname, and Vite
+    // rejects any Host header that isn't allowlisted (anti-DNS-rebinding;
+    // only localhost, *.localhost and raw IPs are allowed by default).
+    //
+    // The leading dot matches every subdomain, which is the point: a free
+    // ngrok tunnel is handed a NEW random subdomain on each restart
+    // (4588-212-58-114-62.ngrok-free.app today, something else tomorrow), so
+    // pinning one exact host would break by the next session.
+    //
+    // Why a tunnel at all: the voice assistant's getUserMedia needs a secure
+    // context, which a LAN IP is not — `npm run dev:lan` can never prompt for
+    // the mic. See docs/voice.md.
+    allowedHosts: ['.ngrok-free.app'],
+  },
   plugins: [
     react(),
     tailwindcss(),
