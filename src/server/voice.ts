@@ -62,18 +62,30 @@ export interface SttProvider {
   transcribe(env: Env, audio: Blob, ctx: VoiceContext, vocab: Vocabulary, signal: AbortSignal): Promise<Transcription>
 }
 
-// UNVERIFIED: the Task 1 spike that was meant to measure this was deferred.
-// Whether either model accepts `audio/mp4` — what iOS Safari's MediaRecorder
-// produces, since it cannot emit Opus — is unknown; `audio.type` is passed
-// through as `contentType` unchecked below and the client is relied on to
-// send something the model can decode.
+// UNVERIFIED: whether either model accepts `audio/mp4` — what iOS Safari's
+// MediaRecorder produces, since it cannot emit Opus — is still unmeasured;
+// `audio.type` is passed through as `contentType` unchecked below and the
+// client is relied on to send something the model can decode. (The first
+// live call came from a browser that emits `audio/webm;codecs=opus`, so it
+// did not exercise the mp4 path.)
+
+/**
+ * `audio.body` must be a ReadableStream. The Workers AI binding types it as
+ * the far looser `body: object`, so an ArrayBuffer type-checks happily and
+ * then fails schema validation at runtime with a genuinely misleading
+ * `5006: required properties at '/audio' are 'body,contentType'` — it reports
+ * the property as *missing* rather than as the wrong type, which is why this
+ * read as a malformed request rather than a bad value. Cloudflare's own
+ * example passes `(await fetch(url)).body`, i.e. a stream.
+ */
+const streamOf = (audio: Blob) => audio.stream()
 
 const nova3: SttProvider = {
   id: 'nova-3',
   async transcribe(env, audio, ctx, vocab, signal) {
     const keyterm = vocab.terms.join(KEYTERM_DELIMITER)
     const r = await env.AI.run('@cf/deepgram/nova-3', {
-      audio: { body: await audio.arrayBuffer(), contentType: audio.type },
+      audio: { body: streamOf(audio), contentType: audio.type },
       language: ctx.lang,
       // Turns "шесть" into 6 so the LLM never has to parse spelled-out numbers.
       numerals: true,
@@ -100,7 +112,7 @@ const whisperTurbo: SttProvider = {
   id: 'whisper-turbo',
   async transcribe(env, audio, ctx, vocab, signal) {
     const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
-      audio: { body: await audio.arrayBuffer(), contentType: audio.type },
+      audio: { body: streamOf(audio), contentType: audio.type },
       language: ctx.lang,
       // Absent, not '' — same reasoning as nova-3's keyterm above.
       ...(vocab.prompt ? { initial_prompt: vocab.prompt } : {}),

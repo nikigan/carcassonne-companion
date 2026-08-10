@@ -440,8 +440,20 @@ make, against the provider the design actually recommends.
 
 ## What's unverified
 
-This feature has **not been deployed**, and `/api/voice` has never served a
-request. Concretely:
+This feature has **not been deployed**. `/api/voice` has now served its first
+live requests from a dev tunnel, which resolved one question and left the rest
+open. Concretely:
+
+- **Resolved: `audio.body` must be a `ReadableStream`, not an `ArrayBuffer`.**
+  The binding types it as the far looser `body: object`, so `await
+  audio.arrayBuffer()` type-checked and then failed schema validation at
+  runtime with `AiError: 5006: required properties at '/audio' are
+  'body,contentType'` — reporting the property as *missing* rather than
+  wrongly typed, which made it read as a malformed request. Both providers now
+  pass `audio.stream()`. Cloudflare's own example passes `(await
+  fetch(url)).body`.
+- **Resolved (as not-a-problem): `language: 'ru'`.** Nova-3 supports Russian
+  and accepts the plain `ru` code; `multi` is only needed for code-switching.
 
 - **No audio clips exist.** `fixtures/voice/expected.json` is a template, not
   a recorded dataset (see `fixtures/voice/README.md`) — its three entries are
@@ -452,15 +464,25 @@ request. Concretely:
 - **Three values in `src/server/voice.ts` are explicit, labeled guesses, not
   measurements** — the three blocking spikes the design called out were
   skipped:
-  - `KEYTERM_DELIMITER = ' '` — the Workers AI binding types `keyterm` as a
-    single string, while Deepgram's own HTTP API repeats the parameter once
-    per term. Which delimiter (if any) actually carries a list of terms
-    through the binding is unknown. If none does, Nova-3 loses its whole
-    advantage over Whisper and the provider choice collapses.
+  - `KEYTERM_DELIMITER = ' '` — **now known to be wrong, and still
+    unfixed.** Deepgram's API expects `keyterm` repeated once per term
+    (`?keyterm=A&keyterm=B`); a space is its syntax for a single *multi-word
+    phrase*, so the whole vocabulary currently goes over as one literal
+    keyterm. The binding types `keyterm` as a single `string`, so repeating
+    the parameter isn't expressible through it at all. Deepgram's docs are
+    explicit that a wrong delimiter is silently accepted rather than
+    rejected, so this degrades quality without ever erroring — which is
+    exactly why it survived the first live call. The documented fallback is
+    the legacy comma-separated `keywords` parameter; taking it means Nova-3
+    loses its keyterm-prompting edge over Whisper and the provider choice
+    needs revisiting.
   - **iOS `audio/mp4`.** Safari's `MediaRecorder` can't emit Opus, so it's
     the only container iOS can produce; whether either STT model accepts it
     as-is is unverified — `audio.type` is passed straight through as
-    `contentType` with no client-side transcoding.
+    `contentType` with no client-side transcoding. The first live calls came
+    from a browser sending `audio/webm;codecs=opus`, so they did **not**
+    exercise this path. Deepgram's docs do list M4A/AAC among supported
+    formats, which is encouraging but not a measurement.
   - **Qwen3 `<think>` leakage.** `@cf/qwen/qwen3-30b-a3b-fp8` is a reasoning
     model; whether `response_format` fully suppresses a `<think>` block
     before it reaches `choices[0].message.content` has not been measured.
@@ -470,7 +492,7 @@ request. Concretely:
     waiting on it, is also unconfirmed against a live call — the type
     declares support for it, and it is now wired through, but the effect at
     the moment a timeout fires has not been observed.
-- **Nothing has been run end-to-end.** No manual pass on a phone, no
+- **Nothing has been run end-to-end past STT.** No manual pass on a phone, no
   two-provider comparison, no confirmation that the confirmation card looks
   right for a real transcript. Everything in `src/voice/` is Vitest-covered
   and everything in `useVoice`/`VoiceButton`/`VoiceConfirmModal` is, per this

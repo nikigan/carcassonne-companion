@@ -40,6 +40,24 @@ the code.
       rotates the subdomain on every restart.
 - [x] `PAPERCUTS.md` — logged the `dev:lan`-can't-do-voice friction.
 
+## Follow-on: 502 {"error":"stt failed"} on the first live call
+- [x] Instrumented both catches (they were bare `catch {}`, discarding the
+      upstream message). Log line gave: `AiError: 5006: Error: required
+      properties at '/audio' are 'body,contentType'`.
+- [x] Root cause: `audio.body` must be a **ReadableStream**. The binding types
+      it `body: object`, so `await audio.arrayBuffer()` type-checks and fails
+      schema validation at runtime — reported as the property being *missing*
+      rather than mistyped. Both providers now pass `audio.stream()`.
+- [x] Ruled out with docs: `language: 'ru'` (Nova-3 supports it), `audio/mp4`
+      (Deepgram lists M4A/AAC), timeout (502 not 504 ⇒ signal not aborted).
+- [ ] **Open, known-wrong:** `KEYTERM_DELIMITER = ' '` sends the whole
+      vocabulary as ONE multi-word keyterm. Deepgram wants the param repeated
+      per term, which the binding's `keyterm?: string` cannot express. Silent
+      quality loss, never errors. Fallback is the legacy `keywords` param.
+- [ ] **Open:** iOS `audio/mp4` path still unexercised — the first live calls
+      came from a browser sending `audio/webm;codecs=opus`.
+- [ ] **Open:** Qwen3 `<think>` leakage past `response_format`.
+
 ## Verification
 - [x] `npm run build` clean
 - [x] `npm run test:run` green
