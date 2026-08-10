@@ -39,20 +39,26 @@ through the existing `addScore` / `recordTokens` actions.
 
 | # | Task | State |
 |---|---|---|
+All 14 tasks are implemented and reviewed. Every task passed `npm run build` and
+`npm run test:run` before commit; the suite is 226 tests across 16 files.
+
 | 1 | Workers AI + rate-limit bindings | done — spike probes deferred |
 | 2 | `src/voice/fields.ts` — `VOICE_KINDS` | done |
 | 3 | `src/voice/context.ts` | done |
 | 4 | `terms.ts` + `vocabulary.ts` | done |
 | 5 | `src/voice/schema.ts` | done |
-| 6 | `src/voice/normalize.ts` | fix round 2 — see below |
+| 6 | `src/voice/normalize.ts` | done (2 fix rounds) |
 | 7 | `src/voice/prompt.ts` | done |
 | 8 | `src/server/voice.ts` + route | done |
-| 9 | i18n strings | pending |
-| 10 | `src/useVoice.ts` | pending |
-| 11 | `VoiceButton` + App wiring | pending |
-| 12 | `VoiceConfirmModal` | pending |
-| 13 | bench script (code only) | pending |
-| 14 | `docs/voice.md` + CLAUDE.md | pending |
+| 9 | i18n strings | done |
+| 10 | `src/useVoice.ts` | done |
+| 11 | `VoiceButton` + App wiring | done (2 fix rounds) |
+| 12 | `VoiceConfirmModal` | done |
+| 13 | bench script (code only) | done |
+| 14 | `docs/voice.md` + CLAUDE.md | done |
+
+The per-task execution record — every review verdict, fix round and parked
+finding — is in `.superpowers/sdd/2026-08-10-voice-assistant/progress.md`.
 
 ## Bugs the review process caught in the plan itself
 
@@ -77,3 +83,18 @@ looks like settled design until someone executes it:
 3. **The request timeout was decorative.** The `AbortSignal` was only used to
    lose a `Promise.race`; it never reached `env.AI.run`, so a timed-out call kept
    running and billing. The LLM leg had no timeout at all.
+4. **"Release outside to cancel" submitted on touch.** `pointerdown` implicitly
+   captures the pointer, which suppresses `pointerleave` and makes `pointerup`
+   target the button wherever the finger actually lifts — so the cancel gesture
+   uploaded the clip instead. Mouse pointers get no implicit capture, so a
+   desktop check passes cleanly; this is a mobile-first app. The decision is now
+   made from pointer geometry, not boundary events.
+5. **A cancelled recording could still reach the microphone.** `stop()` during
+   the permission prompt was a no-op that set no flag, so the recorder armed
+   anyway once permission resolved, ran the full 15s, and uploaded.
+6. **The provider bench was rigged.** Its word-error-rate ignored punctuation
+   differences while Nova-3's `smart_format` punctuates and Whisper's path does
+   not — systematically inflating Nova-3's error rate in the very measurement
+   meant to choose between them. Its per-arm averages also silently dropped
+   failed calls, so an arm that failed outright could outscore one that answered
+   badly.
