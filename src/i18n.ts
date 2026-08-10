@@ -279,7 +279,7 @@ export interface Strings {
   winsPlural: (n: number) => string
 }
 
-const en: Strings = {
+export const en: Strings = {
   appTitle: 'Carcassonne',
   appSubtitle: 'Companion',
   menu: 'Menu',
@@ -555,7 +555,7 @@ const en: Strings = {
 
 // Russian uses the official Carcassonne (Hobby World) rule terms:
 // Дорога, Город, Монастырь, Поле, щит (pennant/shield), тайл (tile).
-const ru: Strings = {
+export const ru: Strings = {
   appTitle: 'Каркассон',
   appSubtitle: 'Помощник',
   menu: 'Меню',

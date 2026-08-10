@@ -39,7 +39,7 @@ export const KIND_TERMS: Partial<Record<VoiceKind, Terms>> = {
   message: { ru: ['послание', 'письмо'], en: ['message'] },
   circus: { ru: ['шапито', 'цирк'], en: ['big top', 'circus'] },
   acrobats: { ru: ['акробаты', 'канатоходцы'], en: ['acrobats'] },
-  ringmaster: { ru: ['шпрехшталмейстер', 'конферансье'], en: ['ringmaster'] },
+  ringmaster: { ru: ['директор', 'шпрехшталмейстер', 'конферансье'], en: ['ringmaster'] },
   fairy: { ru: ['фея'], en: ['fairy'] },
 }
 

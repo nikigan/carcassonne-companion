@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { buildVocabulary, estimateTokens, PROMPT_BUDGET } from './vocabulary'
 import type { VoiceContext } from './context'
+import { en, ru } from '../i18n'
+import type { FeatureType } from '../scoring'
+import { KIND_TERMS } from './terms'
 
 const ctx = (over: Partial<VoiceContext> = {}): VoiceContext => ({
   lang: 'ru', endgame: false,
@@ -68,11 +71,45 @@ describe('buildVocabulary', () => {
     }))
     const v = buildVocabulary(ctx({ players: many }))
     expect(estimateTokens(v.prompt)).toBeLessThanOrEqual(PROMPT_BUDGET)
-    // Highest-priority items are emitted last so the surviving tail holds them.
-    expect(v.prompt).toContain('Игрок0')
+    // Highest-priority items are emitted last so the surviving tail holds
+    // them. Pin POSITION, not just presence: a head-first accumulator (skip
+    // the reverse, build in descending priority, stop at the budget) would
+    // also satisfy a plain `toContain('Игрок0')`, because that scheme pushes
+    // Игрок0 first. What it gets wrong is where the highest-priority item
+    // lands — at the START, exactly where Whisper's own front-truncation
+    // would destroy it.
+    expect(v.prompt.trimEnd().endsWith('Игрок0.')).toBe(true)
+    expect(v.prompt.indexOf('Игрок0')).toBeGreaterThan(v.prompt.indexOf('Игрок74'))
   })
 
   it('produces a prompt that reads as a sentence, not a comma list', () => {
     expect(buildVocabulary(ctx()).prompt.trimEnd().endsWith('.')).toBe(true)
   })
+})
+
+describe('term tables cover the i18n canonical labels', () => {
+  // `terms.ts` is a deliberate SUPERSET of the i18n display strings — the
+  // canonical term plus synonyms, never a divergent word list. This is the
+  // regression guard for that invariant: it would have caught the missing
+  // 'директор' (this app's own label for the ringmaster, i18n.ts:594) before
+  // it shipped.
+  //
+  // The intersection below is the set of kinds that have BOTH a KIND_TERMS
+  // entry and a featureNames label. 'gold' carries a featureNames label but
+  // no VoiceKind/KIND_TERMS entry — its scoring is an end-game menu payout,
+  // never spoken (see fields.ts). 'manual' and 'token' are VoiceKinds with a
+  // KIND_TERMS-eligible slot but no featureNames label — they aren't board
+  // features with a name on the scoreboard. All three are excluded by
+  // construction rather than skipped by hand.
+  type CoveredKind = (keyof typeof KIND_TERMS) & FeatureType
+  const tables = { en, ru } as const
+
+  for (const kind of Object.keys(KIND_TERMS) as CoveredKind[]) {
+    it(`carries the canonical featureNames label for '${kind}' in both languages`, () => {
+      for (const lang of ['en', 'ru'] as const) {
+        const canonical = tables[lang].featureNames[kind].toLowerCase()
+        expect(KIND_TERMS[kind]?.[lang]).toContain(canonical)
+      }
+    })
+  }
 })
