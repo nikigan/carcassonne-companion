@@ -91,7 +91,11 @@ export function useClub(): UseClub {
   const leaveClub = useCallback(() => { persist(null); setError(null) }, [persist])
 
   // Authenticated helper that folds the returned club into the active cache.
-  const authedFetch = useCallback(async (path: string, init?: RequestInit): Promise<boolean> => {
+  // `quiet` suppresses only the `setError` calls on a failure path — a
+  // successful call still persists the fresh view either way. It exists for
+  // the mount refresh below, which must not surface errors of its own; it is
+  // not part of the public `UseClub` surface.
+  const authedFetch = useCallback(async (path: string, init?: RequestInit, quiet = false): Promise<boolean> => {
     const a = ref.current
     if (!a) return false
     try {
@@ -103,12 +107,12 @@ export function useClub(): UseClub {
       // rotated it. Say so, and specifically do NOT clear the cached club:
       // losing the code because a token went stale is a worse bug than the one
       // being reported.
-      if (res.status === 401) { setError('clubSessionExpired' as ErrKey); return false }
-      if (!res.ok) { setError('clubError' as ErrKey); return false }
+      if (res.status === 401) { if (!quiet) setError('clubSessionExpired' as ErrKey); return false }
+      if (!res.ok) { if (!quiet) setError('clubError' as ErrKey); return false }
       const data = (await res.json()) as { club: ClubView }
       persist({ ...a, name: data.club.name, roster: data.club.roster, history: data.club.history, voice: data.club.voice })
       return true
-    } catch { setError('clubError' as ErrKey); return false }
+    } catch { if (!quiet) setError('clubError' as ErrKey); return false }
   }, [persist])
 
   const refresh = useCallback((): Promise<boolean> => authedFetch('', { method: 'GET' }), [authedFetch])
@@ -122,24 +126,32 @@ export function useClub(): UseClub {
   //
   // A `useRef` guard, not an empty-deps effect alone: StrictMode's dev-mode
   // double-invoke would otherwise fire this twice, and a ref is what survives
-  // that without depending on `refresh`/`clearError` staying referentially
-  // stable forever.
+  // that without depending on `authedFetch` staying referentially stable
+  // forever.
   //
   // A failure here must stay invisible. This app is an installable PWA whose
   // ordinary cold start is offline solo play, which has no club and skips
   // this entirely — but a device *with* a cached club can just as easily
-  // start offline, and `authedFetch`'s catch would set `clubError` for a
-  // background call the user never asked for and doesn't know happened. So a
-  // failed mount refresh is swallowed: any real problem (a dead token, a
+  // start offline, and a loud `authedFetch` would set `clubError` (or, worse,
+  // `clubSessionExpired`) for a background call the user never asked for and
+  // doesn't know happened. It used to work by setting that error and then
+  // clearing it — but the clear was unconditional and the call is async, so
+  // it could just as easily clear an error the user's *own* action set in
+  // the meantime (e.g. a genuinely-401ing roster edit), wiping the recovery
+  // banner and unmounting its password field mid-typing. So instead this
+  // call is quiet by construction: it passes `quiet` to `authedFetch`, which
+  // skips every `setError` on its failure paths but still persists a
+  // *successful* response same as always. A real problem (a dead token, a
   // truly unreachable club) still surfaces the normal way the next time the
-  // user does something that calls `authedFetch` on purpose.
+  // user does something that calls `authedFetch` on purpose — refresh() does
+  // that loudly, precisely so this path stays reachable.
   const didMountRefresh = useRef(false)
   useEffect(() => {
     if (didMountRefresh.current) return
     didMountRefresh.current = true
     if (!ref.current) return
-    void refresh().then((ok) => { if (!ok) clearError() })
-  }, [refresh, clearError])
+    void authedFetch('', { method: 'GET' }, true)
+  }, [authedFetch])
 
   const renamePlayer = useCallback(async (id: string, name: string) => {
     await authedFetch(`/roster/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) })
