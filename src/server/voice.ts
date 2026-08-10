@@ -321,14 +321,26 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   // header and not a query parameter.
   const code = (url.searchParams.get('club') ?? '').toUpperCase()
   const token = (request.headers.get('Authorization') ?? '').match(/^Bearer (.+)$/)?.[1] ?? ''
-  if (!code || !token) return Response.json({ error: 'unauthorized' }, { status: 401 })
+  // Shape-checked before it becomes a DO name, matching the charset the
+  // /api/club/ route enforces (src/server/index.ts). A garbage code would fail
+  // closed anyway — an empty object has no writeToken — but only after paying
+  // for an instantiation and a CREATE TABLE, and an over-long name may throw
+  // where nothing here catches, turning a refusal into an opaque 500.
+  if (!code || !token || !/^[A-Z0-9-]{1,64}$/.test(code)) {
+    return Response.json({ error: 'unauthorized' }, { status: 401 })
+  }
   // One DO round trip (~5-20ms) against the 1-3s of GPU below, in exchange for
   // revocation that takes effect on the next request. `authorizeVoice` answers
   // three ways so 'your token is stale' and 'your club is not on the list' can
   // be told apart by the player, who has different work to do in each case.
   const auth = await env.CLUB.getByName(code).authorizeVoice(token)
-  if (auth === 'unauthorized') return Response.json({ error: 'unauthorized' }, { status: 401 })
+  // Fail CLOSED on anything that is not a recognized grant. The two-literal
+  // form this replaces fell through to the paid path for `undefined`, for a
+  // typo, and for any state added to `VoiceAuth` later — silently, with no
+  // compile error in this file. A boundary's default direction has to be
+  // refusal, not trust in a union declared elsewhere.
   if (auth === 'not-entitled') return Response.json({ error: 'not entitled' }, { status: 403 })
+  if (auth !== 'ok') return Response.json({ error: 'unauthorized' }, { status: 401 })
 
   // Now that the club is known it becomes the unit of spend, rather than the
   // NAT that five phones at one table share. Same binding, different key
