@@ -280,8 +280,16 @@ an arity rule.
 
 No measured benefit, a measured cost. It is gone, and `prompt.test.ts` asserts
 no rule reads as "one command per player" so it does not come back by accident.
-The top-up failure is still open; addressing it needs wording that cannot be
-mistaken for arity.
+Re-measured after the removal: ru-06 is green again and ru-01/ru-14 held, so
+gpt-oss now gets all three multi-player shapes right — and GLM's ru-14 output
+was byte-identical across all three runs, before the rule, with it, and after
+it. The rule never touched the model it was written for.
+
+The top-up failure is still open. Addressing it needs wording that cannot be
+mistaken for arity — most plausibly a clause *inside* the per-player rule
+("each player then appears exactly once for that feature") rather than a new
+top-level one, since that is scoped to the case and cannot be read as a global
+statement about command counts.
 
 ### The pig never rides the barn
 
@@ -779,7 +787,16 @@ baseline, the reasoning budget gpt-oss spends is buying latency and nothing
 else. `glm-flash-think` exists so "thinking off" is measured rather than
 asserted.
 
-**`qwen3` is back as an arm, on its own terms.** It was dropped for latency —
+**`qwen3` was re-added as an arm, and the measurement settled it: 4/14, then
+0/3.** Its input price is the lowest on the account, and that turned out to be
+the illusion — with no way to bound its reasoning it spent 524 output tokens in
+one run and 965 in the next, against GLM's 63–95, which puts it at $0.27–$0.42
+per thousand calls: dearer than GLM throughout and, on the second run, dearer
+than production. An uncontrolled reasoning budget is not just slow, it is a
+price that moves. It is kept in the allow-list because the evidence is worth
+being able to reproduce.
+
+Why it was worth re-running at all: It was dropped for latency —
 9701ms live, 299ms inside `UPSTREAM_TIMEOUT_MS` — but it is also the cheapest
 model here that could plausibly do the job, and *accurate but too slow* and
 *inaccurate* are different verdicts that a wall of 504s cannot tell apart. So

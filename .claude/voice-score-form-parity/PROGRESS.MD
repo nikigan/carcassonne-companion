@@ -674,3 +674,33 @@ it, but 28-vs-8 is a lot to notice mid-game. qwen3 was the only arm to get it
 right.
 
 317 tests. Re-measure: `VOICE_BENCH_ONLY=ru-01,ru-06,ru-14` (9 calls).
+
+### Removal confirmed (9 calls)
+
+| arm | ru-01 | ru-06 | ru-14 | |
+| --- | --- | --- | --- | --- |
+| 20b-low | OK | **OK** | OK | **3/3** |
+| glm-flash | OK | OK | MISS | 2/3 |
+| qwen3 | MISS | MISS | MISS | 0/3 |
+
+**ru-06 restored, ru-01 and ru-14 held.** Production now gets all three
+multi-player shapes right, so removing the complete-score rule cost nothing and
+recovered a case. Across the whole set that puts 20b-low at 13/14 (ru-03 alone)
+against glm-flash's 12/14 (ru-03 + ru-14).
+
+**GLM's ru-14 output was byte-identical in all three runs** — before the rule,
+with it, and after its removal. The rule never touched the model it was written
+for, which is as clean a confirmation as this instrument can give.
+
+**qwen3: 0/3, and the price moved.** Output tokens 524 → 965 between runs
+(GLM: 63 → 95), so cost per 1000 calls went $0.266 → **$0.416** — dearer than
+production's $0.403 on the same run. An unbounded reasoning budget is not just
+slow, it is a price that will not hold still. Also 21808ms on ru-14, and it now
+answers `ringmaster` for almost everything. Left in the allow-list so the
+evidence is reproducible; dropping it from the defaults is one word.
+
+**Open:** GLM's ru-14 top-up. If chased, the wording belongs INSIDE the
+per-player rule ("each player then appears exactly once for that feature"),
+never as a new top-level rule — that is exactly what made the last attempt
+readable as arity. Not attempted: the last two predictions about prompt wording
+were wrong, and production passes.
