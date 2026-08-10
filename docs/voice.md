@@ -169,11 +169,13 @@ actually limits a row to the fields `activeFields` says belong to its kind.
 
 `buildSystemPrompt(ctx)` (`prompt.ts`) carries only what the schema cannot:
 the roster (`ref = name (color)`), the endgame-dependent default for
-`completed`, and two arity rules in prose — one utterance may yield several
-commands, and a feature scored by several players at once is *one* command
-listing all of them, not several. Every structural constraint — which kinds
-exist, which fields they take, which players may be named — lives in the
-schema, where it's a guarantee, not a request the model can ignore.
+`completed`, and the arity rules in prose that a schema can't encode — one
+utterance may yield several commands; a feature scored by several players at
+once is *one* command listing all of them, not several; and a command names
+exactly one token type, so "grain and cloth" is two commands, not one with
+both. Every structural constraint — which kinds exist, which fields they
+take, which players may be named — lives in the schema, where it's a
+guarantee, not a request the model can ignore.
 
 ## Vocabulary — two shapes, two budgets
 
@@ -268,9 +270,10 @@ from one that's malformed.
 fallback, alongside `/api/room/<code>` and `/api/club/<code>`.
 
 1. **Rate limit** by `CF-Connecting-IP` via the `VOICE_LIMITER` Rate Limiting
-   binding (30 requests / 60s) — permissive and eventually consistent by
-   design, a cost guardrail against a stray script rather than a security
-   boundary, since every call spends real Workers AI GPU time.
+   binding (30 requests / 60s) — permissive by design, and per-colo and
+   eventually consistent as a result, a cost guardrail against a stray
+   script rather than a security boundary, since every call spends real
+   Workers AI GPU time.
 2. Parse the `multipart/form-data` body (`audio` blob + `context` JSON
    string); reject a body missing either, an empty `players` array, or audio
    over **1 MB** (`MAX_AUDIO_BYTES`) — the client caps recording at 15s
@@ -291,16 +294,18 @@ fallback, alongside `/api/room/<code>` and `/api/club/<code>`.
 5. Return `{ transcript, unsure, commands, meta: { stt, sttMs, llmMs } }`,
    unvalidated — validation is `normalizeCommands`'s job, on the client.
 
-Each leg (STT, LLM) gets its **own** `AbortSignal.timeout(10_000)` — a
-deliberate fix over the plan's original code, whose single shared clock would
-have made the LLM's effective budget depend on how much of it STT had already
-spent, and whose abort signal was only used to lose a `Promise.race` rather
-than being passed into `env.AI.run` at all, so a timed-out call kept running
-and billing regardless.
+Each leg (STT, LLM) gets its **own** `AbortSignal.timeout(10_000)`, wired
+directly into that leg's `env.AI.run` call — a deliberate fix over two real
+defects in the plan's original code. First, its one `AbortSignal` was only
+ever used to lose a `Promise.race` around the STT call; it was never passed
+into `env.AI.run` at all, so a timed-out call kept running upstream and kept
+billing regardless of the race losing. Second, the LLM call had no timeout of
+any kind — not a shared, reduced one, but none — so the `504` the spec
+promises could never actually fire on that leg.
 
-Status codes: `400` bad request, `413` audio too large, `429` rate limited,
-`502` STT/LLM call failed (or the LLM's reply didn't parse as the expected
-shape), `504` a leg's 10s budget was exceeded.
+Status codes: `400` bad request, `405` non-`POST` request, `413` audio too
+large, `429` rate limited, `502` STT/LLM call failed (or the LLM's reply
+didn't parse as the expected shape), `504` a leg's 10s budget was exceeded.
 
 ## Client hook and components
 
@@ -378,10 +383,10 @@ Two real bugs were found in the plan's own reference bench code during
 review (not merely inherited assumptions, but bugs that would have biased the
 comparison): the original `matches()` was not order-insensitive within a
 command's `players` list (a false negative on a correct reorder), and the
-original `wer()` didn't strip case or punctuation, which would have
-systematically inflated Nova-3's measured error rate relative to Whisper —
-rigging the very comparison the bench exists to make, against the provider
-the design actually recommends.
+original `wer()` already lowercased both sides but never stripped
+punctuation, which would have systematically inflated Nova-3's measured error
+rate relative to Whisper — rigging the very comparison the bench exists to
+make, against the provider the design actually recommends.
 
 ## What's unverified
 

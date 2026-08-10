@@ -234,9 +234,10 @@ to `@cf/deepgram/nova-3` (`VOICE_STT` var, overridable per-request with
 provider; command extraction is `@cf/qwen/qwen3-30b-a3b-fp8` with
 `response_format: { type: 'json_schema', ... }`. **Rate-limit guardrail:** a
 Rate Limiting binding (`VOICE_LIMITER`, 30 requests/60s per
-`CF-Connecting-IP`, permissive and eventually consistent — a cost guardrail
-against a stray script, not a security boundary) protects the open
-`/api/voice` endpoint, since every call spends real Workers AI GPU time.
+`CF-Connecting-IP`, permissive by design and so per-colo and eventually
+consistent — a cost guardrail against a stray script, not a security
+boundary) protects the open `/api/voice` endpoint, since every call spends
+real Workers AI GPU time.
 
 **Gotcha: Workers AI has no local emulation.** `env.AI.run` always hits the
 real account — `npm run dev`/`wrangler dev` and `npm run voice:bench` bill
