@@ -181,22 +181,46 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   not just leave voice off. If voice should stay off at first without
   blocking deploys, set it to a placeholder matching no club, e.g. `NONE`.
 
-## Known follow-up (not blocking, reviewed and parked)
-- **`useClub.ts:141` — the mount refresh's `clearError()` can clobber someone
-  else's error.** It fires on any failure of the one-time mount refresh and has
-  no way to tell "the error I just caused" from "an error a concurrent call set
-  meanwhile". The window is one interval per session (the `didMountRefresh` ref
-  guarantees the call happens once) and only opens under real network
-  degradation: a slow mount request outlived by a faster manual action that
-  legitimately 401s. When it does open, the late `clearError()` wipes the
-  `clubSessionExpired` banner — and unmounts the re-auth password field
-  mid-input, since that field is conditionally rendered on it.
-  Self-healing: opening the Club menu calls `refresh()` again unguarded
-  (`App.tsx:255`), so the recovery affordance comes back. Delayed, not lost.
-  The fix, if it is ever worth doing: give `authedFetch`/`refresh` a quiet mode
-  that never calls `setError` for the mount-time call, rather than
-  set-then-clear — that removes the race at the source instead of trying to
-  work out whose error is currently on screen.
+## Follow-ups — all done (2026-08-11)
+
+The parked mount-refresh race is **fixed**, along with every Minor the final
+whole-branch review had triaged as "fine to carry". Four commits:
+
+- **`293e664`** — the mount-refresh race. `authedFetch` gained an internal
+  `quiet` parameter that suppresses only its `setError` calls; the mount effect
+  uses it and no longer set-then-clears, so a late-resolving background refresh
+  can no longer wipe a `clubSessionExpired` a concurrent user action produced
+  (which also unmounted the re-auth field mid-typing). A successful quiet call
+  still persists the fresh view — folding `voice` into the cache is the whole
+  point of the mount refresh — and `refresh()` keeps its public signature and
+  its error-setting behaviour, which is what makes the recovery banner reachable
+  when the user opens the club menu. `quiet` is not on the `UseClub` interface.
+- **`a3d93e0`** — four server items. Club **creation** was hashing a password
+  with no limiter while `/auth` had one: the same 100k PBKDF2 iterations, equally
+  unauthenticated. Both password doors now share one `auth:<code>` budget, since
+  what needs bounding is total PBKDF2 spend against a code. `createClub` gained a
+  `429` branch reusing `clubRateLimited`. The club check now **fails closed** on a
+  throw (logs, `502`) while the limiters **fail open** (log and proceed) — the
+  check is the boundary, the limiters are cost guardrails, and both directions are
+  argued in comments. `rotate` rejects extra path segments like `auth` already
+  did, and `index.ts` parses the pathname once.
+- **`3d50955`** — `docs/clubs.md` brought back in line with the club API
+  (`/rotate`, the limiter on both doors, `ClubView.voice`, the changed hook
+  surface, the quiet refresh), plus `maxLength={64}` on the club-code input so an
+  over-long code cannot be created into a state where everything works except the
+  microphone, and a stale fixture count corrected to the measured fourteen.
+- **`66bf781`** — review corrections. `docs/clubs.md` had claimed the club
+  limiter *predates* `VOICE_LIMITER`; it is the reverse (`f530980` precedes
+  `784a047`) and the limiter exists *because* a club password buys GPU time, so a
+  maintainer removing voice would have kept it for a reason that was never true.
+  Two comments claimed every create hashes a password, when a create against an
+  existing club returns `409` before `hashPassword` — so a rejected create spends
+  a limiter slot for free, which makes stalling a club's joins cheaper than the
+  PBKDF2 framing implied. `limiterAllows`'s fail-open direction is now pinned by
+  three unit tests (suite 321 → 324).
+
+Reviewed by a fresh agent across all four; no Critical, and the only Important
+was the false provenance claim, fixed in `66bf781`.
 
 ## Still unverified in a browser (see docs/voice.md for the full list)
 Nothing in this feature has been exercised through a real UI. The three club
