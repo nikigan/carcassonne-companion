@@ -39,17 +39,41 @@ through the existing `addScore` / `recordTokens` actions.
 
 | # | Task | State |
 |---|---|---|
-| 1 | Workers AI + rate-limit bindings | done (`f530980`) — spike probes deferred |
-| 2 | `src/voice/fields.ts` — `VOICE_KINDS` | done (`07618f8`) |
-| 3 | `src/voice/context.ts` | in progress |
-| 4 | `terms.ts` + `vocabulary.ts` | pending |
-| 5 | `src/voice/schema.ts` | pending |
-| 6 | `src/voice/normalize.ts` | pending |
-| 7 | `src/voice/prompt.ts` | pending |
-| 8 | `src/server/voice.ts` + route | pending |
+| 1 | Workers AI + rate-limit bindings | done — spike probes deferred |
+| 2 | `src/voice/fields.ts` — `VOICE_KINDS` | done |
+| 3 | `src/voice/context.ts` | done |
+| 4 | `terms.ts` + `vocabulary.ts` | done |
+| 5 | `src/voice/schema.ts` | done |
+| 6 | `src/voice/normalize.ts` | fix round 2 — see below |
+| 7 | `src/voice/prompt.ts` | done |
+| 8 | `src/server/voice.ts` + route | done |
 | 9 | i18n strings | pending |
 | 10 | `src/useVoice.ts` | pending |
 | 11 | `VoiceButton` + App wiring | pending |
 | 12 | `VoiceConfirmModal` | pending |
 | 13 | bench script (code only) | pending |
 | 14 | `docs/voice.md` + CLAUDE.md | pending |
+
+## Bugs the review process caught in the plan itself
+
+The plan was written before any of this ran, and three of its defects only
+surfaced under review. Recorded here because they are the kind of thing that
+looks like settled design until someone executes it:
+
+1. **`normalize.ts` scored `NaN`.** The generated JSON Schema marks only
+   `players` and `kind` as required, so a fully schema-compliant model response
+   could omit the field carrying the magnitude. It flowed through as `undefined`
+   into `scoreRoad`, produced `NaN`, and sailed past the only guard
+   (`amount === 0`, which `NaN` never satisfies) into the score log. The first
+   fix — "a field with no default is mandatory" — was right in mechanism but
+   missed that four field *names* (`count`, `surrounding`, `meeples`, `bonus`)
+   are modifiers in one kind and the whole magnitude in another, so those kept
+   inventing plausible scores instead. Optionality is now declared per
+   `(kind, field)` on the field spec itself.
+2. **A type-only import is not free.** `import type { Lang } from '../i18n'` is
+   erased from the bundle, but `tsc` still pulls the whole target file into its
+   program and type-checks it — dragging React and DOM globals into the Worker's
+   DOM-free build. `Lang` now lives in `src/lang.ts` with zero dependencies.
+3. **The request timeout was decorative.** The `AbortSignal` was only used to
+   lose a `Promise.race`; it never reached `env.AI.run`, so a timed-out call kept
+   running and billing. The LLM leg had no timeout at all.
