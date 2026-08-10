@@ -363,10 +363,10 @@ export default function App() {
       )}
 
       {isFinished && resultsDismissed && (
-        <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             onClick={() => setResultsDismissed(false)}
-            className="rounded-xl border border-line/10 bg-surface px-4 py-2.5 text-sm font-semibold shadow-xl"
+            className="pointer-events-auto rounded-xl border border-line/10 bg-surface px-4 py-2.5 text-sm font-semibold shadow-xl"
           >
             {t.finishedBanner} · {t.viewResults}
           </button>
