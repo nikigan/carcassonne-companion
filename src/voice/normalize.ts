@@ -4,7 +4,7 @@ import {
   scoreField, scoreMessage, scoreRingmaster, scoreRoad, FAIRY_TURN_BONUS,
   FAIRY_FEATURE_BONUS,
 } from '../scoring'
-import { VOICE_KINDS, type VoiceKind } from './fields'
+import { SURROUNDING_OPTIONAL_WHEN_COMPLETE, VOICE_KINDS, type VoiceKind } from './fields'
 import { activeExpansions, playerRefs } from './context'
 import { activeFields, activeKinds } from './schema'
 
@@ -52,21 +52,15 @@ export function amountOf(d: ScoreDescriptor): number {
 }
 
 /**
- * `cloister` and `abbey` list `surrounding` BEFORE `completed` in fields.ts,
- * so the field loop in `normalizeCommands` can't simply peek at `completed`'s
+ * `cloister` and `abbey` list `surrounding` BEFORE `completed`, so the field
+ * loop in `normalizeCommands` can't simply peek at `completed`'s
  * not-yet-resolved value the moment it reaches `surrounding` — this is a
  * targeted pre-pass, run once per command, that resolves `completed` the same
  * way the loop itself would (a supplied boolean value, else `!state.endgame`)
- * so the loop can consult the result up front. A completed cloister/abbey's
- * `surrounding` is provably irrelevant to its score (`scoreCloister` ignores
- * it whenever `completed` is true — see scoring.ts), so a speaker who says
- * "the monastery is closed" has stated everything the score needs and should
- * not be rejected for not also naming a tile count that would be thrown away.
- * `garden` is deliberately excluded: it carries no `completed` field at all
- * (see fields.ts), so there is nothing here to resolve and its `surrounding`
- * stays an unconditional magnitude.
+ * so the loop can consult the result up front. Which kinds this applies to,
+ * and why, lives in `SURROUNDING_OPTIONAL_WHEN_COMPLETE` in fields.ts — the
+ * response schema reads the same set to decide the field's nullability.
  */
-const SURROUNDING_OPTIONAL_WHEN_COMPLETE = new Set<VoiceKind>(['cloister', 'abbey'])
 
 function resolvesCompletedTrue(
   kind: VoiceKind, c: Record<string, unknown>, state: GameState,

@@ -11,7 +11,17 @@ const ctx = (over: Partial<VoiceContext> = {}): VoiceContext => ({
   expansions: [], ...over,
 })
 
-const props = (s: object): any => (s as any).properties.commands.items.properties
+/** The per-kind branches under `commands.items` — an `anyOf` list, or the
+ *  single schema it collapses to when only one kind is active. */
+const branches = (s: object): any[] => {
+  const items = (s as any).properties.commands.items
+  return items.anyOf ?? [items]
+}
+
+const branch = (s: object, kind: string): any =>
+  branches(s).find((b) => b.properties.kind.enum[0] === kind)
+
+const props = (s: object, kind: string): any => branch(s, kind).properties
 
 describe('activeKinds', () => {
   it('offers the base kinds when no expansion is on', () => {
@@ -67,45 +77,89 @@ describe('activeFields', () => {
 
 describe('buildResponseSchema', () => {
   it('enumerates the actual roster refs', () => {
-    expect(props(buildResponseSchema(ctx())).players.items.enum).toEqual(['p1', 'p2'])
+    expect(props(buildResponseSchema(ctx()), 'city').players.items.enum).toEqual(['p1', 'p2'])
   })
 
   it('requires at least one player', () => {
-    expect(props(buildResponseSchema(ctx())).players.minItems).toBe(1)
-    expect((buildResponseSchema(ctx()) as any).properties.commands.items.required)
-      .toEqual(['players', 'kind'])
+    expect(props(buildResponseSchema(ctx()), 'city').players.minItems).toBe(1)
   })
 
-  it('omits a disabled expansion kind and its fields entirely', () => {
-    const p = props(buildResponseSchema(ctx()))
-    expect(p.kind.enum).not.toContain('castle')
-    expect(p).not.toHaveProperty('cathedral')
+  it('omits a disabled expansion kind entirely', () => {
+    expect(branch(buildResponseSchema(ctx()), 'castle')).toBeUndefined()
+    expect(branch(buildResponseSchema(ctx({ expansions: ['bridgesCastlesBazaars'] })), 'castle'))
+      .toBeDefined()
   })
 
-  it('includes them once enabled', () => {
-    const p = props(buildResponseSchema(ctx({ expansions: ['innsCathedrals'] })))
-    expect(p).toHaveProperty('cathedral')
-    expect(p.cathedral).toEqual({ type: 'boolean' })
+  it('omits a gated-off field from the kind that carries it', () => {
+    expect(props(buildResponseSchema(ctx()), 'city')).not.toHaveProperty('cathedral')
+    const on = props(buildResponseSchema(ctx({ expansions: ['innsCathedrals'] })), 'city')
+    expect(on).toHaveProperty('cathedral')
   })
 
+  // `token` is a magnitude (no default), so it stays non-nullable and its
+  // enum carries no null — the model cannot answer "which good" with nothing.
   it('gates individual token enum values', () => {
-    const p = props(buildResponseSchema(ctx({ expansions: ['goldMines'] })))
-    expect(p.token.enum).toEqual(['gold'])
+    expect(props(buildResponseSchema(ctx({ expansions: ['goldMines'] })), 'token').token)
+      .toEqual({ type: 'string', enum: ['gold'] })
   })
 
-  it('merges a field shared by two kinds without duplicating it', () => {
-    const p = props(buildResponseSchema(ctx({ expansions: ['abbot'] })))
-    expect(p.surrounding).toEqual({ type: 'integer' })
+  // The whole point of per-kind branches: `count` belongs to acrobats and
+  // token, and a live model put it on a city because the flat schema made
+  // that legal. Now it is not in the city branch at all, and the branch
+  // forbids anything it does not list.
+  it('confines a field to the kinds that actually carry it', () => {
+    const s = buildResponseSchema(ctx({ expansions: ['circus', 'tradersBuilders'] }))
+    expect(props(s, 'city')).not.toHaveProperty('count')
+    expect(props(s, 'acrobats')).toHaveProperty('count')
+    expect(branches(s).every((b) => b.additionalProperties === false)).toBe(true)
   })
 
-  it('emits an integer enum for a numeric-valued field and a string enum for a string-valued one', () => {
-    const numeric = props(buildResponseSchema(ctx({ expansions: ['princessDragon'] })))
-    expect(numeric.bonus).toEqual({ type: 'integer', enum: [1, 3] })
+  // Strict mode requires every property in `required`; optionality is carried
+  // by nullable types instead. Both halves must hold or the schema is invalid.
+  it('lists every property as required in every branch', () => {
+    for (const b of branches(buildResponseSchema(ctx({ expansions: ['innsCathedrals', 'mageWitch'] })))) {
+      expect(b.required.slice().sort()).toEqual(Object.keys(b.properties).sort())
+    }
+  })
 
-    const stringy = props(buildResponseSchema(ctx({ expansions: ['circus'] })))
-    expect(stringy.animal).toEqual({
-      type: 'string',
-      enum: ['elephant', 'tiger', 'bear', 'seal', 'monkey', 'flea'],
-    })
+  it('keeps a magnitude non-nullable so it cannot be answered with null', () => {
+    const city = props(buildResponseSchema(ctx()), 'city')
+    expect(city.tiles.type).toBe('integer')
+    expect(city.tiles).toMatchObject({ minimum: 1, maximum: 50 })
+  })
+
+  it('makes a defaulted field and completed nullable', () => {
+    const city = props(buildResponseSchema(ctx()), 'city')
+    expect(city.pennants.type).toEqual(['integer', 'null'])
+    expect(city.completed.type).toEqual(['boolean', 'null'])
+  })
+
+  // `enum` restricts the value set independently of `type`, so a nullable
+  // enum has to list null or null would be excluded straight back out.
+  it('lists null in a nullable enum', () => {
+    const magic = props(buildResponseSchema(ctx({ expansions: ['mageWitch'] })), 'city').magic
+    expect(magic.type).toEqual(['string', 'null'])
+    expect(magic.enum).toEqual(['none', 'mage', 'witch', null])
+  })
+
+  it('emits an integer enum for a numeric-valued field', () => {
+    expect(props(buildResponseSchema(ctx({ expansions: ['princessDragon'] })), 'fairy').bonus)
+      .toEqual({ type: 'integer', enum: [1, 3] })
+  })
+
+  // Mirrors normalize.ts: scoreCloister ignores `surrounding` once completed,
+  // so the model must not be forced to invent a count there — while a garden,
+  // which has no `completed` at all, keeps it mandatory.
+  it('mirrors normalize on conditionally-optional surrounding', () => {
+    const s = buildResponseSchema(ctx({ expansions: ['abbot'] }))
+    expect(props(s, 'cloister').surrounding.type).toEqual(['integer', 'null'])
+    expect(props(s, 'garden').surrounding.type).toBe('integer')
+  })
+
+  it('pins each branch to its own kind and forbids extra keys at the root', () => {
+    const s = buildResponseSchema(ctx())
+    expect(props(s, 'road').kind).toEqual({ type: 'string', enum: ['road'] })
+    expect((s as any).additionalProperties).toBe(false)
+    expect((s as any).required).toEqual(['commands'])
   })
 })

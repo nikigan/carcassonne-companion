@@ -1,6 +1,6 @@
 import type { ExpansionId } from '../expansions'
 import type { VoiceContext } from './context'
-import { VOICE_KINDS, type VoiceField, type VoiceKind } from './fields'
+import { SURROUNDING_OPTIONAL_WHEN_COMPLETE, VOICE_KINDS, type VoiceField, type VoiceKind } from './fields'
 
 /** One command exactly as the model emitted it — validated only by the schema. */
 export interface RawCommand {
@@ -39,43 +39,105 @@ export function activeKinds(expansions: ExpansionId[]): VoiceKind[] {
   })
 }
 
-const jsonType = (f: VoiceField): object => {
-  if (f.type === 'int') return { type: 'integer' }
-  if (f.type === 'bool') return { type: 'boolean' }
-  return { type: typeof f.options[0].value === 'number' ? 'integer' : 'string',
-           enum: f.options.map((o) => o.value) }
+/**
+ * Whether the model may omit this field, expressed under strict mode as a
+ * nullable type — strict requires EVERY property in `required`, so nullability
+ * is the only way to say "optional".
+ *
+ * A magnitude (no `default`) must NOT be nullable: that is precisely the
+ * guarantee worth having, since omitting it means we do not know what was
+ * scored. The two exceptions both mirror `normalize.ts` exactly, so the model
+ * is never forced to invent a value the validator would have excused:
+ * `completed` derives from the endgame flag, and `surrounding` is irrelevant
+ * to a completed cloister/abbey.
+ */
+const optional = (kind: VoiceKind, f: VoiceField): boolean =>
+  f.default !== undefined
+  || f.key === 'completed'
+  || (f.key === 'surrounding' && SURROUNDING_OPTIONAL_WHEN_COMPLETE.has(kind))
+
+const jsonType = (f: VoiceField, nullable: boolean): object => {
+  const t = (base: string) => (nullable ? [base, 'null'] : base)
+  // `minimum`/`maximum` are supported under strict mode, so the bounds in
+  // fields.ts become structural rather than something normalize.ts has to
+  // catch after the fact.
+  if (f.type === 'int') return { type: t('integer'), minimum: f.min, maximum: f.max }
+  if (f.type === 'bool') return { type: t('boolean') }
+  const values = f.options.map((o) => o.value)
+  // `enum` constrains the value set independently of `type`, so a nullable
+  // enum has to list null as well or null would be excluded right back out.
+  return {
+    type: t(typeof values[0] === 'number' ? 'integer' : 'string'),
+    enum: nullable ? [...values, null] : values,
+  }
 }
 
 /**
- * A flat command object with a `kind` discriminator and the union of every
- * active field, rather than a nested oneOf/anyOf: small models under
- * constrained decoding handle a flat schema far more reliably. `normalize.ts`
- * narrows it back to the real ScoreDescriptor union.
+ * One strict-mode branch: exactly the fields THIS kind carries, nothing else.
+ * `kind` is a single-value enum, which is what lets the decoder pick a branch
+ * and then constrain the rest of the object to that branch's properties.
  */
-export function buildResponseSchema(ctx: VoiceContext): object {
-  const kinds = activeKinds(ctx.expansions)
+function commandSchema(kind: VoiceKind, ctx: VoiceContext): object {
   const properties: Record<string, object> = {
+    kind: { type: 'string', enum: [kind] },
     players: {
-      type: 'array', minItems: 1,
+      type: 'array',
+      minItems: 1,
       items: { type: 'string', enum: ctx.players.map((p) => p.ref) },
     },
-    kind: { type: 'string', enum: kinds },
   }
-  for (const kind of kinds) {
-    for (const f of activeFields(kind, ctx.expansions)) {
-      // Fields shared by several kinds (`tiles`, `completed`, `surrounding`)
-      // collapse to one property — they always carry the same JSON type.
-      properties[f.key] ??= jsonType(f)
-    }
+  for (const f of activeFields(kind, ctx.expansions)) {
+    properties[f.key] = jsonType(f, optional(kind, f))
   }
   return {
     type: 'object',
-    properties: {
-      commands: {
-        type: 'array',
-        items: { type: 'object', properties, required: ['players', 'kind'] },
-      },
-    },
+    additionalProperties: false,
+    properties,
+    // Strict mode requires every property listed. Optionality is carried by
+    // the nullable types above, not by absence from this list.
+    required: Object.keys(properties),
+  }
+}
+
+/**
+ * The response schema, as a per-kind `anyOf` under strict mode.
+ *
+ * This was a single FLAT object — one shape carrying the union of every active
+ * field — on the reasoning that small models under constrained decoding handle
+ * a flat schema more reliably than a nested `oneOf`. That reasoning predates
+ * both the move to `@cf/openai/gpt-oss-20b` and `strict: true`, and flatness
+ * cost four live failures in a row, each one something the schema *declared*
+ * but could not *enforce*:
+ *
+ *   - the model wrapped nothing: a bare array instead of `{commands: […]}`
+ *   - `players` went missing, though the schema marked it required
+ *   - `count: 4` on a `city` — legal, because every kind's fields were legal
+ *     on every command
+ *   - `magic: false` on an enum of "none" | "mage" | "witch"
+ *
+ * Under strict mode each of those becomes structurally impossible rather than
+ * merely discouraged. Flat + strict would NOT have achieved that: strict
+ * demands every property appear in `required`, so a shared `tiles` would have
+ * to be nullable for the sake of `cloister`, and the model could still answer
+ * `tiles: null` on a city. Per-kind branches are what make a magnitude
+ * genuinely mandatory.
+ *
+ * The root stays an object with `commands` — strict forbids `anyOf` at the
+ * root — and the branch list collapses to a single schema when only one kind
+ * is active, since an `anyOf` of one is noise for the decoder.
+ *
+ * `normalize.ts` still validates everything independently: `strict` is a
+ * request to Workers AI, and nothing here has yet confirmed it is honoured.
+ */
+export function buildResponseSchema(ctx: VoiceContext): object {
+  const kinds = activeKinds(ctx.expansions)
+  const items = kinds.length === 1
+    ? commandSchema(kinds[0], ctx)
+    : { anyOf: kinds.map((k) => commandSchema(k, ctx)) }
+  return {
+    type: 'object',
+    additionalProperties: false,
+    properties: { commands: { type: 'array', items } },
     required: ['commands'],
   }
 }

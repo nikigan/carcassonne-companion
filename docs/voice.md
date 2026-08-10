@@ -158,14 +158,43 @@ request**, from that context:
   scoring vocabulary is structurally unavailable to the model, not just
   unmentioned in the prompt.
 
-The command object is deliberately **flat** — one shape with the union of
-every active field, not a nested `oneOf`/`anyOf` per kind — because small
-models under constrained decoding handle a flat schema far more reliably.
-`normalize.ts` narrows it back to a real `ScoreDescriptor`. A couple of checks
-don't fit in JSON Schema and live in `normalize.ts` instead: `pennants >
-tiles` is a cross-field rule no schema here expresses, and the schema does not
-set `additionalProperties: false`, so `normalize.ts` (not the schema) is what
-actually limits a row to the fields `activeFields` says belong to its kind.
+The command object is a **per-kind `anyOf` under `strict: true`**. It was a
+single flat object — the union of every active field in one shape — on the
+reasoning that small models under constrained decoding handle flat schemas
+more reliably. That reasoning predated both `@cf/openai/gpt-oss-20b` and
+strict mode, and flatness cost four consecutive live failures, each one
+something the schema *declared* but could not *enforce*: a bare array instead
+of the `{commands: […]}` envelope; a missing `players` despite it being
+`required`; `count: 4` on a `city`, legal because every kind's fields were
+legal on every command; and `magic: false` against an enum of `"none" |
+"mage" | "witch"`.
+
+Flat + strict would not have fixed the third or fourth. Strict requires every
+property in `required`, with optionality expressed as a nullable type — so a
+`tiles` shared with `cloister` would have to accept `null`, and the model
+could still answer `tiles: null` on a city. **Per-kind branches are what make
+a magnitude genuinely mandatory**: `city.tiles` is a plain
+`{type: 'integer', minimum: 1, maximum: 50}`, while `pennants`, `completed`
+and `cathedral` — which have defaults or derive from the endgame flag — are
+nullable. A nullable enum lists `null` among its values, since `enum`
+constrains the value set independently of `type`.
+
+The root stays an object with `commands` (strict forbids `anyOf` at the root),
+each branch pins `kind` to a single-value enum and sets
+`additionalProperties: false`, and `minimum`/`maximum` from `fields.ts` become
+structural rather than something `normalize.ts` has to catch afterwards.
+
+`normalize.ts` still validates everything independently and narrows the result
+back to a real `ScoreDescriptor` — `strict` is a request to Workers AI, and
+nothing has yet confirmed it is honoured. One check remains outside the schema
+regardless: `pennants > tiles` is a cross-field rule no JSON Schema here
+expresses.
+
+`SURROUNDING_OPTIONAL_WHEN_COMPLETE` (in `fields.ts`) is read by both modules,
+so they cannot disagree about whether a completed cloister may omit its tile
+count — a disagreement would either force the model to invent a number the
+validator would have excused, or forbid it from omitting one the validator
+would have accepted.
 
 `buildSystemPrompt(ctx)` (`prompt.ts`) carries what the schema cannot: the
 roster (`ref = name (color)`), **which fields belong to which kind**, the
@@ -176,16 +205,19 @@ several; and a command names exactly one token type, so "grain and cloth" is
 two commands, not one with both. Which kinds exist and which players may be
 named do live in the schema, where they're a guarantee rather than a request.
 
-The field-to-kind mapping is **not** one of those guarantees, and assuming it
-was cost a live failure. Flatness means every kind's fields are structurally
-legal on every command, and there is no `additionalProperties: false` — so for
-«Никита закрыл город на 4 клетки» the model emitted `count: 4` (a field of
-`acrobats` and `token`) instead of `tiles: 4`. The schema accepted it and
-`normalize.ts` rejected the row as `missing-field`, surfacing to the player as
-a bare "1 command could not be read". `prompt.ts` now lists each active kind
-with its fields, marking magnitudes `(required)`, generated from the same
-`activeKinds`/`activeFields` the schema is built from so the two cannot drift.
-`normalize.ts` remains the thing that actually enforces it.
+The field-to-kind mapping was **not** one of those guarantees while the schema
+was flat, and assuming it was cost a live failure: for «Никита закрыл город на
+4 клетки» the model emitted `count: 4` (a field of `acrobats` and `token`)
+instead of `tiles: 4`, the schema accepted it, and `normalize.ts` rejected the
+row as `missing-field` — surfacing to the player as a bare "1 command could
+not be read". Per-kind branches under `strict` now make that structurally
+impossible.
+
+`prompt.ts` still lists each active kind with its fields and types, marking
+magnitudes `(required)`, generated from the same `activeKinds`/`activeFields`
+the schema is built from so the two cannot drift. That is now belt-and-braces
+rather than the only enforcement — worth keeping, because whether Workers AI
+honours `strict` is unconfirmed, and it costs nothing if it does.
 
 ## Vocabulary — two shapes, two budgets
 

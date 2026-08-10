@@ -84,17 +84,17 @@ function describeError(e: unknown): string {
 }
 
 /**
- * The model's JSON reply, read tolerantly, because the schema is a hint and
- * not a guarantee here: `strict` is off (OpenAI's strict mode demands
- * `additionalProperties: false` plus every property in `required`, which the
- * flat schema exists precisely to avoid), so nothing forces the envelope.
- *
- * Observed for «Никита закрыл город на четыре клетки», gpt-oss-20b returned
- * the BARE ARRAY —
+ * The model's JSON reply, read tolerantly. `strict: true` should now force the
+ * `{"commands":[…]}` envelope, but this stays deliberately forgiving: nothing
+ * has yet confirmed Workers AI honours `strict`, and before it was enabled
+ * gpt-oss-20b answered «Никита закрыл город на четыре клетки» with the BARE
+ * ARRAY —
  *   [{"kind":"city","tiles":4,"completed":true,"players":["p1"]}]
- * — rather than the `{"commands":[…]}` the schema describes. The row itself
- * was perfectly formed; only the wrapper was missing, and reading just
- * `.commands` threw a correct answer away as "nothing to score".
+ * — a perfectly formed row with only the wrapper missing. Reading just
+ * `.commands` threw that correct answer away as "nothing to score", which is
+ * the worst failure available here: indistinguishable from silence. Accepting
+ * both shapes costs one line and removes that failure mode whether or not
+ * `strict` is enforced.
  *
  * Throws on invalid JSON, which the caller reports as `parse failed` — a
  * reply that isn't JSON is a different failure from one shaped unexpectedly.
@@ -281,15 +281,21 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
       ],
       // gpt-oss is OpenAI-compatible, so `json_schema` is an ENVELOPE
       // ({ name, schema }) — not the bare schema that the legacy Workers AI
-      // JSON mode (and Qwen) accepted directly. `strict` is deliberately left
-      // off: it would demand `additionalProperties: false` plus every
-      // property in `required`, which the flat schema cannot satisfy — its
-      // whole point is that each kind uses a different subset of one shared
-      // property set.
+      // JSON mode (and Qwen) accepted directly.
+      //
+      // `strict: true` is what turns the schema from a description into a
+      // constraint. `buildResponseSchema` is built to satisfy it:
+      // `additionalProperties: false` everywhere, every property in
+      // `required`, optionality carried by nullable types, and a per-kind
+      // `anyOf` so each branch can demand exactly its own fields. Whether
+      // Workers AI actually honours it is unconfirmed — `normalize.ts`
+      // validates independently either way, and `commandsFrom` still accepts
+      // a bare array.
       response_format: {
         type: 'json_schema',
         json_schema: {
           name: 'carcassonne_commands',
+          strict: true,
           schema: buildResponseSchema(ctx) as Record<string, unknown>,
         },
       },

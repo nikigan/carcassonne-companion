@@ -189,3 +189,22 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
     ],
   },
 }
+
+/**
+ * Kinds whose `surrounding` is a magnitude only while the feature is
+ * INCOMPLETE. `scoreCloister` ignores `surrounding` entirely once `completed`
+ * is true (see scoring.ts), so a speaker who says "the monastery is closed"
+ * has stated everything the score needs and must not be forced to name a tile
+ * count that would be thrown away.
+ *
+ * It lives here, beside the table both consumers read, because two modules
+ * must agree on it: `normalize.ts` uses it to decide whether a missing
+ * `surrounding` is a rejection, and `schema.ts` uses it to decide whether the
+ * field is nullable under strict mode. Disagreement would mean the model is
+ * forced to invent a number the validator would have excused — or forbidden
+ * from omitting one the validator would have accepted.
+ *
+ * `garden` is deliberately absent: it carries no `completed` field at all, so
+ * its `surrounding` is an unconditional magnitude.
+ */
+export const SURROUNDING_OPTIONAL_WHEN_COMPLETE = new Set<VoiceKind>(['cloister', 'abbey'])
