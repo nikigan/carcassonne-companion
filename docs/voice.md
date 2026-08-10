@@ -219,6 +219,19 @@ the schema is built from so the two cannot drift. That is now belt-and-braces
 rather than the only enforcement — worth keeping, because whether Workers AI
 honours `strict` is unconfirmed, and it costs nothing if it does.
 
+It also carries the **"closed with no number"** rules, which no schema can
+express. «Синий закрыл монастырь» states the whole score — `scoreCloister`
+returns 9 for a completed monastery however many tiles surround it — but which
+field says so differs by kind. `cloister` and `abbey` have `completed`, and
+setting it true is what lets them omit `surrounding` (the same exemption
+`SURROUNDING_OPTIONAL_WHEN_COMPLETE` grants in `normalize.ts` and the schema).
+A `garden` has **no** `completed` field, since a garden is scored at its
+current size, so "closed" can only be said as `surrounding` at its maximum —
+read from `fields.ts` rather than written into the prompt. Both rules are
+emitted only when the relevant kinds are active. The scoring sheet's own
+Cloister/Garden/Abbey forms already default `surrounding` to 8, so this
+teaches voice what the manual path always assumed.
+
 ## Vocabulary — two shapes, two budgets
 
 `terms.ts` holds the spoken-term tables (`KIND_TERMS`, `FIELD_TERMS`,

@@ -1,6 +1,6 @@
 import type { VoiceContext } from './context'
 import { COLOR_TERMS } from './terms'
-import type { VoiceField } from './fields'
+import { VOICE_KINDS, type VoiceField, type VoiceKind } from './fields'
 import { activeFields, activeKinds } from './schema'
 
 /**
@@ -51,6 +51,48 @@ function fieldsByKind(ctx: VoiceContext): string {
     .join('\n')
 }
 
+/** The upper bound `fields.ts` puts on a kind's `surrounding` — 8, one per
+ *  neighbouring tile. Read from the table rather than written out, so the
+ *  prompt cannot drift from what the schema will actually accept. */
+function surroundingMax(kind: VoiceKind): number | null {
+  const f = VOICE_KINDS[kind].fields.find((x) => x.key === 'surrounding')
+  return f && f.type === 'int' ? f.max : null
+}
+
+/**
+ * "Closed", with no number. A speaker who says «Синий закрыл монастырь» has
+ * already stated everything the score needs — a completed monastery is 9
+ * points however many tiles surround it — but WHICH field carries that
+ * differs by kind, and the model cannot infer the difference:
+ *
+ *   - `cloister` and `abbey` have `completed`. Setting it true makes the tile
+ *     count irrelevant (`scoreCloister` returns 9 outright), which is exactly
+ *     why the schema lets those two omit `surrounding`.
+ *   - `garden` has NO `completed` field — a garden is scored at its current
+ *     size, see `GardenForm` — so "closed" can only be said as `surrounding`
+ *     at its maximum. Left unstated, a fully-closed garden gets an invented
+ *     tile count or no command at all.
+ *
+ * The scoring sheet's own forms already default `surrounding` to 8 for all
+ * three, so this only teaches voice what the manual path has always assumed.
+ */
+function closedRules(ctx: VoiceContext): string[] {
+  const kinds = new Set(activeKinds(ctx.expansions))
+  const out: string[] = []
+  const withCompleted = (['cloister', 'abbey'] as const).filter((k) => kinds.has(k))
+  if (withCompleted.length > 0) {
+    out.push(
+      `- A feature said to be closed or finished with NO number is fully closed. For ${withCompleted.join(' and ')}, `
+      + 'set completed true and leave surrounding out — a closed one scores the same whatever surrounds it.',
+    )
+  }
+  const gardenMax = kinds.has('garden') ? surroundingMax('garden') : null
+  if (gardenMax !== null) {
+    out.push(`- A garden has no completed field, so a garden said to be closed is surrounding: ${gardenMax}.`)
+  }
+  return out
+}
+
 /**
  * The system prompt. It carries what the schema cannot express: who the
  * players are, which fields belong to which kind, how to read the endgame
@@ -90,6 +132,7 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     // "на четыре клетки" rather than "на 4 клетки" and the conversion has
     // to be asked for here instead.
     '- A number may be spoken as a word ("четыре", "four"). Always emit it as an integer.',
+    ...closedRules(ctx),
     '- One utterance may contain several commands. Emit one array entry per command.',
     '- A feature scored by several players at once is ONE command listing all of them.',
     '- A command carries one token type only. "grain and cloth" is two commands.',

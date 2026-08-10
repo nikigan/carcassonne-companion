@@ -59,6 +59,27 @@ describe('buildSystemPrompt', () => {
     expect(p).toContain('`kind`')
   })
 
+  // «Синий закрыл монастырь» states the whole score — a completed monastery
+  // is 9 points however many tiles surround it — but which field carries
+  // "closed" differs by kind, and a garden has no `completed` at all.
+  it('says a closed monastery needs no tile count', () => {
+    const p = buildSystemPrompt(ctx())
+    expect(p).toMatch(/closed or finished with NO number/i)
+    expect(p).toMatch(/cloister/)
+  })
+
+  it('names abbey alongside cloister only once its expansion is on', () => {
+    expect(buildSystemPrompt(ctx())).not.toMatch(/cloister and abbey/)
+    expect(buildSystemPrompt(ctx({ expansions: ['abbeyMayor'] }))).toMatch(/cloister and abbey/)
+  })
+
+  // A garden is scored at its current size, so "closed" can only be said as
+  // surrounding at its maximum — read from fields.ts, not written out here.
+  it('gives the garden rule only when the abbot expansion is on', () => {
+    expect(buildSystemPrompt(ctx())).not.toMatch(/garden has no completed/i)
+    expect(buildSystemPrompt(ctx({ expansions: ['abbot'] }))).toMatch(/garden .*is surrounding: 8/i)
+  })
+
   it('lists the fields each kind takes', () => {
     expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*\btiles\b/m)
   })
