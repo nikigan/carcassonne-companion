@@ -11,7 +11,6 @@ const ctx = (over: Partial<VoiceContext> = {}): VoiceContext => ({
   expansions: [], ...over,
 })
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const props = (s: object): any => (s as any).properties.commands.items.properties
 
 describe('activeKinds', () => {
@@ -37,6 +36,33 @@ describe('activeFields', () => {
     expect(activeFields('road', ['innsCathedrals']).map((f) => f.key))
       .toEqual(['tiles', 'completed', 'inn'])
   })
+
+  it('keeps only cities on field with no expansion on', () => {
+    expect(activeFields('field', []).map((f) => f.key)).toEqual(['cities'])
+  })
+
+  it('adds pig to field once tradersBuilders is on', () => {
+    expect(activeFields('field', ['tradersBuilders']).map((f) => f.key))
+      .toEqual(['cities', 'pig'])
+  })
+
+  it('adds castles once bridgesCastlesBazaars joins tradersBuilders, without dropping the field kind for its still-gated mode', () => {
+    expect(activeFields('field', ['tradersBuilders', 'bridgesCastlesBazaars']).map((f) => f.key))
+      .toEqual(['cities', 'pig', 'castles'])
+    // The over-drop guard: `mode`'s enum is gated off for this set, but `field`
+    // has other, ungated fields — it must not be dropped from activeKinds.
+    expect(activeKinds(['tradersBuilders', 'bridgesCastlesBazaars'])).toContain('field')
+  })
+
+  it('adds the mode enum with all three options once abbeyMayor is on', () => {
+    const fields = activeFields('field', ['abbeyMayor'])
+    expect(fields.map((f) => f.key)).toEqual(['cities', 'mode'])
+    const mode = fields.find((f) => f.key === 'mode')
+    expect(mode?.type).toBe('enum')
+    if (mode?.type === 'enum') {
+      expect(mode.options.map((o) => o.value)).toEqual(['farmer', 'barn', 'barnCut'])
+    }
+  })
 })
 
 describe('buildResponseSchema', () => {
@@ -46,7 +72,6 @@ describe('buildResponseSchema', () => {
 
   it('requires at least one player', () => {
     expect(props(buildResponseSchema(ctx())).players.minItems).toBe(1)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((buildResponseSchema(ctx()) as any).properties.commands.items.required)
       .toEqual(['players', 'kind'])
   })
@@ -71,5 +96,16 @@ describe('buildResponseSchema', () => {
   it('merges a field shared by two kinds without duplicating it', () => {
     const p = props(buildResponseSchema(ctx({ expansions: ['abbot'] })))
     expect(p.surrounding).toEqual({ type: 'integer' })
+  })
+
+  it('emits an integer enum for a numeric-valued field and a string enum for a string-valued one', () => {
+    const numeric = props(buildResponseSchema(ctx({ expansions: ['princessDragon'] })))
+    expect(numeric.bonus).toEqual({ type: 'integer', enum: [1, 3] })
+
+    const stringy = props(buildResponseSchema(ctx({ expansions: ['circus'] })))
+    expect(stringy.animal).toEqual({
+      type: 'string',
+      enum: ['elephant', 'tiger', 'bear', 'seal', 'monkey', 'flea'],
+    })
   })
 })
