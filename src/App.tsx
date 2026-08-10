@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useGame } from './useGame'
+import { useVoice } from './useVoice'
 import { LANGUAGES, useI18n } from './i18n'
 import { useTheme, type ThemeChoice } from './theme'
 import { PlayerSetup } from './components/PlayerSetup'
@@ -16,12 +17,29 @@ import { RoomPanel } from './components/RoomPanel'
 import { ClubModal } from './components/ClubModal'
 import { ResultsModal } from './components/ResultsModal'
 import { UpdatePrompt } from './components/UpdatePrompt'
+import { VoiceButton } from './components/VoiceButton'
+import { VoiceConfirmModal } from './components/VoiceConfirmModal'
 import { useMessageAlerts } from './useMessageAlerts'
 
 export default function App() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const game = useGame()
   const { state, room } = game
+  const voice = useVoice({ getState: () => game.state, lang })
+  // navigator.onLine only reflects the value as of the last render — track it
+  // live so the mic doesn't sit looking pressable for the whole time between
+  // renders while the connection is actually down.
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const goOnline = () => setOnline(true)
+    const goOffline = () => setOnline(false)
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
   const alerts = useMessageAlerts(state, game.syncEpoch, {
     earnMessage: game.earnMessage,
     dismissMessage: game.dismissMessage,
@@ -352,6 +370,34 @@ export default function App() {
             {t.finishedBanner} · {t.viewResults}
           </button>
         </div>
+      )}
+
+      {state.started && !state.finishedAt && (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <VoiceButton
+            status={voice.status}
+            error={voice.error}
+            disabled={!online}
+            onStart={voice.start}
+            onStop={voice.stop}
+            onCancel={voice.cancel}
+          />
+        </div>
+      )}
+
+      {voice.proposal && (
+        <VoiceConfirmModal
+          proposal={voice.proposal}
+          players={state.players}
+          onApply={(rows) => {
+            for (const r of rows) {
+              if (r.action === 'score') for (const id of r.playerIds) game.addScore(id, r.amount, r.desc)
+              else for (const id of r.playerIds) game.recordTokens(id, r.delta)
+            }
+            voice.dismiss()
+          }}
+          onCancel={voice.dismiss}
+        />
       )}
 
       {state.started && leader && state.log.length > 0 && (
