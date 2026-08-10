@@ -80,31 +80,59 @@ const median = (xs: number[]) =>
   xs.length ? [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)] : 0
 
 const fixtures = JSON.parse(await readFile('fixtures/voice/expected.json', 'utf8')) as Fixture[]
-const totals = new Map(ARMS.map((a) => [a.name, { hit: 0, wer: [] as number[], ms: [] as number[] }]))
+const totals = new Map(ARMS.map((a) => [a.name, { hit: 0, fail: 0, wer: [] as number[], ms: [] as number[] }]))
 
 for (const fx of fixtures) {
   for (const arm of ARMS) {
-    const form = new FormData()
-    form.append('audio', new Blob([await readFile(`fixtures/audio/${fx.clip}`)]), fx.clip)
-    form.append('context', JSON.stringify(fx.context))
-    const res = await fetch(`${BASE}/api/voice${arm.q}`, { method: 'POST', body: form })
-    if (!res.ok) { console.log(`${fx.clip}\t${arm.name}\tHTTP ${res.status}`); continue }
-    const d = await res.json() as {
-      transcript: string; commands: unknown; meta: { sttMs: number; llmMs: number }
-    }
-    const ok = matches(d.commands, fx.expect)
-    const e = wer(fx.said, d.transcript)
-    const ms = d.meta.sttMs + d.meta.llmMs
     const t = totals.get(arm.name)!
-    if (ok) t.hit += 1
-    t.wer.push(e); t.ms.push(ms)
-    console.log(`${fx.clip}\t${arm.name}\t${ok ? 'OK ' : 'MISS'}\twer=${e.toFixed(2)}\t${ms}ms\t«${d.transcript}»`)
+    // Everything below — reading the clip, the request, and the response —
+    // can fail independently (a missing/renamed clip, a dropped connection,
+    // a non-2xx status, a malformed body) and none of it should crash the
+    // process: a run's whole point is the calls already paid for on earlier
+    // clips, and losing that to one bad clip near the end is worse than a
+    // recorded failure. `fail` is counted and printed per arm rather than
+    // swallowed, precisely because a silent skip would make an arm look
+    // healthier than it was.
+    try {
+      const form = new FormData()
+      form.append('audio', new Blob([await readFile(`fixtures/audio/${fx.clip}`)]), fx.clip)
+      form.append('context', JSON.stringify(fx.context))
+      const res = await fetch(`${BASE}/api/voice${arm.q}`, { method: 'POST', body: form })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const d = await res.json() as {
+        transcript: string; commands: unknown; meta: { sttMs: number; llmMs: number }
+      }
+      const ok = matches(d.commands, fx.expect)
+      const e = wer(fx.said, d.transcript)
+      const ms = d.meta.sttMs + d.meta.llmMs
+      if (ok) t.hit += 1
+      t.wer.push(e); t.ms.push(ms)
+      console.log(`${fx.clip}\t${arm.name}\t${ok ? 'OK ' : 'MISS'}\twer=${e.toFixed(2)}\t${ms}ms\t«${d.transcript}»`)
+    } catch (err) {
+      // A failed call cannot report a WER or a latency — there is no
+      // transcript and no `meta` to measure — so it is counted here and
+      // left out of `t.wer`/`t.ms` rather than recorded as a 0, which would
+      // silently flatter whichever arm fails the most. It DOES still count
+      // against `match`, below: a call that never returned a usable answer
+      // did not get this clip right, and folding failures into "not a
+      // match" (same denominator as everything else, `fixtures.length`) is
+      // the reading that can't be gamed by an arm that fails on its hardest
+      // clips instead of attempting and missing them.
+      t.fail += 1
+      console.log(`${fx.clip}\t${arm.name}\tFAIL\t${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 }
 
 console.log('\n=== totals ===')
 for (const [name, t] of totals) {
-  console.log(`${name}\tmatch=${t.hit}/${fixtures.length}\t` +
-    `wer=${(t.wer.reduce((a, b) => a + b, 0) / Math.max(1, t.wer.length)).toFixed(3)}\t` +
-    `median=${median(t.ms)}ms`)
+  const avgWer = t.wer.reduce((a, b) => a + b, 0) / Math.max(1, t.wer.length)
+  // `match` and `fail` share the fixture count as their denominator — every
+  // attempted clip counts against one or the other. `wer` and `median` can
+  // only be computed from calls that actually returned a transcript, so
+  // each states its own (possibly smaller) denominator rather than implying
+  // it covers every clip the way a bare number would.
+  console.log(`${name}\tmatch=${t.hit}/${fixtures.length}\tfail=${t.fail}/${fixtures.length}\t` +
+    `wer=${avgWer.toFixed(3)} (n=${t.wer.length}/${fixtures.length})\t` +
+    `median=${median(t.ms)}ms (n=${t.ms.length}/${fixtures.length})`)
 }

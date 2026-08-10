@@ -29,3 +29,19 @@ nested `ScoreDescriptor` union `normalize.ts` narrows to. Fields with a
 `default` in `src/voice/fields.ts` may be omitted by the model when unstated;
 only include them in `expect` when the fixture's `said` text actually states
 them.
+
+**A trap for `completed` specifically:** `voice-bench.ts` compares against
+the raw pre-normalize commands coming straight out of the LLM step, not the
+output of `normalize.ts`. `completed` has no constant `default` in
+`fields.ts` — `normalize.ts` derives its default from the game's `endgame`
+flag (defaults to completed when mid-game, NOT completed when at end-game;
+see `buildSystemPrompt` in `src/voice/prompt.ts`), and the bench never
+applies that derivation. So if a clip's speaker leaves an obviously-finished
+feature's completion unstated (relying on the endgame convention rather than
+saying "closed"/"completed" out loud), a model that correctly *also* omits
+`completed` will score a false MISS against an `expect` entry that states
+`"completed": true`. When writing `expect` for a real endgame clip, either
+have the speaker state completion explicitly, or expect the field to be
+absent (never invent `true`/`false` for it) and accept that the bench cannot
+fully verify endgame completion inference until this comparison also runs
+raw commands through `normalize.ts`.
