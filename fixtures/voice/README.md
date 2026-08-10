@@ -88,6 +88,7 @@ Default arms, overridable with `VOICE_BENCH_ARMS=a,b,c`:
 | --- | --- | --- |
 | `20b-low` | `@cf/openai/gpt-oss-20b` | **production** — `reasoning_effort: low` |
 | `glm-flash` | `@cf/zai-org/glm-4.7-flash` | thinking **off** (`chat_template_kwargs.enable_thinking: false`) |
+| `qwen3` | `@cf/qwen/qwen3-30b-a3b-fp8` | cheapest model that could do this; no thinking switch, own 25s budget |
 
 `glm-flash` is the bet that **this task no longer needs reasoning.** The prompt
 now carries every kind's definition, every field's meaning and the spoken
@@ -98,6 +99,15 @@ buying latency and nothing else.
 Also allow-listed: `20b-low-t0` (`temperature: 0`), `20b-medium`, `20b-high`,
 `120b-low`, `120b-medium`, and `glm-flash-think` — the same GLM with thinking
 left on, so "off" is measured against something.
+
+`qwen3` is the odd one out and deliberately so. It is the **cheapest** model on
+the account that could plausibly do this — $0.051/M in against production's
+$0.200 — and the slowest ever measured here, at 9701ms with no reasoning switch
+to turn down. It runs on its own 25s budget so the bench answers *is it
+accurate* separately from *is it fast enough*; a wall of 504s answers neither.
+It is also the only arm on a different request shape: Workers AI's legacy JSON
+mode takes the **bare** schema rather than the `{name, strict, schema}`
+envelope, which is why `LlmArm` is a union on `family`.
 
 **Dropped, and not to be re-added without a reason:**
 `@cf/google/gemma-4-26b-a4b-it` benched at 4/14 with two 504s, and its failures
@@ -123,10 +133,10 @@ would read as the model failing the task.
 ### Cost and pacing
 
 `VOICE_BENCH_ONLY=ru-14,ru-03` narrows a run to those fixtures — adding one case
-and wanting to know whether it passes should cost two calls, not twenty-eight.
+and wanting to know whether it passes should cost three calls, not forty-two.
 
-In `said` mode: 14 × 2 = **28 calls**, every run. In `audio` mode: 14 STT + 28
-on the first run, 28 after, since the transcripts are cached. Missing or
+In `said` mode: 14 × 3 = **42 calls**, every run. In `audio` mode: 14 STT + 42
+on the first run, 42 after, since the transcripts are cached. Missing or
 unrecognised clips are reported *before* the first call — and only in `audio`
 mode, so `said` needs no recordings at all.
 

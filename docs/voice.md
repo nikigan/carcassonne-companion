@@ -762,6 +762,7 @@ which matters when the prompt is what keeps changing.
 |---|---|---|
 | `20b-low` | `@cf/openai/gpt-oss-20b` | **production**: `reasoning_effort: low` |
 | `glm-flash` | `@cf/zai-org/glm-4.7-flash` | thinking **off** |
+| `qwen3` | `@cf/qwen/qwen3-30b-a3b-fp8` | cheapest candidate, no thinking switch, 25s budget |
 
 Also allow-listed: `20b-low-t0`, `20b-medium`, `20b-high`, `120b-low`,
 `120b-medium`, `glm-flash-think`.
@@ -774,9 +775,23 @@ baseline, the reasoning budget gpt-oss spends is buying latency and nothing
 else. `glm-flash-think` exists so "thinking off" is measured rather than
 asserted.
 
-**Two models have been tried and dropped.** `@cf/qwen/qwen3-30b-a3b-fp8`: 9701ms
-live, 299ms inside `UPSTREAM_TIMEOUT_MS`, and its own legacy input type.
-`@cf/google/gemma-4-26b-a4b-it`: 4/14 with two 504s, and its failures were
+**`qwen3` is back as an arm, on its own terms.** It was dropped for latency —
+9701ms live, 299ms inside `UPSTREAM_TIMEOUT_MS` — but it is also the cheapest
+model here that could plausibly do the job, and *accurate but too slow* and
+*inaccurate* are different verdicts that a wall of 504s cannot tell apart. So
+`LlmArm` carries an optional `timeoutMs` and this arm gets 25s. It is bench-only
+whatever the result: an arm that needs 25 seconds cannot serve a player.
+
+It is also the reason `LlmArm` is a union on `family`. Workers AI's legacy JSON
+mode takes the **bare** schema where the OpenAI-compatible models take the
+`{name, strict, schema}` envelope, so the request is switched rather than cast —
+`arm.family` narrows `arm.model` to the literals whose input type each branch
+actually builds. Its reply is the same `choices[0].message.content` shape, and
+it keeps reasoning in a separate `reasoning_content` field, so the `<think>`
+leak it was once flagged for may not arise (and `commandsFrom` strips one
+anyway).
+
+**One model has been tried and dropped.** `@cf/google/gemma-4-26b-a4b-it`: 4/14 with two 504s, and its failures were
 *degenerate* rather than wrong — eight identical `cloister` rows for a road
 utterance, `message points: 100` for a circus one. It took the request shape
 fine; it could not do the task.

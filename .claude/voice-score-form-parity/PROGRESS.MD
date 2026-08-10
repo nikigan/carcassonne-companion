@@ -592,3 +592,32 @@ neither gpt-oss-20b nor glm-4.7-flash lists a discounted cached-input price
 Note for the earlier Qwen question: it is not only viable-if-slow, it is the
 **cheapest** model that could plausibly do this. If `UPSTREAM_TIMEOUT_MS` ever
 rises above ~12s it is worth re-testing, despite the bare-schema request shape.
+
+## qwen3 added back as an arm (same session)
+
+Cheapest model on the account that could plausibly do this ($0.051/M in vs
+production's $0.200) and the slowest measured (9701ms, no thinking switch).
+
+- `LlmArm` is now a **union on `family`**. Workers AI's legacy JSON mode takes
+  the **bare** schema where the OpenAI-compatible models take the
+  `{name, strict, schema}` envelope, so the request is switched rather than
+  cast — `arm.family` narrows `arm.model` to the literals whose input type each
+  branch actually builds, and passing the wrong shape is a type error.
+- `LlmArm.timeoutMs` — qwen3 gets 25s. *Accurate but too slow* and *inaccurate*
+  are different verdicts and a wall of 504s tells them apart for neither.
+  Bench-only regardless: an arm needing 25s cannot serve a player.
+- Its reply is the same `choices[0].message.content` shape and it keeps
+  reasoning in a separate `reasoning_content` field, so the `<think>` leak it
+  was flagged for may not arise (`commandsFrom` strips one anyway).
+
+Two build errors worth remembering:
+- Widening `role` to `string` matches no `ChatCompletionMessageParam` variant,
+  and TS reports that as the **model** argument being `never`. `as const` fixes
+  it; the error names the wrong parameter entirely.
+- Three `usage` shapes across families (chat-completions required,
+  Responses-API `input_tokens`, Qwen's all-optional with no details). Read with
+  one cast and three fallbacks rather than a narrowing puzzle.
+
+Defaults now `20b-low,glm-flash,qwen3` → 42 calls a run, 3 with
+`VOICE_BENCH_ONLY`. Arm list verified live for free via `?llm=bogus`.
+317 tests unchanged.

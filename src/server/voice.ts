@@ -69,27 +69,51 @@ const MAX_TEXT_CHARS = 1_000
  * `DEFAULT_ARM` is production. Changing it changes what the app does, not just
  * what the bench measures.
  */
-interface LlmArm {
-  model:
-    | '@cf/openai/gpt-oss-20b'
-    | '@cf/openai/gpt-oss-120b'
-    | '@cf/zai-org/glm-4.7-flash'
-  reasoning_effort?: 'low' | 'medium' | 'high'
-  enable_thinking?: boolean
-  /** Left unset on the production arm, so it keeps whatever the model
-   *  defaults to (0.6). Whether pinning it to 0 helps an extraction task is a
-   *  question for the bench, not an assumption to bake in. */
-  temperature?: number
-}
+type LlmArm = {
+  /** Longer than `UPSTREAM_TIMEOUT_MS` where an arm is known to need it. A
+   *  model too slow for production is still worth measuring for accuracy —
+   *  those are different questions, and a wall of 504s answers neither. */
+  timeoutMs?: number
+} & (
+  | {
+    /** OpenAI-compatible: `ChatCompletionsMessagesInput`, and `response_format`
+     *  takes the `{ name, strict, schema }` ENVELOPE. */
+    family: 'openai'
+    model:
+      | '@cf/openai/gpt-oss-20b'
+      | '@cf/openai/gpt-oss-120b'
+      | '@cf/zai-org/glm-4.7-flash'
+    reasoning_effort?: 'low' | 'medium' | 'high'
+    enable_thinking?: boolean
+    /** Left unset on the production arm, so it keeps whatever the model
+     *  defaults to (0.6). Whether pinning it to 0 helps an extraction task is a
+     *  question for the bench, not an assumption to bake in. */
+    temperature?: number
+  }
+  | {
+    /** Workers AI's legacy JSON mode: its own input type, and `json_schema`
+     *  takes the BARE schema. No reasoning switch of any kind exists for it —
+     *  which is the whole question this arm asks. */
+    family: 'qwen'
+    model: '@cf/qwen/qwen3-30b-a3b-fp8'
+  }
+)
 const LLM_ARMS: Record<string, LlmArm> = {
-  '20b-low': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low' },
-  '20b-low-t0': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low', temperature: 0 },
-  '20b-medium': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'medium' },
-  '20b-high': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'high' },
-  '120b-low': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'low' },
-  '120b-medium': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'medium' },
-  'glm-flash': { model: '@cf/zai-org/glm-4.7-flash', enable_thinking: false },
-  'glm-flash-think': { model: '@cf/zai-org/glm-4.7-flash', enable_thinking: true },
+  '20b-low': { family: 'openai', model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low' },
+  '20b-low-t0': { family: 'openai', model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low', temperature: 0 },
+  '20b-medium': { family: 'openai', model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'medium' },
+  '20b-high': { family: 'openai', model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'high' },
+  '120b-low': { family: 'openai', model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'low' },
+  '120b-medium': { family: 'openai', model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'medium' },
+  'glm-flash': { family: 'openai', model: '@cf/zai-org/glm-4.7-flash', enable_thinking: false },
+  'glm-flash-think': { family: 'openai', model: '@cf/zai-org/glm-4.7-flash', enable_thinking: true },
+  // The cheapest model on the account that could plausibly do this ($0.051/M
+  // in, against production's $0.200), and the slowest ever measured here:
+  // 9701ms live, 299ms inside the production timeout, with no thinking switch
+  // to turn down. It gets its own budget so the bench measures whether it is
+  // ACCURATE — a wall of 504s would answer neither that nor how slow it is.
+  // Bench-only: an arm that needs 25s cannot serve a player either way.
+  qwen3: { family: 'qwen', model: '@cf/qwen/qwen3-30b-a3b-fp8', timeoutMs: 25_000 },
 }
 const DEFAULT_ARM = '20b-low'
 /** `?llm=off` transcribes and stops. The bench uses it to buy each clip's
@@ -392,7 +416,7 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     })
   }
 
-  const llmSignal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+  const llmSignal = AbortSignal.timeout(arm.timeoutMs ?? UPSTREAM_TIMEOUT_MS)
   const llmStart = Date.now()
   let commands: unknown = []
   // Distinguishes a genuine upstream/network failure from `env.AI.run` (set
@@ -401,12 +425,30 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   // different error labels below.
   let gotReply = false
   let usage: { in: number; out: number; cached: number } | undefined
+  // `as const` on the roles is load-bearing: widened to `role: string` this
+  // matches no `ChatCompletionMessageParam` variant, and TS reports that as the
+  // MODEL argument being `never` rather than as anything to do with messages.
+  const messages = [
+    { role: 'system' as const, content: system },
+    { role: 'user' as const, content: transcript },
+  ]
+  const schema = buildResponseSchema(ctx) as Record<string, unknown>
   try {
-    const raw = await env.AI.run(arm.model, {
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: transcript },
-      ],
+    // Two request families, switched rather than cast: `arm.family` narrows
+    // `arm.model` to the literals whose input type the branch actually builds,
+    // so the shapes below are checked rather than asserted.
+    const raw = arm.family === 'qwen'
+      // Workers AI's legacy JSON mode takes the BARE schema — passing the
+      // OpenAI envelope here would type-error, which is the useful direction
+      // for this mistake to fail in. No reasoning switch exists, so the
+      // thinking that made it slow cannot be turned down; only the timeout
+      // above accommodates it.
+      ? await env.AI.run(arm.model, {
+        messages,
+        response_format: { type: 'json_schema', json_schema: schema },
+      }, { signal: llmSignal })
+      : await env.AI.run(arm.model, {
+        messages,
       // gpt-oss is OpenAI-compatible, so `json_schema` is an ENVELOPE
       // ({ name, schema }) — not the bare schema that the legacy Workers AI
       // JSON mode (and Qwen) accepted directly.
@@ -419,14 +461,10 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
       // Workers AI actually honours it is unconfirmed — `normalize.ts`
       // validates independently either way, and `commandsFrom` still accepts
       // a bare array.
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'carcassonne_commands',
-          strict: true,
-          schema: buildResponseSchema(ctx) as Record<string, unknown>,
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'carcassonne_commands', strict: true, schema },
         },
-      },
       // Each reasoning switch belongs to one family and is sent ONLY by the
       // arms that set it — a `reasoning_effort` on GLM or an
       // `enable_thinking` on gpt-oss is at best ignored and at worst a
@@ -440,12 +478,12 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
       // and it is what buys back the headroom under UPSTREAM_TIMEOUT_MS.
       // Whether it also costs accuracy on the semantic matching the prompt now
       // asks for is what the arms measure.
-      ...(arm.reasoning_effort ? { reasoning_effort: arm.reasoning_effort } : {}),
-      ...(arm.enable_thinking === undefined
-        ? {}
-        : { chat_template_kwargs: { enable_thinking: arm.enable_thinking } }),
-      ...(arm.temperature === undefined ? {} : { temperature: arm.temperature }),
-    }, { signal: llmSignal })
+        ...(arm.reasoning_effort ? { reasoning_effort: arm.reasoning_effort } : {}),
+        ...(arm.enable_thinking === undefined
+          ? {}
+          : { chat_template_kwargs: { enable_thinking: arm.enable_thinking } }),
+        ...(arm.temperature === undefined ? {} : { temperature: arm.temperature }),
+      }, { signal: llmSignal })
     gotReply = true
     // The generated output type is a union — chat completion, text
     // completion, a raw string, or an async-batch handle — rather than the
@@ -461,16 +499,25 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     // and `completion_tokens` is where a reasoning model's thinking shows up.
     // `cached_tokens` reports Workers AI prefix caching, which is on by default
     // for some models.
-    // The binding types `usage` as a union of the chat-completions shape
-    // (`prompt_tokens`) and the Responses-API one (`input_tokens`); with
-    // `messages` input this is always the former, but reading both costs a
-    // line and means a model answering in the other shape reports rather than
-    // vanishing.
-    const u = typeof raw === 'object' && raw !== null && 'usage' in raw ? raw.usage : undefined
+    // Three `usage` shapes across the model families the binding types —
+    // chat-completions (`prompt_tokens`, required), the Responses API
+    // (`input_tokens`), and Qwen's own (`prompt_tokens`, all optional, no
+    // details). One cast and three fallbacks reads all of them; narrowing the
+    // union properly would be a type puzzle in exchange for nothing, since the
+    // answer is the same number either way.
+    const u = typeof raw === 'object' && raw !== null && 'usage' in raw
+      ? raw.usage as {
+        prompt_tokens?: number; completion_tokens?: number
+        input_tokens?: number; output_tokens?: number
+        prompt_tokens_details?: { cached_tokens?: number }
+      } | undefined
+      : undefined
     if (u) {
-      usage = 'prompt_tokens' in u
-        ? { in: u.prompt_tokens, out: u.completion_tokens, cached: u.prompt_tokens_details?.cached_tokens ?? 0 }
-        : { in: u.input_tokens, out: u.output_tokens, cached: 0 }
+      usage = {
+        in: u.prompt_tokens ?? u.input_tokens ?? 0,
+        out: u.completion_tokens ?? u.output_tokens ?? 0,
+        cached: u.prompt_tokens_details?.cached_tokens ?? 0,
+      }
     }
     commands = commandsFrom(text)
     // Still nothing after accepting both shapes: either the model genuinely

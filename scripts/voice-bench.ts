@@ -44,6 +44,12 @@ const BASE = process.env.VOICE_BENCH_URL ?? 'https://carcassonne.gankin.xyz'
 // field's meaning and the spoken vocabulary. If a non-reasoning pass matches
 // the baseline, the reasoning budget gpt-oss spends is buying latency.
 //
+// `qwen3` is the cheapest model on the account that could plausibly do this
+// ($0.051/M in vs production's $0.200) and the slowest measured — 9701ms, with
+// no thinking switch to turn down. It runs on its own 25s budget, so the bench
+// answers whether it is ACCURATE separately from whether it is fast enough; a
+// wall of 504s would answer neither.
+//
 // Gemma-4-26b was an arm and is not one any more: 4/14 with two 504s, and its
 // failures were degenerate rather than wrong — eight identical `cloister` rows
 // for a road utterance. See `LLM_ARMS`; it is off the allow-list too.
@@ -51,7 +57,7 @@ const BASE = process.env.VOICE_BENCH_URL ?? 'https://carcassonne.gankin.xyz'
 // Others in the allow-list, for `VOICE_BENCH_ARMS=a,b,c`: `20b-low-t0`,
 // `20b-medium`, `20b-high`, `120b-low`, `120b-medium`, and `glm-flash-think`,
 // the same GLM with thinking left on so "off" is measured rather than asserted.
-const ARMS = (process.env.VOICE_BENCH_ARMS ?? '20b-low,glm-flash')
+const ARMS = (process.env.VOICE_BENCH_ARMS ?? '20b-low,glm-flash,qwen3')
   .split(',').map((a) => a.trim()).filter(Boolean)
 
 const AUDIO_DIR = 'fixtures/audio'
