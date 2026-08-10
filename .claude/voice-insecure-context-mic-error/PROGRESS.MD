@@ -1,0 +1,42 @@
+# Voice mic button fails on LAN HTTP with a bare ⚠️
+
+## Symptom
+Testing on an iPhone at `http://192.168.0.113:5173` (`npm run dev:lan`), the
+FAB mic button showed a warning triangle on tap and **no mic permission
+prompt** ever appeared.
+
+## Root cause
+`navigator.mediaDevices` is exposed only in a secure context (https,
+localhost, 127.0.0.1, *.localhost, file://). A private LAN IP is not one, so
+the property is `undefined` in iOS Safari on that origin.
+
+1. `src/useVoice.ts:121` — `navigator.mediaDevices.getUserMedia(...)` threw
+   `TypeError`, before any permission was requested.
+2. `src/useVoice.ts:149` — the bare `catch {` swallowed it, set `error='mic'`.
+3. `src/components/VoiceButton.tsx:169` — `status==='error'` rendered `⚠️`.
+
+Known at plan time (`docs/superpowers/plans/2026-08-10-voice-assistant.md:172`
+says "served over HTTPS or `localhost`") but never reached the shipped docs or
+the code.
+
+## Changes
+- [x] `src/useVoice.ts` — added `insecure` to `VoiceError`; `start()` now
+      checks `window.isSecureContext` / `navigator.mediaDevices?.getUserMedia`
+      up front and returns that distinct error instead of mislabelling it
+      `mic`.
+- [x] `src/useVoice.ts` — `start()` also clears `status` to `'idle'` alongside
+      `setError(null)`, so a retry press doesn't leave a stale (or generic)
+      message visible for the whole permission round-trip.
+- [x] `src/i18n.ts` — `voiceInsecure` string, en + ru.
+- [x] `src/components/VoiceButton.tsx` — `insecure` case in `errorLabel`; the
+      failure reason now renders as a visible pill above the button
+      (`aria-hidden`, `pointer-events-none`), since `title` never shows on
+      touch. Not shown for the offline case by design.
+- [x] `docs/voice.md` — secure-context section with the `cloudflared tunnel`
+      recipe for testing on a real phone; note on the visible error pill.
+- [x] `PAPERCUTS.md` — logged the `dev:lan`-can't-do-voice friction.
+
+## Verification
+- [x] `npm run build` clean
+- [x] `npm run test:run` green
+- [ ] Manual pass on the iPhone over an HTTPS tunnel (user)

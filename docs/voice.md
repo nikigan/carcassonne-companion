@@ -319,6 +319,30 @@ start/cancel/dismiss/unmount, so a late or out-of-order response from a
 superseded request is provably inert rather than resurrecting a dismissed
 proposal.
 
+### The mic needs a secure context — `npm run dev:lan` cannot work
+
+`navigator.mediaDevices` is exposed **only in a secure context**: `https://`,
+`localhost`, `127.0.0.1`, `*.localhost`, or `file://`. A private LAN IP is
+**not** one of those, so on `npm run dev:lan` (`http://192.168.x.x:5173`) —
+the script that exists precisely to test on a phone — the mic API is simply
+absent, `getUserMedia` is unreachable, and **no permission prompt can ever
+appear**. `start()` checks `window.isSecureContext` up front and reports this
+as its own `insecure` error rather than letting the missing API throw a bare
+`TypeError` that would be mislabelled "microphone blocked" — advice that sends
+the player to un-block a permission the browser never asked for.
+
+To test voice on a real phone, put an HTTPS origin in front of the dev server:
+
+```bash
+npm run dev                                       # terminal 1
+cloudflared tunnel --url http://localhost:5173    # terminal 2 → https://….trycloudflare.com
+```
+
+Open the printed HTTPS URL on the device. The tunnel fronts the Vite dev
+server *and* the Worker, so `/api/voice` is same-origin and needs no extra
+setup. Remember that every press bills real Workers AI neurons — `env.AI.run`
+has no local emulation (see the gotcha in `CLAUDE.md`).
+
 `VoiceButton` is a press-and-hold control: releasing outside the button
 cancels. The inside/outside decision is made from live pointer position on
 every `pointermove`, captured via `setPointerCapture`, and gated on the
@@ -326,6 +350,15 @@ button's own press-active ref rather than on `status` — `status` is still
 `'idle'` for the whole `getUserMedia` permission round-trip, so gating on it
 would miss a drag-off-and-release that happens while the permission prompt is
 still open.
+
+On failure the button renders the reason as a **visible** pill above itself,
+not only in `aria-label`/`title`: a touch device has no hover, so `title`
+never appears and the entire error vocabulary would otherwise collapse into an
+undifferentiated ⚠️. The pill is `aria-hidden` (the button's own label already
+carries the text) and `pointer-events-none` (it must not eat a tap meant for
+the scoreboard beneath). It is deliberately **not** shown for the offline
+case: solo play is fully supported offline, and a standing nag about an
+optional feature would be noise.
 
 `VoiceConfirmModal` shows the verbatim transcript (words below 0.6 confidence
 underlined — Nova-3 reports per-word confidence, Whisper returns none), one

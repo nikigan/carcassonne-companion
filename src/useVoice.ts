@@ -5,7 +5,7 @@ import { buildVoiceContext } from './voice/context'
 import { normalizeCommands, type NormalizeResult } from './voice/normalize'
 
 export type VoiceStatus = 'idle' | 'recording' | 'uploading' | 'thinking' | 'confirming' | 'error'
-export type VoiceError = 'mic' | 'offline' | 'rate' | 'upstream' | 'generic'
+export type VoiceError = 'mic' | 'insecure' | 'offline' | 'rate' | 'upstream' | 'generic'
 
 export interface VoiceProposal extends NormalizeResult {
   transcript: string
@@ -113,7 +113,24 @@ export function useVoice({ getState, lang }: { getState: () => GameState; lang: 
     generation.current++
     try {
       if (!navigator.onLine) { setError('offline'); setStatus('error'); return }
+      // `navigator.mediaDevices` exists ONLY in a secure context — https,
+      // localhost, 127.0.0.1, *.localhost or file://. A LAN IP is NOT one, so
+      // a phone pointed at `npm run dev:lan` (http://192.168.x.x:5173) has no
+      // mic API at all and the getUserMedia below would throw a bare
+      // TypeError. Caught by the generic handler that would report 'mic',
+      // which is actively wrong advice: it sends the player to un-block a
+      // permission the browser never asked for, because it never got as far
+      // as asking. Name the real cause instead.
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setError('insecure'); setStatus('error'); return
+      }
+      // Clear the previous failure NOW, not on success: the button renders a
+      // visible message for as long as status is 'error', and a retry press
+      // that left it set would flash the stale message (or, with error
+      // already null, fall through to the generic one) for the whole
+      // permission round-trip.
       setError(null)
+      setStatus('idle')
       cancelled.current = false
       stopRequested.current = false
       let stream: MediaStream | null = null

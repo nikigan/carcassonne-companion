@@ -286,6 +286,7 @@ export interface Strings {
   voiceThinking: string
   voiceOffline: string
   voiceMicDenied: string
+  voiceInsecure: string
   voiceHeard: string
   voiceApply: string
   voiceCancel: string
@@ -579,6 +580,7 @@ export const en: Strings = {
   voiceThinking: 'Working it out…',
   voiceOffline: 'Voice needs a connection',
   voiceMicDenied: 'Microphone access is blocked — enable it in your browser settings',
+  voiceInsecure: 'Voice needs a secure (HTTPS) address — the microphone is unavailable here',
   voiceHeard: 'Heard',
   voiceApply: 'Apply',
   voiceCancel: 'Cancel',
@@ -880,6 +882,7 @@ export const ru: Strings = {
   voiceThinking: 'Разбираю…',
   voiceOffline: 'Голосу нужна сеть',
   voiceMicDenied: 'Доступ к микрофону заблокирован — разрешите его в настройках браузера',
+  voiceInsecure: 'Голосу нужен защищённый адрес (HTTPS) — микрофон здесь недоступен',
   voiceHeard: 'Услышано',
   voiceApply: 'Применить',
   voiceCancel: 'Отмена',
