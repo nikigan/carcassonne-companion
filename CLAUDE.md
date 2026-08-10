@@ -207,8 +207,16 @@ Shipped 2026-07. A **club** is a password-guarded Cloudflare **Durable Object**
 **history**, reached over plain HTTP (`/api/club/<code>`, routed alongside
 `/api/room/<code>` in `src/server/index.ts`). Passwords are hashed with
 PBKDF2-SHA256 (`src/server/crypto.ts`); writes require a shared `writeToken`
-minted on create/auth. `src/useClub.ts` (composed by `useGame`) owns the client
-club concern — create/join/leave, roster rename/delete, and `recordFinish`.
+minted on create/auth. `POST /api/club/<code>/rotate` mints a fresh token and
+invalidates the old one — the recovery path for a leaked token. Clubs have no
+owner, so **any** member holding the current token may rotate; every other
+device's next authenticated call then 401s into a "re-enter the password"
+prompt rather than losing its cached club. `POST /api/club/<code>/auth` is
+rate-limited by `CLUB_AUTH_LIMITER` (10 requests/60s, keyed on the club code)
+against password guessing, since each guess costs the DO 100k PBKDF2
+iterations. `src/useClub.ts` (composed by `useGame`) owns the client
+club concern — create/join/leave, roster rename/delete, rotation, and
+`recordFinish`.
 `GameState` gains `gameId`/`clubCode`/`finishedAt` and `Player.rosterId` (all
 optional, migrated). **Finishing a game** records the final standings into the
 bound club and is **owner-only** — the solo player, or a room's host — gated
@@ -225,11 +233,14 @@ Architecture notes: [`docs/clubs.md`](docs/clubs.md).
 ## Voice assistant
 
 Implemented in code (2026-08-10) on `nikigan/voice-assistant` — **not yet
-deployed**; `/api/voice` has never served a live request (see `docs/voice.md`
-for the full unverified list before relying on this at a real table). It is
-entirely **optional**: a press-and-hold mic button (`VoiceButton`) only
-renders once `state.started && !state.finishedAt`, is disabled offline, and
-its absence changes nothing about solo or room play.
+deployed**; `/api/voice` has never served a live production request (see
+`docs/voice.md` for the full unverified list before relying on this at a real
+table). It is entirely **optional**, and since 2026-08-11 it is also
+**gated on a club entitlement**: a press-and-hold mic button (`VoiceButton`)
+only renders once `state.started && !state.finishedAt && game.club?.voice` —
+solo play and any club not entitled to voice get no mic at all, not a locked
+one, not an upsell — is disabled offline, and its absence changes nothing
+about solo or room play.
 
 Speak a scoring event or a token award ("красный закрыл дорогу на 6 клеток",
 "Насте бочка вина") and the button POSTs the clip plus a `VoiceContext`
@@ -257,10 +268,35 @@ build must never see.
 
 Key files: `src/voice/{fields,context,terms,vocabulary,schema,prompt,
 normalize}.ts`, `src/server/voice.ts` (the `/api/voice` handler, routed in
-`src/server/index.ts`), `src/useVoice.ts` (mic + request state machine),
-`src/components/{VoiceButton,VoiceConfirmModal}.tsx`, `src/components/
-{ScoreForms,ScoreFields}.tsx` (shared with the scoring sheet), `src/lang.ts`,
-and `scripts/voice-bench.ts` (a manual, non-CI provider comparison; see below).
+`src/server/index.ts`), `src/server/entitlement.ts` (+ its test — the
+`voiceClubs()` allow-list parser the gate is built on), `src/useVoice.ts`
+(mic + request state machine), `src/components/{VoiceButton,
+VoiceConfirmModal}.tsx`, `src/components/{ScoreForms,ScoreFields}.tsx`
+(shared with the scoring sheet), `src/lang.ts`, and `scripts/voice-bench.ts`
+(a manual, non-CI provider comparison; see below).
+
+**Access, since 2026-08-11: voice is a club capability, not an open
+endpoint.** A request to `/api/voice` spends Workers AI GPU time only when
+all three hold: the club named in `?club=<CODE>` exists, the caller holds
+that club's *current* write token in `Authorization: Bearer <token>`, and
+the code is in the `VOICE_CLUBS` Worker secret — a comma-separated allow-list
+parsed fresh on every call by `voiceClubs()` (`src/server/entitlement.ts`),
+which **fails closed**: unset, empty, or separator-only means no club has
+voice, never every club (that inversion is the one mistake here that spends
+real money while looking like working software, which is why
+`src/server/entitlement.test.ts` exists). The `Club` Durable Object
+(`src/server/club.ts`) answers the check itself over an `authorizeVoice(
+token): Promise<'ok' | 'unauthorized' | 'not-entitled'>` RPC — `handleVoice`
+treats anything but the literal `'ok'` as a refusal. `POST
+/api/club/<code>/rotate` mints a fresh write token and invalidates the old
+one — the leaked-token recovery path; any member may call it, since clubs
+have no owner, and every other device's next call 401s into a
+"re-enter the password" prompt rather than losing its cached club. Set
+`VOICE_CLUBS` in production with `npx wrangler secret put VOICE_CLUBS`
+(comma-separated codes) — until that is run, deploying is safe (the gate
+fails closed) but nobody has voice. See `docs/voice.md`'s *Access* section
+for the full order of operations, the two rate limiters, and what is still
+unverified about this gate specifically.
 
 **Models**, via the Workers AI `AI` binding (`wrangler.jsonc`): STT defaults
 to `@cf/openai/whisper-large-v3-turbo` (`VOICE_STT` var, overridable
@@ -279,12 +315,19 @@ vocabulary biasing on this app's second language, while Whisper takes the
 vocabulary via `initial_prompt`. The costs of that choice: Whisper reports no
 per-word confidence (the confirmation card's "unsure" underlining goes dark)
 and has no `numerals` equivalent (the LLM must read "четыре" rather than being
-handed `4`). **Rate-limit guardrail:** a
-Rate Limiting binding (`VOICE_LIMITER`, 30 requests/60s per
-`CF-Connecting-IP`, permissive by design and so per-colo and eventually
-consistent — a cost guardrail against a stray script, not a security
-boundary) protects the open `/api/voice` endpoint, since every call spends
-real Workers AI GPU time.
+handed `4`). **Rate limiters, not the boundary:** a Rate Limiting binding
+(`VOICE_LIMITER`, 30 requests/60s, called twice per request — keyed
+`ip:<addr>` then `club:<code>` — permissive by design and so per-colo and
+eventually consistent, a cost guardrail against a stray script rather than a
+security boundary) bounds how fast an IP or an already-entitled club can
+spend through `/api/voice`, since every call spends real Workers AI GPU
+time; the actual boundary is the club gate above. A second binding,
+`CLUB_AUTH_LIMITER` (10 requests/60s, keyed on the **club code** rather than
+the IP, since a distributed guesser defeats an IP key), caps guesses against
+`POST /api/club/<code>/auth` — each guess costs the DO 100k PBKDF2
+iterations. Both bindings **are enforced under local `wrangler dev`**, unlike
+`AI` immediately below — worth knowing, since the two gotchas sit right next
+to each other and invite the wrong assumption.
 
 **Gotcha: Workers AI has no local emulation.** `env.AI.run` always hits the
 real account — `npm run dev`/`wrangler dev` and `npm run voice:bench` bill

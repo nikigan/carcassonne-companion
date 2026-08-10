@@ -24,8 +24,9 @@ solo play and in rooms on day one, and its absence changes nothing about
 either.
 
 It is entirely **optional**: the mic button (`VoiceButton`) only renders once
-`state.started && !state.finishedAt`, is disabled with a localized hint when
-offline, and a denied mic permission surfaces a hint rather than a dead
+`state.started && !state.finishedAt` **and the active club is entitled to
+voice** — see *Access*, directly below — is disabled with a localized hint
+when offline, and a denied mic permission surfaces a hint rather than a dead
 button. Nothing about scoring, rooms or clubs depends on it.
 
 ```
@@ -43,6 +44,112 @@ VoiceButton (press & hold)
   │                                    computes points via scoring.ts
   ├─► VoiceConfirmModal — one card, N editable rows
   └─► Apply → game.addScore(…) / game.recordTokens(…)   ← existing dispatch
+```
+
+## Access: an entitled club, not the internet
+
+Shipped 2026-08-11, closing a hole the feature launched with: `/api/voice`
+had nothing in front of it but `VOICE_LIMITER`, a guardrail its own comment
+already called "permissive by design… not a security boundary." Since every
+call spends real Workers AI GPU time, that was a paid endpoint open to
+anyone who found the path. Design: `docs/superpowers/specs/
+2026-08-10-voice-club-entitlement-design.md`.
+
+A request now spends GPU time only when **all three** hold: the club named
+in the request exists, the caller holds that club's *current* write token,
+and the club's code appears in the `VOICE_CLUBS` Worker secret. Any one of
+those failing refuses the request before STT or the LLM ever run.
+
+- **Solo play, and any club not on the list, get no mic at all** — not a
+  locked button, not an upsell, nothing. `VoiceButton` simply isn't in the
+  render tree: `App.tsx` gates it on `state.started && !state.finishedAt &&
+  game.club?.voice`, and `game.club?.voice` traces back to `ClubView.voice`,
+  which the `Club` Durable Object computes itself (`entitled()`, in
+  `src/server/club.ts`) rather than trusting the client to assert it. This is
+  a deliberate choice, not a placeholder for a future upsell screen.
+- **`VOICE_CLUBS` is a comma-separated allow-list of club codes**, parsed
+  fresh on every call by `voiceClubs()` in `src/server/entitlement.ts` rather
+  than cached — dropping a code off the list takes effect on the very next
+  request, not on the object's next eviction. It is declared in
+  `wrangler.jsonc` under `"secrets": { "required": ["VOICE_CLUBS"] }`, set in
+  production with `npx wrangler secret put VOICE_CLUBS` (paste the
+  comma-separated codes when prompted), and set locally in `.dev.vars`
+  (gitignored).
+- **It fails closed.** Unset, empty, all-whitespace, or a string of bare
+  commas all parse to an empty set — *nobody*, never *everybody*. That
+  inversion is the one mistake in this whole feature that costs real money
+  while looking exactly like working software, which is why `voiceClubs` is
+  the one function in the module and `src/server/entitlement.test.ts` exists
+  specifically to hold the empty-input cases down.
+- **The request carries its two credentials in two different places.** The
+  club code rides in the query string (`?club=<CODE>`); the write token rides
+  in `Authorization: Bearer <token>`. The code isn't a secret — it already
+  sits in the club's join URL and its QR — but the token is, hence the
+  header. Both are read and checked **before** `request.formData()` is ever
+  awaited, so an unauthorized 1&nbsp;MB upload is refused without being
+  buffered. The code is also shape-checked against `/^[A-Z0-9-]{1,64}$/`
+  (after upper-casing) before it becomes a Durable Object name, so a garbage
+  code is refused for the price of a string comparison rather than an object
+  instantiation and a `CREATE TABLE`.
+- **The order inside `handleVoice` is the design, cheapest check first:**
+  method check → the IP-keyed rate limit → the credential shape check →
+  one `authorizeVoice` RPC to the named `Club` object → the club-keyed rate
+  limit → only then does the body get parsed and STT/the LLM get to run.
+  Each step costs strictly more than the one before it. `authorizeVoice`
+  answers three ways — `'ok' | 'unauthorized' | 'not-entitled'` — so a stale
+  token (`401`) and a club that's simply never had voice (`403`) read as
+  different problems to the player, who has different work to do about each.
+  The gate treats anything that isn't the literal `'ok'` as a refusal, rather
+  than special-casing the two failure literals and trusting everything else
+  — a union gains a member more easily than every call site remembers to
+  handle it, and a boundary's default has to be refusal.
+
+**Two rate limiters now, one binding shared, one binding new.**
+`VOICE_LIMITER` (namespace `1001`, 30 requests/60s) is called **twice** per
+request with prefixed keys — `ip:<addr>` first, `club:<code>` second — one
+binding's counters are already per-key, so no second binding was needed for
+that half. `CLUB_AUTH_LIMITER` (namespace `1002`, 10/60s) is new, and guards
+a different endpoint against a different threat: `POST
+/api/club/<code>/auth`, keyed on the **club code**, not the IP. An IP key
+doesn't stop a distributed guesser, and what needs protecting here is one
+club's password and the DO's own CPU — each guess costs 100k PBKDF2
+iterations. The accepted cost: a stranger who knows or brute-forces a club
+code can spend that club's entire auth budget for a minute and stall a real
+member trying to join, without ever needing the password itself.
+
+**This was checked locally, and it's worth being explicit about the
+result.** Cloudflare Rate Limiting bindings — unlike the `AI` binding sitting
+right next to them in `wrangler.jsonc` — **are enforced under local
+`wrangler dev` / the Vite plugin's miniflare emulation.** Twelve `POST /auth`
+calls with a wrong password against a pinned local dev server produced nine
+`401`s, then three `429`s, then a normal `200` again once the 60s window
+cleared. This matters because "Workers AI has no local emulation" is
+documented right next to this feature and invites exactly the wrong
+assumption about the limiters — they don't share that limitation. Both
+`VOICE_LIMITER` and `CLUB_AUTH_LIMITER` can be exercised entirely offline,
+spending nothing.
+
+**Rotation is the recovery path for a leaked token.** `POST
+/api/club/<code>/rotate`, behind the same write-token gate as every other
+club write, mints a fresh token and immediately invalidates the old one.
+Clubs have no owner, so **any** member holding the current token can rotate
+— the blast radius is one re-entry of a password every other member already
+knows; revisit if clubs ever grow roles. Every other device's next
+authenticated call then gets a `401`, which the client maps to
+`clubSessionExpired` ("enter the password again") rather than clearing the
+cached club — the roster and history a player already has stay theirs, only
+the session needs refreshing.
+
+**The bench needs a credential too, checked before it spends anything.**
+`scripts/voice-bench.ts` now requires `VOICE_BENCH_CLUB` and
+`VOICE_BENCH_TOKEN`, checked at module load right after `BASE` — before the
+first request — and exits 1 with a usage message if either is missing.
+Running the bench unauthenticated would report all fourteen fixtures as a
+MISS, which reads exactly like a model regression rather than a forgotten
+env var. Find a token in the app's own devtools:
+
+```js
+JSON.parse(localStorage['carcassonne-companion:club']).token
 ```
 
 ## `src/voice/` — a pure core shared by client and Worker
@@ -577,29 +684,40 @@ against inventing a magnitude: the number was spoken, only its name was wrong.
 `POST /api/voice`, routed in `src/server/index.ts` ahead of the static-asset
 fallback, alongside `/api/room/<code>` and `/api/club/<code>`.
 
-1. **Rate limit** by `CF-Connecting-IP` via the `VOICE_LIMITER` Rate Limiting
-   binding (30 requests / 60s) — permissive by design, and per-colo and
-   eventually consistent as a result, a cost guardrail against a stray
-   script rather than a security boundary, since every call spends real
-   Workers AI GPU time.
-2. Parse the `multipart/form-data` body (`audio` blob + `context` JSON
+1. **Method + rate limit by `CF-Connecting-IP`**, via the `VOICE_LIMITER`
+   Rate Limiting binding keyed `ip:<addr>` (30 requests / 60s) — permissive
+   by design, and per-colo and eventually consistent as a result, so this is
+   a cost guardrail against a stray script, not the security boundary. It
+   runs first purely because it is the cheapest check available, ahead of
+   even reading a credential.
+2. **Read and check the club credential**, before the body is ever touched
+   — see *Access*, above, for the full shape of this. A malformed or missing
+   `?club=`/`Authorization` pair is a `401` for the price of a string
+   comparison; a well-formed pair goes to one `authorizeVoice` RPC against
+   the named `Club` object, which is the actual boundary (`401` stale token,
+   `403` a real token on a club `VOICE_CLUBS` doesn't list).
+3. **Rate limit again**, same `VOICE_LIMITER` binding, now keyed
+   `club:<code>` — once a caller is known to hold a real club's token, the
+   club is the unit worth bounding, not the NAT address a whole table of
+   phones might share.
+4. Parse the `multipart/form-data` body (`audio` blob + `context` JSON
    string); reject a body missing either, an empty `players` array, or audio
    over **1 MB** (`MAX_AUDIO_BYTES`) — the client caps recording at 15s
    client-side, but the client isn't trusted, so size is re-checked
    server-side.
-3. **Transcribe.** `SttProvider` picks `nova3` or `whisperTurbo` by the
+5. **Transcribe.** `SttProvider` picks `nova3` or `whisperTurbo` by the
    `VOICE_STT` var, overridable per-request with `?stt=nova3|whisper` (the
    bench uses this to force either arm). `?vocab=off` is a bench-only escape
    hatch that hands the provider an empty `{ terms: [], prompt: '' }` instead
    of skipping the call — the only way to measure whether the vocabulary
    layer changes anything without also changing which code path runs.
-4. **Extract commands.** `env.AI.run(LLM_MODEL, { messages, response_format:
+6. **Extract commands.** `env.AI.run(LLM_MODEL, { messages, response_format:
    { type: 'json_schema', json_schema: buildResponseSchema(ctx) } })`, then
    pull JSON out of `choices[0].message.content` (an OpenAI-style chat
    completion, since Workers AI's generated return type for this model is a
    union of several shapes and this is the one that applies to a `messages`
    input with no streaming).
-5. Return `{ transcript, unsure, commands, meta: { stt, sttMs, llmMs } }`,
+7. Return `{ transcript, unsure, commands, meta: { stt, sttMs, llmMs } }`,
    unvalidated — validation is `normalizeCommands`'s job, on the client.
 
 Each leg (STT, LLM) gets its **own** `AbortSignal.timeout(10_000)`, wired
@@ -623,9 +741,11 @@ as "nothing to score". `commandsFrom` (`src/server/voice.ts`, covered by
 `voice.test.ts`) accepts either shape and yields nothing for any third one,
 while still throwing on non-JSON so `parse failed` stays a distinct error.
 
-Status codes: `400` bad request, `405` non-`POST` request, `413` audio too
-large, `429` rate limited, `502` STT/LLM call failed (or the LLM's reply
-didn't parse as the expected shape), `504` a leg's 10s budget was exceeded.
+Status codes: `400` bad request, `401` missing, malformed, or stale
+credential, `403` a valid token for a club `VOICE_CLUBS` doesn't list, `405`
+non-`POST` request, `413` audio too large, `429` rate limited (by IP or by
+club), `502` STT/LLM call failed (or the LLM's reply didn't parse as the
+expected shape), `504` a leg's 10s budget was exceeded.
 
 ## Client hook and components
 
@@ -974,8 +1094,8 @@ what it produces at the end is a MISS that looks like a model failure.
 ## What's unverified
 
 This feature has **not been deployed**. `/api/voice` has now served its first
-live requests from a dev tunnel, which resolved one question and left the rest
-open. Concretely:
+live requests from a dev tunnel, which resolved a few questions and left the
+rest open. Concretely:
 
 - **Resolved: `audio.body` must be a `ReadableStream`, not an `ArrayBuffer`.**
   The binding types it as the far looser `body: object`, so `await
@@ -987,6 +1107,18 @@ open. Concretely:
   fetch(url)).body`.
 - **Resolved (as not-a-problem): `language: 'ru'`.** Nova-3 supports Russian
   and accepts the plain `ru` code; `multi` is only needed for code-switching.
+- **Resolved: `"secrets": { "required": [...] }` does type the secret.**
+  Declaring `VOICE_CLUBS` that way in `wrangler.jsonc` (rather than under
+  `"vars"`, which would check it into the repo) was a bet that this wrangler
+  version (4.105.0) would still generate an `Env` member for it. It does:
+  `npx wrangler types` put `VOICE_CLUBS: string` straight into
+  `worker-configuration.d.ts`, no hand-written `src/env.d.ts` needed as a
+  fallback. Worth regenerating deliberately rather than assuming the
+  checked-in file is current, though: it had already drifted once before
+  this work touched it — `VOICE_STT` was still typed as the literal
+  `"nova3"`, a value from before the STT default switched to `whisper` — and
+  `npx wrangler types` is not wired into `npm run build`, so nothing catches
+  that kind of drift automatically.
 - **`keyterm` is sent as an ARRAY, and that is unverified.** Deepgram's
   keyterm page says to boost multiple terms you *repeat* the parameter
   (`?keyterm=A&keyterm=B`) so each is processed individually; in a JSON body
@@ -1058,6 +1190,25 @@ open. Concretely:
   repo's existing convention for hooks and components, unverified by any
   automated test — but unlike the rest of the app, it also hasn't yet had the
   manual pass that convention normally substitutes.
+- **No browser has run the entitlement gate itself.** Whether the mic button
+  actually appears for an entitled club and stays absent for solo play and
+  for a club that isn't on `VOICE_CLUBS` has not been checked in a browser —
+  only by reading the render gate in `App.tsx` and letting `tsc -b`
+  type-check it. Three checks remain, none of them run: solo → no mic; a
+  club outside `VOICE_CLUBS` → no mic; a club on the list → mic present.
+- **No clip has been spoken through the gated endpoint.** The full path —
+  hold the mic, speak, get a confirmation card — has not been exercised since
+  the gate landed. What has been proven is narrower, and worth stating
+  precisely rather than rounding it up: an authenticated `text=` request
+  returns `200`, and one authenticated bench call against a single written
+  fixture line scored `match=1/1` through the real extraction model. Neither
+  of those touches a microphone, `getUserMedia`, or real audio.
+- **The two-browser-profile rotation test has not been run.** The design's
+  UI recovery story — join a club in two browser profiles, rotate the token
+  in one, watch the other report a stale session (`clubSessionExpired`) and
+  recover by re-entering the club password — is unverified as a user-facing
+  flow. Only the endpoint's behavior after rotation was checked, and only by
+  `curl`: the old token 401s, the new one 200s.
 
 A doc that read as though this were battle-tested would be lying. Treat
 everything above this section as an accurate description of what the code

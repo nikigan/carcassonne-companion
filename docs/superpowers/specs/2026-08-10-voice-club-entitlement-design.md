@@ -1,6 +1,6 @@
 # Voice access: gate `/api/voice` on a club entitlement
 
-**Status:** designed 2026-08-10, approved for implementation.
+**Status:** implemented 2026-08-10.
 
 ## Problem
 

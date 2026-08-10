@@ -106,9 +106,39 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   the same pinned server — `match=1/1`, proving an authenticated caller gets
   all the way through the gate to a real extraction call.
 
+- Task 9: documentation. Added an *Access* section to `docs/voice.md` (entitlement
+  model, request shape, `handleVoice`'s order of operations, both rate limiters
+  and their key choices, rotation, the bench's env vars) and renumbered/expanded
+  the Worker-endpoint section's order-of-operations list and status codes
+  (`401`/`403` were missing) to match. Recorded three facts this work discovered
+  in the *What's unverified* list, as a new "Resolved" bullet: `"secrets": {
+  "required": [...] }` does generate `VOICE_CLUBS: string` in
+  `worker-configuration.d.ts` under wrangler 4.105.0 (no hand-written
+  `src/env.d.ts` needed), that same file had already drifted before this work
+  touched it (`VOICE_STT` still typed as `"nova3"`) and `npx wrangler types`
+  isn't wired into `npm run build`, and Cloudflare Rate Limiting bindings — unlike
+  the `AI` binding sitting next to them — **are** enforced under local
+  `wrangler dev`, which the existing "Workers AI has no local emulation" note
+  invites the wrong assumption about. Added three new still-unverified items,
+  unsoftened: no browser has confirmed the mic button's render gate (solo → no
+  mic, an unlisted club → no mic, an entitled club → mic present — none run);
+  no clip has been spoken through the gated endpoint (only an authenticated
+  `text=` `200` and one `match=1/1` bench call are proven); and the
+  two-browser-profile rotation UI test has not been run (only the endpoint's
+  `401`-after-rotation behavior was checked, by curl). Corrected `CLAUDE.md`'s
+  "Voice assistant" section (the endpoint is no longer open; the mic's render
+  gate has a third condition; named `src/server/entitlement.ts` + its test,
+  `authorizeVoice`, the rotate route, `CLUB_AUTH_LIMITER`, `VOICE_CLUBS`) and its
+  "Clubs" section (rotation, the auth rate limit). Set the spec's status line to
+  `implemented 2026-08-10`. `npm run build && npm run test:run` both green.
+
 ## Next
-- No further tasks in this plan — Task 8 was the last one. `/api/voice` now
-  refuses everyone without an entitled club's write token.
+- No further tasks in this plan — Task 9 was the last one.
+- **Outstanding, manual, deliberately not part of this or any commit:**
+  production still needs `npx wrangler secret put VOICE_CLUBS` run by hand
+  (paste the comma-separated club codes) before voice works there. Deploying
+  without it is safe — the gate fails closed — it just means nobody has voice
+  in production yet.
 
 ## Notes
 - `VOICE_CLUBS` must be set in production with `npx wrangler secret put VOICE_CLUBS`
