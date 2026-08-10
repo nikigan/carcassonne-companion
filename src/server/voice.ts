@@ -119,8 +119,15 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   }
   if (audio.size > MAX_AUDIO_BYTES) return Response.json({ error: 'too large' }, { status: 413 })
 
-  const provider = providerFor(new URL(request.url).searchParams.get('stt') ?? env.VOICE_STT)
-  const vocab = buildVocabulary(ctx)
+  const url = new URL(request.url)
+  const provider = providerFor(url.searchParams.get('stt') ?? env.VOICE_STT)
+  // `vocab=off` is a bench-only escape hatch (Task 13): it answers whether the
+  // vocabulary in `src/voice/vocabulary.ts` is earning its keep at all, by
+  // giving the provider the same empty shape it would get if the vocabulary
+  // layer were deleted outright, rather than skipping the call.
+  const vocab: Vocabulary = url.searchParams.get('vocab') === 'off'
+    ? { terms: [], prompt: '' }
+    : buildVocabulary(ctx)
 
   const sttSignal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
   const sttStart = Date.now()

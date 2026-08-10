@@ -1,0 +1,51 @@
+[
+  {
+    "clip": "ru-01.webm",
+    "lang": "ru",
+    "said": "красный и зелёный закрыли дорогу на 8 клеток с таверной",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Настя", "color": "red" },
+        { "ref": "p2", "name": "Женя", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals"]
+    },
+    "expect": [
+      { "players": ["p1", "p2"], "kind": "road", "tiles": 8, "completed": true, "inn": true }
+    ]
+  },
+  {
+    "clip": "en-01.webm",
+    "lang": "en",
+    "said": "blue picked up 2 wine barrels",
+    "context": {
+      "lang": "en",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Alex", "color": "blue" }
+      ],
+      "expansions": ["tradersBuilders"]
+    },
+    "expect": [
+      { "players": ["p1"], "kind": "token", "token": "wine", "count": 2 }
+    ]
+  },
+  {
+    "clip": "ru-02.webm",
+    "lang": "ru",
+    "said": "у Насти поле на 3 города со свиньёй",
+    "context": {
+      "lang": "ru",
+      "endgame": true,
+      "players": [
+        { "ref": "p1", "name": "Настя", "color": "red" }
+      ],
+      "expansions": ["tradersBuilders"]
+    },
+    "expect": [
+      { "players": ["p1"], "kind": "field", "cities": 3, "pig": true }
+    ]
+  }
+]

@@ -12,7 +12,8 @@
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest",
     "test:run": "vitest run",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "voice:bench": "node --experimental-strip-types scripts/voice-bench.ts"
   },
   "dependencies": {
     "qr-scanner": "^1.4.2",
