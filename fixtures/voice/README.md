@@ -151,22 +151,22 @@ pins the exceptions — `ru-06`'s inn, `ru-09`'s barn, `ru-10`'s witch — each
 audible in its `said` text. Adding a fourth means updating that list, which is
 the point: it should take a deliberate edit.
 
-### `completed` and `null` are handled for you
+### Both sides are normalized, so spelling does not count
 
-Two absences that used to be scored as wrong answers, now resolved on **both**
-sides before comparison:
+The bench runs your `expect` rows and the model's reply through the app's own
+`normalizeCommands` and compares the result — who gets scored what. So none of
+this is a MISS any more: a defaulted field written out (`magic: "none"`), a
+`null` where the field was simply not given, `completed` stated or left to the
+endgame flag, a monastery's derived completion, a pig on a barn, a repeated
+player ref. Every equivalence the app already treats as identical.
 
-- **`null` means "not given".** Strict-mode Structured Outputs express
-  optionality as a nullable type, so the model says "no value" with `null`;
-  `normalize.ts` reads `null` and `undefined` identically and the bench now
-  drops nulls before matching.
-- **`completed` has no constant default.** `normalize.ts` derives it from the
-  endgame flag and the prompt states the same convention, so "closed" mid-game
-  is equally correctly expressed as `true` or as silence. The bench fills an
-  absent `completed` from the fixture's own `endgame` on both sides. This is the
-  only rule duplicated out of `normalize.ts` — the bench cannot import it,
-  because `node --experimental-strip-types` will not resolve the app's
-  extensionless specifiers.
+This is why `voice:bench` bundles through esbuild instead of running the script
+directly: it is what lets the bench import `normalize.ts` rather than
+re-implement a defaults table by hand.
+
+The flip side: a row the app would **reject** counts as a row the model did not
+produce, and the reject reason is printed. An unscoreable command is not a
+partial answer.
 
 ### Numbers spoken as words
 

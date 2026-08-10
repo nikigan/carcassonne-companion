@@ -111,8 +111,8 @@
   {
     "clip": "ru-07",
     "lang": "ru",
-    "guards": "One utterance, two unrelated commands, two different kinds — the everyday case at a real table, where scoring is announced in one breath.",
-    "said": "Кристина закрыла дорогу на три клетки, а Никита монастырь на шесть тайлов",
+    "guards": "One utterance, two unrelated commands, two different kinds — the everyday case at a real table, where scoring is announced in one breath. Reworded after the first bench run: the original let «закрыла» carry over to the monastery, and a CLOSED monastery cannot have six neighbours, so an arm answering surrounding: 8 was reading it more correctly than the answer key was.",
+    "said": "Кристина закрыла дорогу на три клетки, а у Никиты вокруг монастыря шесть тайлов",
     "context": {
       "lang": "ru",
       "endgame": false,

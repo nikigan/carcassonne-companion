@@ -1,76 +1,32 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { GameState } from '../types'
-import { emptyGoods } from '../types'
 import { DEFAULT_COLORS } from '../colors'
-import { EXPANSIONS, type ExpansionConfig, type ExpansionId } from '../expansions'
+import { EXPANSIONS } from '../expansions'
 import { VOICE_KINDS, type VoiceKind } from './fields'
 import { activeFields, activeKinds } from './schema'
 import { normalizeCommands } from './normalize'
-import type { VoiceContext } from './context'
+import { loadFixtures, stateFor } from '../../fixtures/voice/load'
 
 /**
  * `fixtures/voice/expected.json` is the answer key for `npm run voice:bench`,
  * and the bench is the one thing in this repo that cannot be run for free:
- * every clip costs three live Workers AI calls (one per arm) against a real
- * account, and each fixture has to be spoken by a person before it can be run
- * at all. A typo in the answer key is therefore not a cheap mistake — it is a
- * recording session and a paid run spent measuring nothing.
+ * every clip costs a live Workers AI call per arm against a real account. A
+ * typo in the answer key is therefore not a cheap mistake — it is a paid run
+ * spent measuring nothing, and it presents as a model failure.
  *
  * So the key is checked against the same code the runtime uses. Every `expect`
  * row is pushed through `normalizeCommands` under its own fixture's context: a
  * kind that does not exist, a magnitude out of its declared bounds, an enum
  * value that is not an option, or a field belonging to another kind all come
- * back as a rejection here rather than as a MISS three arms deep into a paid
- * run.
+ * back as a rejection here rather than as a MISS deep into a paid run.
  *
  * What this canNOT check is whether a fixture's `said` text actually means what
  * `expect` claims. That is a human's job, once.
  */
 
-interface Fixture {
-  clip: string
-  lang: string
-  guards: string
-  said: string
-  context: VoiceContext
-  expect: Record<string, unknown>[]
-}
-
-const fixtures = JSON.parse(
-  readFileSync('fixtures/voice/expected.json', 'utf8'),
-) as Fixture[]
+const fixtures = loadFixtures()
 
 const HEX = new Map(DEFAULT_COLORS.map((c) => [c.key, c.hex]))
 const EXPANSION_IDS = new Set<string>(EXPANSIONS.map((e) => e.id))
-
-/**
- * The `GameState` the fixture's context describes. `normalizeCommands` takes
- * state rather than a `VoiceContext` — it is the client-side half — and the two
- * are tied together by `buildVoiceContext`: refs are positional (`p1` is
- * `players[0]`), so reconstructing state in fixture order reproduces exactly
- * the mapping the Worker was given.
- */
-function stateFor(ctx: VoiceContext): GameState {
-  const expansions = Object.fromEntries(
-    EXPANSIONS.map((e) => [e.id, ctx.expansions.includes(e.id)]),
-  ) as ExpansionConfig
-  return {
-    players: ctx.players.map((p, i) => ({
-      id: `id${i + 1}`,
-      name: p.name,
-      color: (p.color && HEX.get(p.color)) || '#123456',
-      score: 0,
-      goods: emptyGoods(),
-      gold: 0,
-    })),
-    log: [],
-    started: true,
-    endgame: ctx.endgame,
-    expansions,
-    pendingMessages: [],
-  }
-}
 
 describe('voice bench fixtures', () => {
   it('has fixtures to run', () => {
@@ -144,13 +100,12 @@ describe('voice bench fixtures', () => {
   })
 
   /**
-   * A row may legitimately omit any field with a `default` — and should, when
-   * the speaker never said it, since the model will omit it too and the bench
-   * compares raw pre-normalize commands. What it may never omit is a magnitude
-   * (no `default`), which would make the fixture unscoreable; that is caught
-   * above as `missing-field`. This checks the opposite mistake: stating a
-   * defaulted field the speaker never mentions, which turns a correct model
-   * reply into a MISS.
+   * Hygiene, not correctness — the bench normalizes both sides now, so a
+   * defaulted field written out is no longer a MISS. It used to be: the first
+   * run scored six false failures purely on gpt-oss writing `magic: "none"`
+   * where the key left it off. What this keeps is the key's readability. Every
+   * field an `expect` row states should be one the sentence actually says,
+   * otherwise the row stops showing what the fixture is asserting.
    */
   it('states a defaulted field only when the spoken text mentions it', () => {
     const stated = fixtures.flatMap((f) =>

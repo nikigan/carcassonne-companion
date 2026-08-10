@@ -1,4 +1,6 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { loadFixtures, stateFor, type Fixture } from '../fixtures/voice/load'
+import { normalizeCommands, type NormalizedCommand } from '../src/voice/normalize'
 
 // Compares the EXTRACTION step — the model that turns a transcript into
 // commands — over the fixtures in `fixtures/voice/expected.json`.
@@ -77,66 +79,55 @@ const MIME: Record<string, string> = {
 const extOf = (f: string) => f.slice(f.lastIndexOf('.')).toLowerCase()
 const baseOf = (f: string) => (f.includes('.') ? f.slice(0, f.lastIndexOf('.')) : f)
 
-interface Fixture {
-  clip: string
-  lang: string
-  /** Why this fixture exists — printed beside a MISS, so a failure names the
-   *  regression it belongs to instead of just a clip number. */
-  guards: string
-  said: string
-  context: { endgame?: boolean }
-  expect: Record<string, unknown>[]
-}
-
 /**
- * Under strict-mode Structured Outputs an optional field is a NULLABLE one —
- * strict requires every property in `required`, so `null` is the only way the
- * model can say "not given" (see `isOptional` in `src/voice/schema.ts`).
- * `normalize.ts` reads it that way too, treating `null` and `undefined`
- * identically. Comparing raw would fail a correct reply purely on how it
- * spelled an absence.
- */
-const dropNulls = (c: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null))
-
-/**
- * `completed` is the one field with no constant default: `normalize.ts`
- * resolves an omitted one from the game's endgame flag, and the prompt tells
- * the model the same convention, so "closed" mid-game is equally correctly
- * expressed as `true` or as silence. Resolving it on BOTH sides is what stops
- * that being a coin flip — the alternative is a fixture that MISSes half the
- * time for a reply that would have scored exactly right in the app.
+ * Both sides go through the app's OWN `normalizeCommands`, and are compared as
+ * what the app would actually do — the score it would apply to whom — rather
+ * than as the JSON the model happened to type.
  *
- * This is the only rule duplicated from `normalize.ts`; the bench cannot
- * import it (`node --experimental-strip-types` will not resolve the app's
- * extensionless specifiers), so it is kept to the single line it mirrors.
+ * The first run of this bench proved why. gpt-oss answered ru-06 with
+ * `{…, inn: true, magic: "none"}` where the key said `{…, inn: true}`: the same
+ * command, with one defaulted field written out instead of left off. That was
+ * scored a MISS. Six of the thirteen "failures" in that run were this, and
+ * three of the four arms' totals were wrong because of it.
+ *
+ * Patching in a defaults table would have re-created `VOICE_KINDS` here, by
+ * hand, in a file nothing type-checks. Instead the bench is now bundled with
+ * esbuild (see `voice:bench` in package.json), which resolves the app's
+ * extensionless imports where `node --experimental-strip-types` could not — so
+ * every equivalence `normalize.ts` already knows about comes for free and
+ * cannot drift: defaulted fields, `null` as "not given", `completed` from the
+ * endgame flag, a monastery's derived completion, the pig cleared off a barn,
+ * a repeated player ref.
+ *
+ * It also means a command the app would REJECT counts as one the model did not
+ * produce, which is the honest reading: an unscoreable row is not a partial
+ * answer, it is nothing.
  */
-const resolveCompleted = (c: Record<string, unknown>, endgame: boolean): Record<string, unknown> =>
-  'completed' in c ? c : { ...c, completed: !endgame }
+const canon = (c: NormalizedCommand): string => {
+  const ids = [...c.playerIds].sort().join(',')
+  const body = c.action === 'score'
+    ? JSON.stringify(Object.entries(c.desc).sort(([a], [b]) => a.localeCompare(b)))
+    : JSON.stringify(Object.entries(c.delta).sort(([a], [b]) => a.localeCompare(b)))
+  return `${c.action}|${ids}|${body}|${c.action === 'score' ? c.amount : ''}`
+}
 
 /**
- * Order-insensitive structural match — insensitive on two axes, not one:
- * which order the model lists several commands in (the model may emit them
- * in any order — see `src/server/voice.ts`, which never sorts `commands`),
- * AND which order it lists several players named in the SAME command ("red
- * and green completed the road" carries no ranking between red and green,
- * so `players: ['p2','p1']` must match `players: ['p1','p2']`). Sorting only
- * the top-level command list and leaving `players` order-sensitive would
- * quietly fail a correct multi-player transcription and bias the bench
- * against whichever arm happens to reorder names.
+ * Order-insensitive on two axes, not one: which order the model lists several
+ * commands in (`src/server/voice.ts` never sorts them), AND which order it
+ * names several players inside ONE command — "red and green completed the
+ * road" carries no ranking between them, so `['p2','p1']` must match
+ * `['p1','p2']`. Sorting only the outer list would fail a correct multi-player
+ * answer and bias the bench against whichever arm reorders names.
  */
-const matches = (got: unknown, want: Record<string, unknown>[], endgame: boolean): boolean => {
-  if (!Array.isArray(got) || got.length !== want.length) return false
-  const key = (c: unknown): string => {
-    const clean = resolveCompleted(dropNulls(c as Record<string, unknown>), endgame)
-    const entries = Object.entries(clean).map(
-      ([k, v]) => [k, Array.isArray(v) ? [...v].sort() : v] as [string, unknown],
-    )
-    entries.sort(([a], [b]) => a.localeCompare(b))
-    return JSON.stringify(entries)
-  }
-  return got.map(key).sort().join('|') === want.map(key).sort().join('|')
-}
+const sameCommands = (a: NormalizedCommand[], b: NormalizedCommand[]): boolean =>
+  a.length === b.length && a.map(canon).sort().join('|') === b.map(canon).sort().join('|')
+
+/** One line per command, in the terms the app thinks in — who scores, what, how
+ *  much — so a MISS is read at a glance instead of decoded from raw JSON. */
+const show = (c: NormalizedCommand): string =>
+  c.action === 'score'
+    ? `${c.playerIds.join('+')} ${JSON.stringify(c.desc)} = ${c.amount}`
+    : `${c.playerIds.join('+')} tokens ${JSON.stringify(c.delta)}`
 
 /**
  * Spelled-out numbers folded to digits. Whisper has no `numerals` equivalent
@@ -193,7 +184,7 @@ const wer = (said: string, heard: string): number => {
 const median = (xs: number[]) =>
   xs.length ? [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)] : 0
 
-const fixtures = JSON.parse(await readFile('fixtures/voice/expected.json', 'utf8')) as Fixture[]
+const fixtures: Fixture[] = loadFixtures()
 
 const recorded = await readdir(AUDIO_DIR).catch(() => [] as string[])
 const clipFor = (clip: string) => recorded.find((f) => baseOf(f) === clip)
@@ -383,17 +374,28 @@ for (const fx of runnable) {
       form.append('text', transcripts.get(fx.clip) ?? '')
       form.append('context', JSON.stringify(fx.context))
       const d = await post(`?llm=${encodeURIComponent(arm)}`, form)
-      const ok = matches(d.commands, fx.expect, Boolean(fx.context.endgame))
+      const state = stateFor(fx.context)
+      const want = normalizeCommands({ commands: fx.expect }, state)
+      const mine = normalizeCommands({ commands: d.commands }, state)
+      const ok = sameCommands(mine.commands, want.commands)
       const ms = d.meta?.llmMs ?? 0
       if (ok) t.hit += 1
       t.ms.push(ms)
-      console.log(`${fx.clip}\t${arm}\t${ok ? 'OK ' : 'MISS'}\t${ms}ms`)
+      // Rejections are shown even on an OK: an arm that produced the right
+      // commands PLUS an unscoreable one got the answer right and would still
+      // put a ⚠️ on the player's confirmation card.
+      const dropped = mine.rejected.length ? ` (+${mine.rejected.length} rejected)` : ''
+      console.log(`${fx.clip}\t${arm}\t${ok ? 'OK ' : 'MISS'}\t${ms}ms${dropped}`)
       // A MISS is only actionable next to what was expected and why the
-      // fixture exists — otherwise it is a clip number and a shrug.
-      if (!ok) {
-        console.log(`  ↳ guards: ${fx.guards}`)
-        console.log(`  ↳ want:   ${JSON.stringify(fx.expect)}`)
-        console.log(`  ↳ got:    ${JSON.stringify(d.commands)}`)
+      // fixture exists — otherwise it is a clip number and a shrug. Shown as
+      // the app would read it, with the raw reply last for when the two
+      // disagree about something subtler than a score.
+      if (!ok || dropped) {
+        if (!ok) console.log(`  ↳ guards: ${fx.guards}`)
+        for (const c of want.commands) console.log(`  ↳ want:   ${show(c)}`)
+        for (const c of mine.commands) console.log(`  ↳ got:    ${show(c)}`)
+        for (const r of mine.rejected) console.log(`  ↳ reject: ${r.reason} ${JSON.stringify(r.raw)}`)
+        if (!mine.commands.length && !mine.rejected.length) console.log('  ↳ got:    (nothing)')
       }
     } catch (err) {
       // A failed call has no latency to report, so it is left out of `t.ms`

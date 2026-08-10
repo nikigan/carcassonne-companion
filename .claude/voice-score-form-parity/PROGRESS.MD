@@ -320,3 +320,50 @@ compare on latency.
 
 Smoke-tested end to end against an unreachable host — 39 arm calls attempted,
 no STT phase, totals labelled `input=said`. 307 tests unchanged.
+
+## First live bench run — and the bug it found in the bench (same session)
+
+39 calls, `input=said`, three arms. Reported totals were 9 / 6 / 4. **Three of
+those were wrong**: the bench compared raw JSON, so a model that wrote a
+defaulted field out (`magic: "none"`, `pig: false`, `pennants: 0`) instead of
+omitting it scored a MISS. Six false failures.
+
+Corrected by replaying every recorded reply through `normalizeCommands`:
+
+| arm | reported | actual | median |
+| --- | --- | --- | --- |
+| 20b-low (production) | 9/13 | **12/13** | 1481ms |
+| glm-flash | 6/13 | **11/13** | 1818ms |
+| gemma-26b | 4/13 | **4/13**, +2 timeouts | 1756ms |
+
+**The fix, and why it is not a defaults table.** Hand-patching defaults into the
+bench would have re-created `VOICE_KINDS` in a file nothing type-checks. Instead
+`voice:bench` now bundles through **esbuild** (already a Vite dependency)
+instead of `node --experimental-strip-types`, which could not resolve the app's
+extensionless imports. Both sides now go through the real `normalizeCommands`,
+so every equivalence the app knows about comes free and cannot drift — and a
+rejected row counts as nothing produced, with its reason printed.
+New `fixtures/voice/load.ts` shares `Fixture`/`loadFixtures`/`stateFor` between
+the bench and `fixtures.test.ts`.
+
+**ru-07 was an ambiguous fixture, not a model failure.** «Кристина закрыла
+дорогу…, а Никита монастырь на шесть тайлов» let «закрыла» carry over, and a
+CLOSED monastery cannot have six neighbours — glm answering `surrounding: 8`
+read the sentence more correctly than the answer key did. Reworded to «а у
+Никиты вокруг монастыря шесть тайлов».
+
+### Three real findings
+
+1. **Workers AI does not enforce `strict`.** gpt-oss returned
+   `{kind: "circus", tiles: 4}` — `tiles` is not a circus field, and the schema
+   is a per-kind `anyOf` with `additionalProperties: false`. Structurally
+   impossible under real constrained decoding. A long-standing unknown in
+   `docs/voice.md`, now answered: the schema is a strong hint, and
+   `normalize.ts` is what actually holds the line.
+2. **«циркач» still fails on production.** The round-4 fix did not take for
+   gpt-oss (answered `circus`, rejected as missing-field) or GLM (answered
+   `acrobats`). Only Gemma got `ringmaster`. ru-03 is doing its job as a
+   failing test — the fix needs another pass.
+3. **Gemma-4-26b is not a candidate.** 4/13, two 504s, and its failures are
+   degenerate rather than wrong — eight identical `cloister` rows for a road
+   utterance, `message points: 100` for a circus one.

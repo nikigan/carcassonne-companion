@@ -777,11 +777,34 @@ extraction task is the obvious guess, and the obvious guess is exactly what a
 bench is for — production keeps the model's own default until there is a
 measurement.
 
-Each reply is checked for structural correctness (`matches`, order-insensitive
-on **two** axes — which order several commands come back in, and which order
-several players are named *within* one command — so a semantically identical
-reorder is never scored as wrong) and latency. Word error rate is reported once
-per clip in phase 1, where it belongs now that every arm shares one transcript.
+### Both sides go through `normalizeCommands`
+
+The bench compares **what the app would do** — which score it applies to whom —
+not the JSON the model happened to type. That is not a refinement; the first
+live run scored six false failures without it. gpt-oss answered ru-06 with
+`{…, inn: true, magic: "none"}` where the key said `{…, inn: true}`: the same
+command, one defaulted field written out rather than left off. Three of the
+three arms' totals were wrong.
+
+Hand-patching a defaults table into the bench would have re-created
+`VOICE_KINDS` in a file nothing type-checks. Instead `voice:bench` now bundles
+through **esbuild** (already present as a Vite dependency) rather than
+`node --experimental-strip-types`, which could not resolve the app's
+extensionless imports. Every equivalence `normalize.ts` already knows comes
+free and cannot drift: defaulted fields, `null` as "not given", `completed`
+from the endgame flag, a monastery's derived completion, the pig cleared off a
+barn, a repeated player ref.
+
+It also means a row the app would **reject** counts as a row the model did not
+produce, which is the honest reading — an unscoreable command is not a partial
+answer. Rejections are printed with their reason, so `missing-field` on a
+`{kind: "circus", tiles: 4}` reads as what it is.
+
+Order-insensitivity holds on **two** axes — which order several commands come
+back in, and which order several players are named *within* one command — so a
+semantically identical reorder is never scored as wrong. Word error rate is
+reported once per clip in phase 1, where it belongs now that every arm shares
+one transcript.
 
 **A run trips this app's own rate limiter.** `VOICE_LIMITER` allows 30 requests
 per 60s per IP and a first run is 65 calls, so the bench backs off and retries
