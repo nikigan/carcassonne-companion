@@ -1,5 +1,5 @@
 import type { GameState } from '../types'
-import type { Lang } from '../i18n'
+import type { Lang } from '../lang'
 import { DEFAULT_COLORS, type ColorKey } from '../colors'
 import { EXPANSIONS, type ExpansionId } from '../expansions'
 

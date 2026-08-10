@@ -27,7 +27,8 @@ import type {
   ScoreDescriptor,
 } from './types'
 
-export type Lang = 'en' | 'ru'
+import type { Lang } from './lang'
+export type { Lang }
 
 export const LANGUAGES: { code: Lang; label: string }[] = [
   { code: 'en', label: 'EN' },

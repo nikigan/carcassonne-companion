@@ -1,4 +1,4 @@
-import type { Lang } from '../i18n'
+import type { Lang } from '../lang'
 import type { ColorKey } from '../colors'
 import type { VoiceKind } from './fields'
 

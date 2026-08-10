@@ -11,6 +11,12 @@ import { buildSystemPrompt } from '../voice/prompt'
 /** Audio over this is refused outright — the client caps duration at 15s, but
  *  the client is not trusted. */
 const MAX_AUDIO_BYTES = 1_000_000
+/** Each Workers AI call gets its own budget on its own `AbortSignal.timeout`
+ *  — sharing one clock across both legs would make the LLM's effective
+ *  timeout depend on how much of it STT already spent. UNVERIFIED: the type
+ *  declares `signal` support (`AiOptions.signal`), but nothing here has
+ *  confirmed against a live call whether it actually cancels the upstream
+ *  HTTP request server-side, or only makes the binding stop waiting on it. */
 const UPSTREAM_TIMEOUT_MS = 10_000
 /** UNVERIFIED: the Task 1 spike that was meant to measure this was deferred.
  *  `@cf/qwen/qwen3-30b-a3b-fp8` is a reasoning model, and whether
@@ -39,7 +45,7 @@ const UNSURE_BELOW = 0.6
 
 export interface SttProvider {
   readonly id: 'nova-3' | 'whisper-turbo'
-  transcribe(env: Env, audio: Blob, ctx: VoiceContext, vocab: Vocabulary): Promise<Transcription>
+  transcribe(env: Env, audio: Blob, ctx: VoiceContext, vocab: Vocabulary, signal: AbortSignal): Promise<Transcription>
 }
 
 // UNVERIFIED: the Task 1 spike that was meant to measure this was deferred.
@@ -50,7 +56,7 @@ export interface SttProvider {
 
 const nova3: SttProvider = {
   id: 'nova-3',
-  async transcribe(env, audio, ctx, vocab) {
+  async transcribe(env, audio, ctx, vocab, signal) {
     const r = await env.AI.run('@cf/deepgram/nova-3', {
       audio: { body: await audio.arrayBuffer(), contentType: audio.type },
       language: ctx.lang,
@@ -58,7 +64,7 @@ const nova3: SttProvider = {
       numerals: true,
       smart_format: true,
       keyterm: vocab.terms.join(KEYTERM_DELIMITER),
-    })
+    }, { signal })
     const alt = r?.results?.channels?.[0]?.alternatives?.[0]
     return {
       text: alt?.transcript ?? '',
@@ -72,12 +78,12 @@ const nova3: SttProvider = {
 
 const whisperTurbo: SttProvider = {
   id: 'whisper-turbo',
-  async transcribe(env, audio, ctx, vocab) {
+  async transcribe(env, audio, ctx, vocab, signal) {
     const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
       audio: { body: await audio.arrayBuffer(), contentType: audio.type },
       language: ctx.lang,
       initial_prompt: vocab.prompt,
-    })
+    }, { signal })
     return { text: r?.text ?? '', unsure: [] }
   },
 }
@@ -115,17 +121,14 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
 
   const provider = providerFor(new URL(request.url).searchParams.get('stt') ?? env.VOICE_STT)
   const vocab = buildVocabulary(ctx)
-  const deadline = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
 
+  const sttSignal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
   const sttStart = Date.now()
   let heard: Transcription
   try {
-    heard = await Promise.race([
-      provider.transcribe(env, audio, ctx, vocab),
-      new Promise<never>((_, rej) => deadline.addEventListener('abort', () => rej(new Error('timeout')))),
-    ])
-  } catch (e) {
-    return Response.json({ error: 'stt failed' }, { status: e instanceof Error && e.message === 'timeout' ? 504 : 502 })
+    heard = await provider.transcribe(env, audio, ctx, vocab, sttSignal)
+  } catch {
+    return Response.json({ error: 'stt failed' }, { status: sttSignal.aborted ? 504 : 502 })
   }
   const sttMs = Date.now() - sttStart
   const transcript = heard.text
@@ -135,27 +138,35 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     })
   }
 
+  const llmSignal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
   const llmStart = Date.now()
   let commands: unknown = []
+  // Distinguishes a genuine upstream/network failure from `env.AI.run` (set
+  // before it) from a local JSON-parse/shape failure on an otherwise-successful
+  // reply (set right before the `JSON.parse` that can throw) — the two get
+  // different error labels below.
+  let gotReply = false
   try {
-    const r = await env.AI.run(LLM_MODEL, {
+    const raw = await env.AI.run(LLM_MODEL, {
       messages: [
         { role: 'system', content: buildSystemPrompt(ctx) },
         { role: 'user', content: transcript },
       ],
       response_format: { type: 'json_schema', json_schema: buildResponseSchema(ctx) },
-    })
+    }, { signal: llmSignal })
+    gotReply = true
     // The generated output type is a union — chat completion, text
     // completion, a raw string, or an async-batch handle — rather than the
     // simple `{ response: string }` shape the legacy Workers AI text models
     // use. With `messages` input and no `stream`/batch, the actual reply is
     // an OpenAI-style chat completion, so pull JSON out of
     // `choices[0].message.content`.
-    const choice = typeof r === 'object' && r !== null && 'choices' in r ? r.choices?.[0] : undefined
+    const choice = typeof raw === 'object' && raw !== null && 'choices' in raw ? raw.choices?.[0] : undefined
     const text = choice && 'message' in choice ? choice.message?.content ?? '' : ''
     commands = (JSON.parse(text) as { commands?: unknown }).commands ?? []
   } catch {
-    return Response.json({ error: 'parse failed', transcript }, { status: 502 })
+    if (gotReply) return Response.json({ error: 'parse failed', transcript }, { status: 502 })
+    return Response.json({ error: 'llm failed', transcript }, { status: llmSignal.aborted ? 504 : 502 })
   }
 
   return Response.json({
