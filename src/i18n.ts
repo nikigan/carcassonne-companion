@@ -282,6 +282,7 @@ export interface Strings {
   // Voice assistant
   voiceHold: string
   voiceListening: string
+  voiceReleaseCancels: string
   voiceThinking: string
   voiceOffline: string
   voiceMicDenied: string
@@ -572,6 +573,7 @@ export const en: Strings = {
 
   voiceHold: 'Hold to speak',
   voiceListening: 'Listening…',
+  voiceReleaseCancels: 'Release to cancel',
   voiceThinking: 'Working it out…',
   voiceOffline: 'Voice needs a connection',
   voiceMicDenied: 'Microphone access is blocked — enable it in your browser settings',
@@ -870,6 +872,7 @@ export const ru: Strings = {
 
   voiceHold: 'Удерживайте, чтобы говорить',
   voiceListening: 'Слушаю…',
+  voiceReleaseCancels: 'Отпустите, чтобы отменить',
   voiceThinking: 'Разбираю…',
   voiceOffline: 'Голосу нужна сеть',
   voiceMicDenied: 'Доступ к микрофону заблокирован — разрешите его в настройках браузера',
