@@ -43,6 +43,12 @@ describe('buildSystemPrompt', () => {
   // (an `acrobats`/`token` field) instead of `tiles: 4`. normalize.ts then
   // rejected it as missing-field. The schema cannot express this mapping, so
   // the prompt must.
+  // Whisper is the default STT and has no `numerals` equivalent, so the
+  // transcript now says "четыре" where Nova-3 would have handed over "4".
+  it('tells the model to emit spoken numbers as integers', () => {
+    expect(buildSystemPrompt(ctx())).toMatch(/spoken as a word.*integer/i)
+  })
+
   it('lists the fields each kind takes', () => {
     expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*\btiles\b/m)
   })

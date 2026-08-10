@@ -285,7 +285,19 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     // `choices[0].message.content`.
     const choice = typeof raw === 'object' && raw !== null && 'choices' in raw ? raw.choices?.[0] : undefined
     const text = choice && 'message' in choice ? choice.message?.content ?? '' : ''
-    commands = (JSON.parse(text) as { commands?: unknown }).commands ?? []
+    const parsed = JSON.parse(text) as { commands?: unknown }
+    commands = Array.isArray(parsed?.commands) ? parsed.commands : []
+    if (!Array.isArray(parsed?.commands) || parsed.commands.length === 0) {
+      // `?? []` made two opposite failures identical: "the model read the
+      // utterance and found nothing to score" versus "the model replied in a
+      // shape with no `commands` array, which we then silently discarded".
+      // The first is a prompt/model problem, the second a contract problem —
+      // so the raw reply is what has to be logged, not the swallowed result.
+      console.warn('[voice] no commands extracted', JSON.stringify({
+        hasCommandsArray: Array.isArray(parsed?.commands),
+        raw: text.slice(0, 600),
+      }))
+    }
   } catch (e) {
     // `gotReply` splits these two apart: an upstream failure vs. a reply that
     // arrived but didn't parse — which is exactly how a leaked <think> block

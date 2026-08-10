@@ -60,6 +60,11 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     fieldsByKind(ctx),
     '',
     'Rules:',
+    // Nova-3 did this server-side with `numerals: true`. Whisper has no
+    // equivalent, so with it as the default STT the transcript now reads
+    // "на четыре клетки" rather than "на 4 клетки" and the conversion has
+    // to be asked for here instead.
+    '- A number may be spoken as a word ("четыре", "four"). Always emit it as an integer.',
     '- One utterance may contain several commands. Emit one array entry per command.',
     '- A feature scored by several players at once is ONE command listing all of them.',
     '- A command carries one token type only. "grain and cloth" is two commands.',
