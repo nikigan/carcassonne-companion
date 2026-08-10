@@ -54,9 +54,16 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     'Players (refer to them only by these refs):',
     roster,
     '',
-    'Fields each kind takes. Use ONLY the fields listed for the kind you chose —',
-    'a field belonging to another kind is invalid, and a field marked (required)',
-    'must always be given:',
+    // `players` and `kind` are named here, not just in the per-kind list
+    // below, because that list is introduced with "use ONLY these" — and
+    // `players` is a top-level property belonging to no kind, so an earlier
+    // wording that omitted it got the model to drop `players` altogether and
+    // every command was rejected as `no-player`. The schema marks both
+    // `required`, but `strict` is off, so that is a hint and not a rule.
+    'Every command object ALWAYS carries `players` (one or more of the refs',
+    'above) and `kind`, plus the fields listed below for that kind. Use ONLY the',
+    'fields listed for the kind you chose; a field belonging to another kind is',
+    'invalid, and a field marked (required) must always be given:',
     fieldsByKind(ctx),
     '',
     'Rules:',

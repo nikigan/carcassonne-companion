@@ -49,6 +49,16 @@ describe('buildSystemPrompt', () => {
     expect(buildSystemPrompt(ctx())).toMatch(/spoken as a word.*integer/i)
   })
 
+  // Regression: the per-kind list is introduced with "use ONLY these", and
+  // `players` belongs to no kind — so an earlier wording made the model drop
+  // it and every command was rejected as `no-player`. The schema marks it
+  // required, but `strict` is off, so only the prompt actually says so.
+  it('says every command always carries players and kind', () => {
+    const p = buildSystemPrompt(ctx())
+    expect(p).toMatch(/every command object always carries `players`/i)
+    expect(p).toContain('`kind`')
+  })
+
   it('lists the fields each kind takes', () => {
     expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*\btiles\b/m)
   })
