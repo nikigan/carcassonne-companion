@@ -298,6 +298,8 @@ export interface Strings {
   voiceRejected: (n: number) => string
   voiceTokenRow: (token: string, count: number) => string
   voiceErrorRate: string
+  voiceErrorUnauthorized: string
+  voiceErrorLocked: string
   voiceErrorUpstream: string
   voiceErrorGeneric: string
   voicePlayerAria: (name: string) => string
@@ -596,6 +598,8 @@ export const en: Strings = {
   voiceRejected: (n) => `${n} ${n === 1 ? 'command' : 'commands'} could not be read`,
   voiceTokenRow: (token, count) => `${token} ×${count}`,
   voiceErrorRate: 'Too many requests — wait a moment',
+  voiceErrorUnauthorized: 'Voice needs a club sign-in — enter your club password again',
+  voiceErrorLocked: "Voice isn't enabled for this club",
   voiceErrorUpstream: 'Speech service is unavailable',
   voiceErrorGeneric: 'Something went wrong — try again',
   voicePlayerAria: (name) => `Player: ${name}`,
@@ -902,6 +906,8 @@ export const ru: Strings = {
   voiceRejected: (n) => `${n} ${pluralRu(n, ['команду', 'команды', 'команд'])} не удалось разобрать`,
   voiceTokenRow: (token, count) => `${token} ×${count}`,
   voiceErrorRate: 'Слишком много запросов — подождите немного',
+  voiceErrorUnauthorized: 'Для голоса нужен вход в клуб — введите пароль клуба заново',
+  voiceErrorLocked: 'Голос не подключён для этого клуба',
   voiceErrorUpstream: 'Сервис распознавания недоступен',
   voiceErrorGeneric: 'Что-то пошло не так — попробуйте ещё раз',
   voicePlayerAria: (name) => `Игрок: ${name}`,

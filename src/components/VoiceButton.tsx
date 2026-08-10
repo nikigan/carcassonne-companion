@@ -20,6 +20,8 @@ function errorLabel(error: VoiceError | null, t: ReturnType<typeof useI18n>['t']
     case 'insecure': return t.voiceInsecure
     case 'offline': return t.voiceOffline
     case 'rate': return t.voiceErrorRate
+    case 'unauthorized': return t.voiceErrorUnauthorized
+    case 'locked': return t.voiceErrorLocked
     case 'upstream': return t.voiceErrorUpstream
     case 'generic':
     default: return t.voiceErrorGeneric

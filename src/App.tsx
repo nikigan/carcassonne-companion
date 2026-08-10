@@ -25,7 +25,7 @@ export default function App() {
   const { t, lang } = useI18n()
   const game = useGame()
   const { state, room } = game
-  const voice = useVoice({ getState: () => game.state, lang })
+  const voice = useVoice({ getState: () => game.state, lang, credential: game.voiceCredential })
   // navigator.onLine only reflects the value as of the last render — track it
   // live so the mic doesn't sit looking pressable for the whole time between
   // renders while the connection is actually down.
@@ -373,7 +373,7 @@ export default function App() {
         </div>
       )}
 
-      {state.started && !state.finishedAt && (
+      {state.started && !state.finishedAt && game.club?.voice && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <VoiceButton
             status={voice.status}

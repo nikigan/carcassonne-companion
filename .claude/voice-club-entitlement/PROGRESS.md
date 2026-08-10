@@ -44,10 +44,31 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   new one, the superseded token then 401s a club read, and the new token
   200s. The two-profile browser check (join in two profiles, rotate in one,
   watch the other report a stale session) was not run — needs a manual pass.
+- Task 6: `useVoice` now takes a `credential: () => { code; token } | null`
+  getter, mirrored into a `credentialRef` next to `getStateRef` for the same
+  reason (`send` runs from a `MediaRecorder` `onstop` closed over a stale
+  render). `send` reads the credential at dispatch time, bails with
+  `error: 'unauthorized'` and no request when it is `null`, and otherwise
+  sends `POST /api/voice?club=<CODE>` (URL-encoded) with `Authorization:
+  Bearer <token>` and no `Content-Type` (FormData sets its own multipart
+  boundary). `VoiceError` gained `'unauthorized' | 'locked'`, mapped from the
+  new `401`/`403` branches beside the existing `429`. `VoiceButton.tsx`'s
+  `errorLabel` gained the two cases; `i18n.ts` gained
+  `voiceErrorUnauthorized`/`voiceErrorLocked` (en/ru). `App.tsx` passes
+  `game.voiceCredential` into `useVoice` and the mic's render gate now reads
+  `state.started && !state.finishedAt && game.club?.voice` — solo play and a
+  club without the entitlement render no mic button at all, no locked-state
+  UI. `npm run build && npm run test:run` both green. The server does not
+  yet enforce anything (Task 8), and the four live checks (no mic solo, no
+  mic on `OTHER-CLUB`, mic present on `TEST-CLUB`, a real spoken clip) were
+  not run — they need a browser and, for the last one, spend real Workers AI
+  neurons; deferred to a manual pass.
 
 ## Next
-- Task 6: wire the voice button to `voiceCredential()`.
-- Task 8: wire `authorizeVoice` into `/api/voice` so it actually refuses.
+- Task 7: bench script exercises `?club=`/`Authorization` against the real
+  endpoint.
+- Task 8: wire `authorizeVoice` into `/api/voice` so it actually refuses —
+  this is also what will exercise Task 6's wire format for real.
 
 ## Notes
 - `VOICE_CLUBS` must be set in production with `npx wrangler secret put VOICE_CLUBS`

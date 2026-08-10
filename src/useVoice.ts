@@ -5,7 +5,7 @@ import { buildVoiceContext } from './voice/context'
 import { normalizeCommands, type NormalizeResult } from './voice/normalize'
 
 export type VoiceStatus = 'idle' | 'recording' | 'uploading' | 'thinking' | 'confirming' | 'error'
-export type VoiceError = 'mic' | 'insecure' | 'offline' | 'rate' | 'upstream' | 'generic'
+export type VoiceError = 'mic' | 'insecure' | 'offline' | 'rate' | 'unauthorized' | 'locked' | 'upstream' | 'generic'
 
 export interface VoiceProposal extends NormalizeResult {
   transcript: string
@@ -31,7 +31,11 @@ const pickMime = (): string => {
  * into useGame: it produces a proposal, it does not own game state. App.tsx
  * wires the accepted rows to game.addScore / game.recordTokens.
  */
-export function useVoice({ getState, lang }: { getState: () => GameState; lang: Lang }) {
+export function useVoice({ getState, lang, credential }: {
+  getState: () => GameState
+  lang: Lang
+  credential: () => { code: string; token: string } | null
+}) {
   const [status, setStatus] = useState<VoiceStatus>('idle')
   const [error, setError] = useState<VoiceError | null>(null)
   const [proposal, setProposal] = useState<VoiceProposal | null>(null)
@@ -66,6 +70,11 @@ export function useVoice({ getState, lang }: { getState: () => GameState; lang: 
    *  the wrong player. */
   const getStateRef = useRef(getState)
   getStateRef.current = getState
+  /** Mirrored for the same reason as getState above: `send` runs from an
+   *  onstop handler closed over an older render, and a token rotated in the
+   *  meantime is a guaranteed 401. */
+  const credentialRef = useRef(credential)
+  credentialRef.current = credential
 
   const cleanup = useCallback(() => {
     if (timer.current !== null) { clearTimeout(timer.current); timer.current = null }
@@ -77,6 +86,11 @@ export function useVoice({ getState, lang }: { getState: () => GameState; lang: 
   const send = useCallback(async (blob: Blob) => {
     const gen = generation.current
     const state = getStateRef.current()
+    // No credential means no club, or a club without voice. The button is
+    // hidden in that case, so this is the belt to that braces — and it fails
+    // without spending a request.
+    const cred = credentialRef.current()
+    if (!cred) { setError('unauthorized'); setStatus('error'); return }
     const form = new FormData()
     form.append('audio', blob)
     form.append('context', JSON.stringify(buildVoiceContext(state, lang)))
@@ -84,13 +98,24 @@ export function useVoice({ getState, lang }: { getState: () => GameState; lang: 
     controller.current = ac
     setStatus('thinking')
     try {
-      const res = await fetch('/api/voice', { method: 'POST', body: form, signal: ac.signal })
+      // The club code rides in the query and the token in a header, matching
+      // what the Worker checks before it buffers the body — so an unauthorized
+      // clip is refused rather than uploaded. No Content-Type: FormData sets
+      // its own multipart boundary.
+      const res = await fetch(`/api/voice?club=${encodeURIComponent(cred.code)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cred.token}` },
+        body: form,
+        signal: ac.signal,
+      })
       // A newer session (start/cancel/dismiss/unmount) may have moved on
       // while this was in flight — an abort that lost the race, or a request
       // that was never aborted because it had already left, must not
       // resurrect a dismissed proposal or clobber a fresher one.
       if (gen !== generation.current) return
       if (res.status === 429) { setError('rate'); setStatus('error'); return }
+      if (res.status === 401) { setError('unauthorized'); setStatus('error'); return }
+      if (res.status === 403) { setError('locked'); setStatus('error'); return }
       if (!res.ok) { setError('upstream'); setStatus('error'); return }
       const data = (await res.json()) as { transcript: string; unsure?: string[]; commands: unknown }
       if (gen !== generation.current) return
