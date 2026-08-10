@@ -211,8 +211,10 @@ minted on create/auth. `POST /api/club/<code>/rotate` mints a fresh token and
 invalidates the old one — the recovery path for a leaked token. Clubs have no
 owner, so **any** member holding the current token may rotate; every other
 device's next authenticated call then 401s into a "re-enter the password"
-prompt rather than losing its cached club. `POST /api/club/<code>/auth` is
-rate-limited by `CLUB_AUTH_LIMITER` (10 requests/60s, keyed on the club code)
+prompt rather than losing its cached club. Both unauthenticated password
+doors — club creation (`POST /api/club/<code>`) and `POST
+/api/club/<code>/auth` — are rate-limited by `CLUB_AUTH_LIMITER` (10
+requests/60s, keyed on the club code, sharing one budget across both doors)
 against password guessing, since each guess costs the DO 100k PBKDF2
 iterations. `src/useClub.ts` (composed by `useGame`) owns the client
 club concern — create/join/leave, roster rename/delete, rotation, and

@@ -1160,7 +1160,7 @@ rest open. Concretely:
   build and the parameter can genuinely repeat.
 
 - **No audio clips exist yet.** The answer key is real now —
-  `fixtures/voice/expected.json` holds thirteen Russian fixtures, one per
+  `fixtures/voice/expected.json` holds fourteen Russian fixtures, one per
   regression this feature has actually hit, validated against
   `normalizeCommands` on every `test:run`. What is missing is the audio:
   `fixtures/audio/` is empty (and gitignored — these are real voices), so

@@ -99,6 +99,7 @@ function AuthForms(props: Props) {
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
           placeholder={t.clubCodePlaceholder}
+          maxLength={64}
           className="min-w-0 flex-1 rounded-lg bg-field px-3 py-2 text-sm font-mono uppercase tracking-wide outline-none ring-1 ring-line/10 focus:ring-line/30"
         />
         {mode === 'create' && (
