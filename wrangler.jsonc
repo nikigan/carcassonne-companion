@@ -35,7 +35,11 @@
   // Cost guardrail on /api/voice, which spends GPU time on an open endpoint.
   // Limits are per-colo and eventually consistent — permissive by design.
   "ratelimits": [
-    { "name": "VOICE_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }
+    { "name": "VOICE_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
+    // Club password auth. A separate namespace_id, so it keeps its own
+    // counters: once the club password buys GPU time, guessing it is worth
+    // someone's while, and each guess costs the DO 100k PBKDF2 iterations.
+    { "name": "CLUB_AUTH_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
   ],
 
   // Which STT provider /api/voice uses by default. Overridable per request
@@ -49,6 +53,14 @@
   // and it has no `numerals` equivalent, so the LLM now has to read
   // spelled-out numbers ("четыре") rather than being handed a digit.
   "vars": { "VOICE_STT": "whisper" },
+
+  // Which club codes may use /api/voice, comma-separated — e.g.
+  // "FRIDAY-KNIGHTS,SUNDAY-ABBOTS". The NAME is declared here so it is
+  // type-generated and a missing secret warns at deploy; the VALUE is set with
+  // `npx wrangler secret put VOICE_CLUBS` and never enters git.
+  //
+  // Unset means NO club has voice. See src/server/entitlement.ts.
+  "secrets": { "required": ["VOICE_CLUBS"] },
 
   // Custom domain on the gankin.xyz zone. Wrangler auto-provisions the DNS record
   // and TLS certificate on first deploy.
