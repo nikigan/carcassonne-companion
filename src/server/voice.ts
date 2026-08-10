@@ -400,6 +400,7 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   // reply (set right before the `JSON.parse` that can throw) — the two get
   // different error labels below.
   let gotReply = false
+  let usage: { in: number; out: number; cached: number } | undefined
   try {
     const raw = await env.AI.run(arm.model, {
       messages: [
@@ -454,6 +455,23 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     // `choices[0].message.content`.
     const choice = typeof raw === 'object' && raw !== null && 'choices' in raw ? raw.choices?.[0] : undefined
     const text = choice && 'message' in choice ? choice.message?.content ?? '' : ''
+    // What the call actually cost, rather than an estimate of it. This request
+    // is INPUT-dominated — the system prompt is ~1700 tokens and the reply is a
+    // couple of commands — so comparing arms on price means knowing the split,
+    // and `completion_tokens` is where a reasoning model's thinking shows up.
+    // `cached_tokens` reports Workers AI prefix caching, which is on by default
+    // for some models.
+    // The binding types `usage` as a union of the chat-completions shape
+    // (`prompt_tokens`) and the Responses-API one (`input_tokens`); with
+    // `messages` input this is always the former, but reading both costs a
+    // line and means a model answering in the other shape reports rather than
+    // vanishing.
+    const u = typeof raw === 'object' && raw !== null && 'usage' in raw ? raw.usage : undefined
+    if (u) {
+      usage = 'prompt_tokens' in u
+        ? { in: u.prompt_tokens, out: u.completion_tokens, cached: u.prompt_tokens_details?.cached_tokens ?? 0 }
+        : { in: u.input_tokens, out: u.output_tokens, cached: 0 }
+    }
     commands = commandsFrom(text)
     // Still nothing after accepting both shapes: either the model genuinely
     // found nothing to score, or it replied in a third shape. Log the raw
@@ -483,7 +501,7 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   // NOT the transcript: that is raw user speech, and `observability` ships
   // these logs off-box.
   console.log('[voice] ok', JSON.stringify({
-    stt: sttId, sttMs, llm: armKey, llmMs, commands,
+    stt: sttId, sttMs, llm: armKey, llmMs, usage, commands,
   }))
   return Response.json({
     transcript,
@@ -494,6 +512,6 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     // and a dev server serving a prompt from before the edit is indistinguishable
     // from a model that ignored it — the arm simply answers exactly as it did
     // last time. One number on the response tells the two apart.
-    meta: { stt: sttId, sttMs, llmMs, llm: armKey, promptChars: system.length },
+    meta: { stt: sttId, sttMs, llmMs, llm: armKey, promptChars: system.length, usage },
   })
 }

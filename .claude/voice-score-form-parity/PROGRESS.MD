@@ -556,3 +556,39 @@ rather than invent".
 
 317 tests (was 310): 7 boundary tests, since this is the one place the pipeline
 reinterprets rather than rejects.
+
+## Cheaper models survey (same session)
+
+**The request is input-dominated** — ~1714-token system prompt vs a two-command
+reply — so the input rate decides the bill, and a reasoning model's thinking is
+billed as output. `meta.usage` now reports `in`/`out`/`cached` from the provider
+and the bench prints per-call averages per arm, so this stops being arithmetic.
+
+Priced against production (`gpt-oss-20b`, $0.200/M in, $0.300/M out):
+
+| model | in | out | verdict |
+| --- | --- | --- | --- |
+| granite-4.0-h-micro | 0.017 | 0.112 | legacy input shape, not on CF's JSON-mode list, micro-class, Russian undocumented |
+| llama-3.2-1b | 0.027 | 0.201 | same, more so |
+| llama-3.2-3b | 0.051 | 0.335 | same; Llama 3.2 does not list Russian |
+| qwen3-30b-a3b | 0.051 | 0.335 | **4× cheaper input** — but 9701ms, no thinking switch |
+| **glm-4.7-flash** | **0.060** | 0.400 | **already an arm**, 3.3× cheaper input |
+| gemma-4-26b | 0.100 | 0.300 | benched 4/14, dropped |
+| llama-3.1-8b-fp8 | 0.152 | 0.287 | legacy shape, Russian unofficial |
+| scout / 3.3-70b / mistral-small / 120b / glm-5.2 | 0.27–1.40 | | dearer than production |
+
+Three filters knock out everything below glm-flash: Russian, structured output
+(CF's JSON-mode page lists 9 models, none of the cheap ones), and capacity —
+1714 tokens of per-kind field tables plus 8 rules is not a 1–3B workload.
+
+**Cheapest viable option is one we already have.** The bigger lever is the
+prompt, billed on every command.
+
+**Prompt caching won't help the bill.** Workers AI prefix-caches by default for
+some models and `AiOptions.extraHeaders` could carry `x-session-affinity`, but
+neither gpt-oss-20b nor glm-4.7-flash lists a discounted cached-input price
+(glm-5.2 and Kimi do). Latency, not money.
+
+Note for the earlier Qwen question: it is not only viable-if-slow, it is the
+**cheapest** model that could plausibly do this. If `UPSTREAM_TIMEOUT_MS` ever
+rises above ~12s it is worth re-testing, despite the bare-schema request shape.

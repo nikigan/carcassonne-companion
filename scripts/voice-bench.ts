@@ -275,7 +275,11 @@ const post = async (query: string, body: FormData) => {
       error?: string
       transcript?: string
       commands?: unknown
-      meta?: { sttMs: number; llmMs: number; stt: string; llm: string; promptChars?: number }
+      meta?: {
+      sttMs: number; llmMs: number; stt: string; llm: string
+      promptChars?: number
+      usage?: { in: number; out: number; cached: number }
+    }
     }
     if (res.status === 429 && attempt < RETRY_MS.length) {
       const wait = RETRY_MS[attempt]
@@ -374,7 +378,8 @@ if (runnable.length === 0) {
  * ------------------------------------------------------------------ */
 
 console.log('=== extraction arms ===')
-const totals = new Map(ARMS.map((a) => [a, { hit: 0, fail: 0, ms: [] as number[] }]))
+const totals = new Map(ARMS.map((a) => [a,
+  { hit: 0, fail: 0, ms: [] as number[], tin: 0, tout: 0, tcached: 0 }]))
 let promptChars: number | null = null
 
 for (const fx of runnable) {
@@ -403,6 +408,15 @@ for (const fx of runnable) {
       const ms = d.meta?.llmMs ?? 0
       if (ok) t.hit += 1
       t.ms.push(ms)
+      // Measured, not estimated. This request is input-dominated — a ~1700
+      // token system prompt against a two-command reply — so which arm is
+      // cheaper depends on the split, and a reasoning model's thinking is
+      // billed as output.
+      if (d.meta?.usage) {
+        t.tin += d.meta.usage.in
+        t.tout += d.meta.usage.out
+        t.tcached += d.meta.usage.cached
+      }
       // Rejections are shown even on an OK: an arm that produced the right
       // commands PLUS an unscoreable one got the answer right and would still
       // put a ⚠️ on the player's confirmation card.
@@ -438,6 +452,13 @@ for (const [name, t] of totals) {
   // attempted clip counts against one or the other. `median` can only be
   // computed from calls that returned, so it states its own denominator rather
   // than implying it covers every clip.
+  const n = Math.max(1, t.ms.length)
+  // Per-call averages rather than run totals: a run narrowed with
+  // VOICE_BENCH_ONLY would otherwise look cheap because it did less.
+  const tok = t.tin
+    ? `\tavg ${Math.round(t.tin / n)} in + ${Math.round(t.tout / n)} out`
+      + (t.tcached ? ` (${Math.round(t.tcached / n)} cached)` : '')
+    : ''
   console.log(`${name}\tmatch=${t.hit}/${runnable.length}\tfail=${t.fail}/${runnable.length}\t`
-    + `median=${median(t.ms)}ms (n=${t.ms.length}/${runnable.length})\tinput=${INPUT}`)
+    + `median=${median(t.ms)}ms (n=${t.ms.length}/${runnable.length})${tok}\tinput=${INPUT}`)
 }

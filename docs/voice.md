@@ -827,6 +827,44 @@ extraction task is the obvious guess, and the obvious guess is exactly what a
 bench is for — production keeps the model's own default until there is a
 measurement.
 
+### What a call actually costs, and which cheaper models could take it
+
+The request is **input-dominated**: the system prompt is ~1714 tokens for a
+full-expansion Russian context and the reply is a couple of commands. So the
+input rate is what decides the bill, not the headline model size — and a
+reasoning model's thinking is billed as *output*, which is why `meta.usage`
+reports `in` / `out` / `cached` from the provider rather than being estimated.
+The bench prints per-call averages for each arm.
+
+Priced against production (`gpt-oss-20b`, $0.200/M in, $0.300/M out):
+
+| model | $/M in | $/M out | why not |
+|---|---|---|---|
+| `granite-4.0-h-micro` | 0.017 | 0.112 | legacy `AiTextGenerationInput`; absent from Cloudflare's JSON-mode list; micro-class against 1714 tokens of rules; Russian not documented |
+| `llama-3.2-1b-instruct` | 0.027 | 0.201 | the same, more so |
+| `llama-3.2-3b-instruct` | 0.051 | 0.335 | the same; Llama 3.2 does not list Russian |
+| `qwen3-30b-a3b-fp8` | 0.051 | 0.335 | **4× cheaper on input**, but 9701ms live and no thinking switch exists |
+| **`glm-4.7-flash`** | **0.060** | 0.400 | **already an arm** — 3.3× cheaper input |
+| `gemma-4-26b-a4b-it` | 0.100 | 0.300 | benched 4/14 with two 504s |
+| `llama-3.1-8b-instruct-fp8` | 0.152 | 0.287 | legacy shape; Russian not official |
+| `llama-4-scout`, `llama-3.3-70b`, `mistral-small-3.1`, `gpt-oss-120b`, `glm-5.2` | 0.27–1.40 | — | all dearer than production |
+
+Three filters knock out nearly everything below `glm-flash`: **Russian**, which
+Llama 3.1/3.2 do not officially support and Granite does not document;
+**structured output**, since Cloudflare's JSON-mode page lists nine models and
+none of the cheap ones are among them; and **capacity**, because 1714 tokens of
+per-kind field tables and eight behavioural rules is not a 1–3B workload.
+
+So the cheapest genuinely viable option is one already in the bench. The larger
+lever is not the model at all — it is the prompt, which is billed on **every**
+command and is the same text all game.
+
+**Prompt caching does not help the bill here.** Workers AI does prefix-cache by
+default for some models, and `AiOptions.extraHeaders` could carry the
+`x-session-affinity` header that raises the hit rate — but neither
+`gpt-oss-20b` nor `glm-4.7-flash` lists a discounted cached-input price
+(`glm-5.2` and the Kimi models do). It would buy latency, not money.
+
 ### Both sides go through `normalizeCommands`
 
 The bench compares **what the app would do** — which score it applies to whom —
