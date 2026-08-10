@@ -5,10 +5,20 @@ import type { ScoreDescriptor } from '../types'
 
 const EXPANSION_IDS = new Set<ExpansionId>(EXPANSIONS.map((e) => e.id))
 
-/** One legal descriptor per scoring kind. TypeScript enforces that each value
- *  is a real member of the ScoreDescriptor union, so a misspelled or missing
- *  property fails the BUILD; the assertion below then pins VOICE_KINDS to the
- *  same shape, so the table cannot drift from the descriptor it feeds. */
+/** One legal descriptor per scoring kind. The `satisfies
+ *  Record<Exclude<VoiceKind, 'token'>, ScoreDescriptor>` below is a type-only
+ *  annotation — it does NOT fail the build if a property is misspelled or
+ *  missing: `tsconfig.app.json` excludes `src/**\/*.test.ts` and no tsconfig
+ *  includes test files, so `tsc -b` never type-checks this file at all
+ *  (verified by hand: misspelling a key here still leaves `npm run build`
+ *  exiting 0). What actually catches a typo is the RUNTIME assertion below
+ *  ('pins every scoring kind to the exact fields its ScoreDescriptor
+ *  carries'), which compares `Object.keys(sample)` against
+ *  `VOICE_KINDS[kind].fields` and fails the *test* on any mismatch —
+ *  `satisfies` here only sharpens editor autocomplete while writing this
+ *  file. The genuine build-level guard is `VOICE_KINDS`'s own declared type,
+ *  `Record<VoiceKind, VoiceKindSpec>` in fields.ts: that IS type-checked by
+ *  `tsc -b`, so a missing `VoiceKind` entry (or an extra one) fails the build. */
 const SAMPLES = {
   road: { kind: 'road', tiles: 3, completed: true, inn: false, magic: 'none' },
   city: { kind: 'city', tiles: 3, pennants: 1, completed: true, cathedral: false, magic: 'none' },
