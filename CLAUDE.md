@@ -293,9 +293,20 @@ branch — the bench's default base is the deployed production Worker, where
 thirteen Russian utterances, one per regression this feature has actually hit,
 each carrying a `guards` line printed beside a MISS. `src/voice/fixtures.test.ts`
 validates every row against the real `normalizeCommands` on each `test:run`, so
-a typo in the key fails there rather than three arms deep into a paid run.
-Recordings live in `fixtures/audio/<clip>.<ext>` (basename resolution — any
-container) and are **gitignored**: real voices, never committed.
+a typo in the key fails there rather than deep into a paid run. Recordings live
+in `fixtures/audio/<clip>.<ext>` (basename resolution — any container) and are
+**gitignored**: real voices, never committed.
+
+**The bench compares the EXTRACTION step, not STT.** `?llm=<arm>` picks from
+the `LLM_ARMS` allow-list in `src/server/voice.ts` (`20b-low` is production;
+also `20b-low-t0`, `20b-medium`, `20b-high`, `120b-low`, `120b-medium` — all
+`@cf/openai/gpt-oss-*`, the only models here taking both
+`ChatCompletionsMessagesInput` and the OpenAI-style `response_format`
+envelope). `?llm=off` transcribes and stops, and a `text=` form field replaces
+`audio` to skip STT entirely — together they let the bench buy each clip's
+transcript once and then vary only the parser. The STT arms are gone: Deepgram
+refuses `keyterm` for `language=ru`, which settled that choice by refusal.
+A run trips `VOICE_LIMITER` (30/60s per IP), so the script backs off on 429.
 
 **Still unverified** (see `docs/voice.md` for the full list): no audio clips
 have been recorded yet, so nothing the bench measures is measured, and three

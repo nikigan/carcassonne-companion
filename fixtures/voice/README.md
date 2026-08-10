@@ -30,10 +30,6 @@ Two things worth doing deliberately:
 
 ## Running
 
-The bench posts to `/api/voice` on whatever host `VOICE_BENCH_URL` names, three
-ways per clip (nova-3 with and without vocabulary, whisper with). It prints the
-base and the call count before the first request.
-
 ```bash
 npm run dev                                                # terminal 1
 VOICE_BENCH_URL=http://localhost:5173 npm run voice:bench  # terminal 2
@@ -45,8 +41,52 @@ clip would fail identically. `env.AI.run` has no local emulation either way: it
 reaches the real account from `wrangler dev` exactly as it does in production,
 so a local run still costs real neurons. What it saves is the deploy.
 
-A run is 13 clips × 3 arms = **39 live calls**, each one an STT model plus an
-LLM. Missing or unrecognised clips are reported *before* the first call.
+### What it compares
+
+**The extraction step** — the model that turns a transcript into commands. STT
+is held fixed at Whisper and is no longer an arm: Deepgram refuses `keyterm` for
+`language=ru`, which leaves nova-3 running this app's second language with no
+vocabulary biasing at all, so that comparison was settled by a refusal.
+
+Two phases, because mixing STT and parsing makes both answers worse:
+
+1. **Transcribe once.** Each clip goes through `?stt=whisper&llm=off` — which
+   returns the transcript and skips the parsing leg — and the result is cached
+   in `fixtures/audio/.transcripts.json`. Re-runs cost nothing here unless a
+   recording changes (the cache is keyed on filename and byte length;
+   `VOICE_BENCH_RETRANSCRIBE=1` forces it).
+2. **Every arm parses that same text**, posted as `text=` instead of audio. So a
+   difference between arms is the model, not a coin flip in STT — and a prompt
+   change costs only the parsing leg to re-measure.
+
+Default arms, overridable with `VOICE_BENCH_ARMS=a,b,c`:
+
+| arm | |
+| --- | --- |
+| `20b-low` | **production** — gpt-oss-20b, `reasoning_effort: low` |
+| `20b-low-t0` | same, `temperature: 0` — does pinning it help an extraction task? |
+| `20b-medium` | does the cheap effort setting cost accuracy on semantic matching? |
+| `120b-low` | the bigger sibling, same API shape |
+
+Also allow-listed: `20b-high`, `120b-medium`. The list lives in `LLM_ARMS` in
+`src/server/voice.ts`, and an unknown key comes back as a 400 naming the real
+ones — a typo must never silently run production settings and report a tie.
+
+Only `@cf/openai/gpt-oss-*` are arms because they are the only models on this
+account taking both `ChatCompletionsMessagesInput` and the OpenAI-style
+`response_format` envelope, so an arm is a parameter set rather than a second
+code path. Qwen3 has its own legacy input type and was already rejected at
+9701ms live.
+
+### Cost and pacing
+
+First run: 13 STT + 13 × 4 LLM = **65 calls**. Subsequent runs: 52, since the
+transcripts are cached. Missing or unrecognised clips are reported *before* the
+first call.
+
+`VOICE_LIMITER` allows 30 requests per 60s per IP, so a run trips its own
+guardrail around call 31. The bench backs off and retries on a 429 rather than
+counting it as a failure — expect a run to pause a few times.
 
 ## Writing a fixture
 

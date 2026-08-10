@@ -682,30 +682,58 @@ local run bills exactly like a production one. While `/api/voice` lives on a
 branch this is the *only* way to run it: the default base is the deployed
 production Worker, where the endpoint does not exist.
 
-`npm run voice:bench` posts each fixture clip **three** ways:
+### It compares the extraction step, not the STT provider
 
-| Arm | Query |
+The design planned a three-way STT comparison (nova-3 ±vocabulary, whisper).
+**That question was settled by a refusal, not by the bench**: Deepgram rejects
+`keyterm` for `language=ru`, so nova-3 runs this app's second language with no
+vocabulary biasing at all, and Whisper — which takes the vocabulary through
+`initial_prompt` — is the default. Benchmarking the arm that cannot use the
+vocabulary against the arm that can, on Russian, measures a decision already
+made.
+
+So the arms are now **extraction** arms, and STT is held fixed. Two phases,
+because mixing the two makes both answers worse:
+
+1. Each clip is transcribed **once** with `?stt=whisper&llm=off` and cached in
+   `fixtures/audio/.transcripts.json`, keyed on the recording's filename and
+   byte length.
+2. Every arm parses that same cached text, posted as `text=` instead of audio.
+
+Identical input across arms, so a difference is the model rather than a coin
+flip in STT — and a prompt change costs only the parsing leg to re-measure,
+which matters when the prompt is what keeps changing.
+
+| Arm | |
 |---|---|
-| `nova-3 +vocab` | `?stt=nova3` |
-| `nova-3 -vocab` | `?stt=nova3&vocab=off` |
-| `whisper +vocab` | `?stt=whisper` |
+| `20b-low` | **production**: gpt-oss-20b, `reasoning_effort: low` |
+| `20b-low-t0` | same + `temperature: 0` |
+| `20b-medium` | is `low` costing accuracy on the semantic matching the prompt now asks for? |
+| `120b-low` | the bigger sibling |
 
-For each response it checks structural correctness (`matches`, order-
-insensitive on **two** axes — which order several commands come back in, and
-which order several players are named *within* one command — so a
-semantically identical reorder is never scored as wrong), word error rate
-against the fixture's `said` text (normalized for case/punctuation before
-comparing, so Nova-3's `smart_format` punctuation doesn't get charged as a
-transcription error Whisper wasn't exposed to), and latency (`sttMs +
-llmMs`).
+`LLM_ARMS` in `src/server/voice.ts` is an **allow-list**, because `/api/voice`
+is open and unauthenticated and a pass-through `?llm=` would make it a proxy
+for every model on the account. An unknown key is a 400 naming the real ones —
+a typo that silently ran production settings would have the bench compare a
+model against itself and report it as a tie. Only `@cf/openai/gpt-oss-*` are
+arms: they are the only models here taking both `ChatCompletionsMessagesInput`
+and the OpenAI-style `response_format` envelope, so an arm is a parameter set
+rather than a second code path.
 
-**The `-vocab` arm is not a completeness check — it's there to let the bench
-disprove the vocabulary layer.** If `nova-3 +vocab` and `nova-3 -vocab` score
-the same on the Russian fixtures, `terms.ts` and `vocabulary.ts` are
-unjustified complexity riding along for no measured benefit, and the design's
-own *Risks* section says as much: they should be deleted, not quietly kept
-"just in case." The bench exists to make that call with evidence rather than
-assumption — including the possibility of a null result.
+`temperature` is an arm rather than a decision. Pinning it to 0 for a pure
+extraction task is the obvious guess, and the obvious guess is exactly what a
+bench is for — production keeps the model's own default until there is a
+measurement.
+
+Each reply is checked for structural correctness (`matches`, order-insensitive
+on **two** axes — which order several commands come back in, and which order
+several players are named *within* one command — so a semantically identical
+reorder is never scored as wrong) and latency. Word error rate is reported once
+per clip in phase 1, where it belongs now that every arm shares one transcript.
+
+**A run trips this app's own rate limiter.** `VOICE_LIMITER` allows 30 requests
+per 60s per IP and a first run is 65 calls, so the bench backs off and retries
+on a 429 rather than recording the guardrail as a model failure.
 
 Two real bugs were found in the plan's own reference bench code during
 review (not merely inherited assumptions, but bugs that would have biased the

@@ -1,13 +1,25 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 
-// Posts each clip in `fixtures/voice/expected.json` to `/api/voice` three ways
-// and prints a per-clip and per-arm comparison. This is the evidence the design
-// deferred the STT choice to — see Task 13 of the plan.
+// Compares the EXTRACTION step — the model that turns a transcript into
+// commands — over the fixtures in `fixtures/voice/expected.json`.
 //
-// Runs against ANY host serving the Worker, including a local one:
+//   npm run dev                                                # terminal 1
+//   VOICE_BENCH_URL=http://localhost:5173 npm run voice:bench  # terminal 2
 //
-//   npm run dev                                            # terminal 1
-//   VOICE_BENCH_URL=http://localhost:5173 npm run voice:bench   # terminal 2
+// Two phases, because STT and parsing are separate questions and mixing them
+// makes both answers worse:
+//
+//   1. Each clip is transcribed ONCE with `?stt=whisper&llm=off` and the
+//      transcript is cached next to the audio. Nothing here re-runs unless the
+//      recording changes.
+//   2. Every arm parses that same cached text. Identical input across arms, so
+//      a difference in the results is the model and not a coin flip in STT —
+//      and a prompt change costs only the parsing leg to re-measure.
+//
+// STT provider choice is deliberately NOT an arm any more. Deepgram refuses
+// `keyterm` for `language=ru`, which leaves nova-3 running this app's second
+// language with no vocabulary biasing at all, so the three-way STT comparison
+// the design planned has already been settled by a refusal: Whisper.
 //
 // `env.AI.run` has no local emulation — it reaches the real account from
 // `wrangler dev` exactly as it does in production — so a local run still costs
@@ -16,13 +28,18 @@ import { readFile, readdir } from 'node:fs/promises'
 // production Worker, and it will 404 until the branch ships. Deliberately not
 // wired into `test:run`.
 const BASE = process.env.VOICE_BENCH_URL ?? 'https://carcassonne.gankin.xyz'
-const ARMS = [
-  { name: 'nova-3 +vocab', q: '?stt=nova3' },
-  { name: 'nova-3 -vocab', q: '?stt=nova3&vocab=off' },
-  { name: 'whisper +vocab', q: '?stt=whisper' },
-]
+
+// Arm keys, resolved server-side by `LLM_ARMS` in `src/server/voice.ts` — an
+// allow-list there, so a typo comes back as a 400 listing the real ones rather
+// than silently running production settings and reporting a tie.
+// `20b-low` is production and belongs in every run as the baseline.
+const ARMS = (process.env.VOICE_BENCH_ARMS ?? '20b-low,20b-low-t0,20b-medium,120b-low')
+  .split(',').map((a) => a.trim()).filter(Boolean)
 
 const AUDIO_DIR = 'fixtures/audio'
+// Inside the gitignored audio directory on purpose: it is derived from those
+// recordings and is just as much a copy of someone's voice.
+const CACHE = `${AUDIO_DIR}/.transcripts.json`
 
 /**
  * The container each extension declares. `new Blob([bytes])` has an EMPTY
@@ -107,26 +124,15 @@ const matches = (got: unknown, want: Record<string, unknown>[], endgame: boolean
   return got.map(key).sort().join('|') === want.map(key).sort().join('|')
 }
 
-/** Lowercases and strips punctuation before tokenizing. Nova-3's
- *  `smart_format` capitalizes and punctuates its transcript; `said` in the
- *  fixture is plain text. Comparing them without normalizing would charge an
- *  arm word-error for punctuation and casing it never actually got wrong —
- *  e.g. a trailing period turns a perfectly-heard last word into a
- *  substitution. `filter(Boolean)` also drops punctuation-only tokens
- *  (`'...'.split(/\s+/)` keeps `'...'` as one "word"), which matters for a
- *  provider that hallucinates filler onto silence instead of returning
- *  nothing. */
 /**
- * Spelled-out numbers folded to digits, because the ARMS DISAGREE ABOUT THIS BY
- * DESIGN: nova-3 runs with `numerals: true` and hands back «4», Whisper has no
- * equivalent and hands back «четыре». Whichever way `said` is written, one arm
- * would be charged a substitution on nearly every fixture for a transcription
- * that was perfectly correct — and WER is one of the two numbers this bench
- * exists to compare the arms on.
+ * Spelled-out numbers folded to digits. Whisper has no `numerals` equivalent
+ * and returns «четыре» where Deepgram would have returned «4», so `said` can be
+ * written either way without charging a substitution for a transcription that
+ * was perfectly correct — and this stays right if an STT arm ever comes back.
  *
  * Only the forms these fixtures actually use, oblique cases included. A word
- * that is missing simply compares as itself, exactly as before, so the failure
- * mode of an incomplete table is the old behaviour rather than a wrong one.
+ * that is missing simply compares as itself, so an incomplete table degrades to
+ * the old behaviour rather than a wrong one.
  */
 const NUMERALS: Record<string, string> = {
   один: '1', одна: '1', одну: '1', одного: '1', one: '1',
@@ -141,6 +147,11 @@ const NUMERALS: Record<string, string> = {
   десять: '10', десяти: '10', десятью: '10', ten: '10',
 }
 
+/** Lowercases and strips punctuation before tokenizing, so a transcript that
+ *  capitalizes and punctuates is not charged word-error for either. `filter`
+ *  also drops punctuation-only tokens (`'...'.split(/\s+/)` keeps `'...'` as
+ *  one "word"), which matters for a provider that hallucinates filler onto
+ *  silence instead of returning nothing. */
 const words = (s: string): string[] =>
   s
     .toLowerCase()
@@ -188,44 +199,141 @@ if (missing.length || unplayable.length) {
   process.exit(1)
 }
 
-// Named up front: every arm below bills real Workers AI, and `BASE` silently
+// Named up front: every call below bills real Workers AI, and `BASE` silently
 // defaulting to a host where `/api/voice` does not exist yet is the one way to
 // get a full run of identical failures.
-console.log(`${fixtures.length} clips × ${ARMS.length} arms → ${BASE}/api/voice\n`)
+console.log(`${fixtures.length} clips × ${ARMS.length} arms → ${BASE}/api/voice`)
+console.log(`arms: ${ARMS.join(', ')}\n`)
 
-const totals = new Map(ARMS.map((a) => [a.name, { hit: 0, fail: 0, wer: [] as number[], ms: [] as number[] }]))
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/**
+ * A run is a burst — 13 transcripts plus one call per clip per arm — from a
+ * single IP, straight into `VOICE_LIMITER`'s 30 requests per 60 seconds. That
+ * guardrail exists to stop a stray script spending GPU, and the bench IS the
+ * stray script; without backing off it would rate-limit itself somewhere in
+ * the second arm and report the guardrail as a model failure.
+ *
+ * So a 429 waits and retries rather than counting against anything. Escalating,
+ * because the window is 60 seconds wide and a fixed short delay would just
+ * spend the retries without ever clearing it.
+ */
+const RETRY_MS = [2_000, 5_000, 10_000, 20_000, 40_000]
+
+const post = async (query: string, body: FormData) => {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${BASE}/api/voice${query}`, { method: 'POST', body })
+    const d = await res.json().catch(() => ({})) as {
+      error?: string
+      transcript?: string
+      commands?: unknown
+      meta?: { sttMs: number; llmMs: number; stt: string; llm: string }
+    }
+    if (res.status === 429 && attempt < RETRY_MS.length) {
+      const wait = RETRY_MS[attempt]
+      console.log(`  ↳ rate limited, waiting ${wait / 1000}s`)
+      await sleep(wait)
+      continue
+    }
+    // The body carries the Worker's own reason (`unknown llm`, `rate limited`,
+    // `stt failed`); a bare status code would send you to the logs for
+    // something already in your hand.
+    if (!res.ok) throw new Error(`HTTP ${res.status}${d.error ? ` ${d.error}` : ''}`)
+    return d
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Phase 1 — transcribe once, cache, never again
+ * ------------------------------------------------------------------ */
+
+interface Cached { file: string; size: number; transcript: string; sttMs: number }
+
+// Keyed by clip, invalidated by the recording's own filename and byte length:
+// re-record a clip and it is transcribed again, leave it alone and it never
+// costs a second call. `VOICE_BENCH_RETRANSCRIBE=1` forces the issue.
+const cache = JSON.parse(await readFile(CACHE, 'utf8').catch(() => '{}')) as Record<string, Cached>
+const force = process.env.VOICE_BENCH_RETRANSCRIBE === '1'
+
+console.log('=== transcripts (whisper) ===')
+const transcripts = new Map<string, string>()
 for (const fx of fixtures) {
-  for (const arm of ARMS) {
-    const t = totals.get(arm.name)!
-    // Everything below — reading the clip, the request, and the response —
-    // can fail independently (a missing/renamed clip, a dropped connection,
-    // a non-2xx status, a malformed body) and none of it should crash the
-    // process: a run's whole point is the calls already paid for on earlier
-    // clips, and losing that to one bad clip near the end is worse than a
-    // recorded failure. `fail` is counted and printed per arm rather than
-    // swallowed, precisely because a silent skip would make an arm look
-    // healthier than it was.
-    try {
-      const file = clipFor(fx.clip)!
+  const file = clipFor(fx.clip)!
+  const bytes = await readFile(`${AUDIO_DIR}/${file}`)
+  const hit = cache[fx.clip]
+  let entry: Cached
+  try {
+    if (!force && hit && hit.file === file && hit.size === bytes.length) {
+      entry = hit
+    } else {
       const form = new FormData()
-      form.append(
-        'audio',
-        new Blob([await readFile(`${AUDIO_DIR}/${file}`)], { type: MIME[extOf(file)] }),
-        file,
-      )
+      form.append('audio', new Blob([bytes], { type: MIME[extOf(file)] }), file)
       form.append('context', JSON.stringify(fx.context))
-      const res = await fetch(`${BASE}/api/voice${arm.q}`, { method: 'POST', body: form })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const d = await res.json() as {
-        transcript: string; commands: unknown; meta: { sttMs: number; llmMs: number }
-      }
+      // `llm=off` returns the transcript and skips the parsing leg — the point
+      // being to buy each clip's text exactly once.
+      const d = await post('?stt=whisper&llm=off', form)
+      entry = { file, size: bytes.length, transcript: d.transcript ?? '', sttMs: d.meta?.sttMs ?? 0 }
+      cache[fx.clip] = entry
+      // Written per clip, not once at the end: a run interrupted on clip 9
+      // must not throw away the eight transcripts already paid for.
+      await writeFile(CACHE, JSON.stringify(cache, null, 2))
+    }
+  } catch (err) {
+    console.log(`${fx.clip}\tSTT FAIL\t${err instanceof Error ? err.message : String(err)}`)
+    continue
+  }
+  // An empty transcript is NOT a clip that can be handed to the arms. Every
+  // arm would parse "" and return [], which is a false OK for ru-11 (whose
+  // expectation is an empty array) and a meaningless MISS for the rest.
+  if (!entry.transcript.trim()) {
+    console.log(`${fx.clip}\tEMPTY\tnothing transcribed — excluded from the arms`)
+    continue
+  }
+  transcripts.set(fx.clip, entry.transcript)
+  const e = wer(fx.said, entry.transcript)
+  console.log(`${fx.clip}\twer=${e.toFixed(2)}\t${entry.sttMs}ms${hit && !force ? ' (cached)' : ''}\t«${entry.transcript}»`)
+  // A transcript this wrong makes every arm's result meaningless for this clip
+  // — they are all parsing the same wrong words. Said out loud rather than
+  // left for someone to notice in the WER column.
+  if (e > 0.4) console.log(`  ↳ said:   «${fx.said}»`)
+}
+
+// Everything downstream is measured over the clips that actually produced
+// text, and says so — an arm scored out of 13 when only 9 were parseable
+// would read as a much worse model than it is.
+const runnable = fixtures.filter((f) => transcripts.has(f.clip))
+const wers = runnable.map((f) => wer(f.said, transcripts.get(f.clip)!))
+if (runnable.length === 0) {
+  console.error('\nNo clip produced a transcript — nothing to compare. Check the base URL and the audio containers.')
+  process.exit(1)
+}
+console.log(`\n${runnable.length}/${fixtures.length} clips transcribed`
+  + `  median wer=${median(wers).toFixed(3)}  worst=${Math.max(...wers).toFixed(3)}\n`)
+
+/* ------------------------------------------------------------------ *
+ * Phase 2 — every arm parses the identical text
+ * ------------------------------------------------------------------ */
+
+console.log('=== extraction arms ===')
+const totals = new Map(ARMS.map((a) => [a, { hit: 0, fail: 0, ms: [] as number[] }]))
+
+for (const fx of runnable) {
+  for (const arm of ARMS) {
+    const t = totals.get(arm)!
+    // A dropped connection, a rate-limit, a 502 from upstream: none of it may
+    // crash the process, because a run's whole point is the calls already paid
+    // for on earlier clips. `fail` is counted and printed per arm rather than
+    // swallowed — a silent skip would make an arm look healthier than it was.
+    try {
+      const form = new FormData()
+      form.append('text', transcripts.get(fx.clip) ?? '')
+      form.append('context', JSON.stringify(fx.context))
+      const d = await post(`?llm=${encodeURIComponent(arm)}`, form)
       const ok = matches(d.commands, fx.expect, Boolean(fx.context.endgame))
-      const e = wer(fx.said, d.transcript)
-      const ms = d.meta.sttMs + d.meta.llmMs
+      const ms = d.meta?.llmMs ?? 0
       if (ok) t.hit += 1
-      t.wer.push(e); t.ms.push(ms)
-      console.log(`${fx.clip}\t${arm.name}\t${ok ? 'OK ' : 'MISS'}\twer=${e.toFixed(2)}\t${ms}ms\t«${d.transcript}»`)
+      t.ms.push(ms)
+      console.log(`${fx.clip}\t${arm}\t${ok ? 'OK ' : 'MISS'}\t${ms}ms`)
       // A MISS is only actionable next to what was expected and why the
       // fixture exists — otherwise it is a clip number and a shrug.
       if (!ok) {
@@ -234,30 +342,24 @@ for (const fx of fixtures) {
         console.log(`  ↳ got:    ${JSON.stringify(d.commands)}`)
       }
     } catch (err) {
-      // A failed call cannot report a WER or a latency — there is no
-      // transcript and no `meta` to measure — so it is counted here and
-      // left out of `t.wer`/`t.ms` rather than recorded as a 0, which would
-      // silently flatter whichever arm fails the most. It DOES still count
-      // against `match`, below: a call that never returned a usable answer
-      // did not get this clip right, and folding failures into "not a
-      // match" (same denominator as everything else, `fixtures.length`) is
-      // the reading that can't be gamed by an arm that fails on its hardest
-      // clips instead of attempting and missing them.
+      // A failed call has no latency to report, so it is left out of `t.ms`
+      // rather than recorded as a 0, which would flatter whichever arm fails
+      // most. It still counts against `match`: a call that never returned a
+      // usable answer did not get this clip right, and folding failures into
+      // "not a match" over the same denominator is the reading that cannot be
+      // gamed by an arm failing on its hardest clips instead of missing them.
       t.fail += 1
-      console.log(`${fx.clip}\t${arm.name}\tFAIL\t${err instanceof Error ? err.message : String(err)}`)
+      console.log(`${fx.clip}\t${arm}\tFAIL\t${err instanceof Error ? err.message : String(err)}`)
     }
   }
 }
 
 console.log('\n=== totals ===')
 for (const [name, t] of totals) {
-  const avgWer = t.wer.reduce((a, b) => a + b, 0) / Math.max(1, t.wer.length)
   // `match` and `fail` share the fixture count as their denominator — every
-  // attempted clip counts against one or the other. `wer` and `median` can
-  // only be computed from calls that actually returned a transcript, so
-  // each states its own (possibly smaller) denominator rather than implying
-  // it covers every clip the way a bare number would.
-  console.log(`${name}\tmatch=${t.hit}/${fixtures.length}\tfail=${t.fail}/${fixtures.length}\t` +
-    `wer=${avgWer.toFixed(3)} (n=${t.wer.length}/${fixtures.length})\t` +
-    `median=${median(t.ms)}ms (n=${t.ms.length}/${fixtures.length})`)
+  // attempted clip counts against one or the other. `median` can only be
+  // computed from calls that returned, so it states its own denominator rather
+  // than implying it covers every clip.
+  console.log(`${name}\tmatch=${t.hit}/${runnable.length}\tfail=${t.fail}/${runnable.length}\t`
+    + `median=${median(t.ms)}ms (n=${t.ms.length}/${runnable.length})`)
 }

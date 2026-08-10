@@ -18,14 +18,53 @@ const MAX_AUDIO_BYTES = 1_000_000
  *  confirmed against a live call whether it actually cancels the upstream
  *  HTTP request server-side, or only makes the binding stop waiting on it. */
 const UPSTREAM_TIMEOUT_MS = 10_000
-/** Swapped from `@cf/qwen/qwen3-30b-a3b-fp8`, which took 9701ms on a live
- *  one-command utterance — 299ms inside UPSTREAM_TIMEOUT_MS, i.e. a coin flip
- *  away from a 504 on every request. Both are reasoning models, but gpt-oss
- *  is OpenAI-compatible: it exposes `reasoning_effort`, so the thinking that
- *  cost Qwen those seconds can be turned down, and it keeps its reasoning out
- *  of `choices[0].message.content` rather than risking the `<think>` leak
- *  Qwen was flagged for. */
-const LLM_MODEL = '@cf/openai/gpt-oss-20b'
+/** A transcript handed over instead of audio (`text=` on the form) is capped
+ *  well above anything a 15-second clip produces. It exists for the bench, and
+ *  the endpoint is open, so it gets a bound like everything else. */
+const MAX_TEXT_CHARS = 1_000
+
+/**
+ * The extraction arms `?llm=` may select. An ALLOW-LIST, not a pass-through
+ * model name: `/api/voice` is open and unauthenticated, and a raw `?llm=`
+ * would make it a proxy for every model on the account.
+ *
+ * All of them share ONE request shape. `@cf/openai/gpt-oss-*` are the only
+ * models here that take `ChatCompletionsMessagesInput` *and* the OpenAI-style
+ * `response_format` envelope, so an arm is a set of parameters rather than a
+ * second code path — confirmed against the generated `worker-configuration.d.ts`,
+ * where `reasoning_effort` is `"low" | "medium" | "high" | null`. Qwen3 has its
+ * own legacy input type, so adding it would mean shaping the request per model;
+ * it was already rejected at 9701ms live, 299ms inside UPSTREAM_TIMEOUT_MS.
+ *
+ * Swapped to gpt-oss from `@cf/qwen/qwen3-30b-a3b-fp8` for exactly that: both
+ * are reasoning models, but gpt-oss exposes `reasoning_effort`, so the thinking
+ * that cost Qwen those seconds can be turned down, and it keeps its reasoning
+ * out of `choices[0].message.content` rather than risking the `<think>` leak.
+ *
+ * `DEFAULT_ARM` is production. Changing it changes what the app does, not just
+ * what the bench measures.
+ */
+interface LlmArm {
+  model: '@cf/openai/gpt-oss-20b' | '@cf/openai/gpt-oss-120b'
+  reasoning_effort: 'low' | 'medium' | 'high'
+  /** Left unset on the production arm, so it keeps whatever the model
+   *  defaults to (0.6). Whether pinning it to 0 helps an extraction task is a
+   *  question for the bench, not an assumption to bake in. */
+  temperature?: number
+}
+const LLM_ARMS: Record<string, LlmArm> = {
+  '20b-low': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low' },
+  '20b-low-t0': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low', temperature: 0 },
+  '20b-medium': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'medium' },
+  '20b-high': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'high' },
+  '120b-low': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'low' },
+  '120b-medium': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'medium' },
+}
+const DEFAULT_ARM = '20b-low'
+/** `?llm=off` transcribes and stops. The bench uses it to buy each clip's
+ *  transcript exactly once and then compare arms over that same text, so the
+ *  comparison measures the parsing step and not STT variance. */
+const LLM_OFF = 'off'
 /*
  * KEYTERM, as https://developers.deepgram.com/docs/keyterm describes it:
  * "To boost multiple separate keyterms, repeat the `keyterm` parameter so
@@ -205,16 +244,26 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   const { success } = await env.VOICE_LIMITER.limit({ key: ip })
   if (!success) return Response.json({ error: 'rate limited' }, { status: 429 })
 
-  let audio: Blob
+  // `audio` OR `text`, never both required. A caller that already has the
+  // transcript skips the STT leg entirely — which is what lets the bench hold
+  // the transcript fixed while it varies the model that parses it.
+  let audio: Blob | null = null
+  let given = ''
   let ctx: VoiceContext
   try {
     const form = await request.formData()
     const file = form.get('audio')
+    const text = form.get('text')
     const raw = form.get('context')
-    if (!(file instanceof Blob) || typeof raw !== 'string') {
+    if (typeof raw !== 'string') return Response.json({ error: 'bad request' }, { status: 400 })
+    if (typeof text === 'string' && text.trim()) {
+      if (text.length > MAX_TEXT_CHARS) return Response.json({ error: 'too large' }, { status: 413 })
+      given = text.trim()
+    } else if (file instanceof Blob) {
+      audio = file
+    } else {
       return Response.json({ error: 'bad request' }, { status: 400 })
     }
-    audio = file
     ctx = JSON.parse(raw) as VoiceContext
     if (!Array.isArray(ctx?.players) || ctx.players.length === 0) {
       return Response.json({ error: 'bad request' }, { status: 400 })
@@ -222,10 +271,18 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   } catch {
     return Response.json({ error: 'bad request' }, { status: 400 })
   }
-  if (audio.size > MAX_AUDIO_BYTES) return Response.json({ error: 'too large' }, { status: 413 })
+  if (audio && audio.size > MAX_AUDIO_BYTES) return Response.json({ error: 'too large' }, { status: 413 })
 
   const url = new URL(request.url)
   const provider = providerFor(url.searchParams.get('stt') ?? env.VOICE_STT)
+  const armKey = url.searchParams.get('llm') ?? DEFAULT_ARM
+  const arm = LLM_ARMS[armKey]
+  // Named explicitly rather than falling back to the default: an arm typo that
+  // silently ran production settings would make the bench compare a model
+  // against itself and report it as a win.
+  if (!arm && armKey !== LLM_OFF) {
+    return Response.json({ error: 'unknown llm', arms: Object.keys(LLM_ARMS) }, { status: 400 })
+  }
   // `vocab=off` is a bench-only escape hatch (Task 13): it answers whether the
   // vocabulary in `src/voice/vocabulary.ts` is earning its keep at all, by
   // giving the provider the same empty shape it would get if the vocabulary
@@ -234,34 +291,44 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     ? { terms: [], prompt: '' }
     : buildVocabulary(ctx)
 
-  const sttSignal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
-  const sttStart = Date.now()
-  let heard: Transcription
-  try {
-    heard = await provider.transcribe(env, audio, ctx, vocab, sttSignal)
-  } catch (e) {
-    // Everything needed to tell the plausible causes apart without another
-    // round trip: which provider, what container the phone actually produced
-    // (iOS Safari cannot emit Opus, so it sends audio/mp4), how big the clip
-    // and the keyterm string got, and whether this was a timeout rather than
-    // a refusal.
-    console.error('[voice] stt failed', JSON.stringify({
-      provider: provider.id,
-      contentType: audio.type || '(none)',
-      bytes: audio.size,
-      lang: ctx.lang,
-      terms: vocab.terms.length,
-      promptChars: vocab.prompt.length,
-      aborted: sttSignal.aborted,
-      error: describeError(e),
-    }))
-    return Response.json({ error: 'stt failed' }, { status: sttSignal.aborted ? 504 : 502 })
+  // `stt: 'given'` in the meta, so a bench arm can never be misread as having
+  // transcribed the clip itself.
+  const sttId = audio ? provider.id : 'given'
+  let heard: Transcription = { text: given, unsure: [] }
+  let sttMs = 0
+  if (audio) {
+    const sttSignal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+    const sttStart = Date.now()
+    try {
+      heard = await provider.transcribe(env, audio, ctx, vocab, sttSignal)
+    } catch (e) {
+      // Everything needed to tell the plausible causes apart without another
+      // round trip: which provider, what container the phone actually produced
+      // (iOS Safari cannot emit Opus, so it sends audio/mp4), how big the clip
+      // and the keyterm string got, and whether this was a timeout rather than
+      // a refusal.
+      console.error('[voice] stt failed', JSON.stringify({
+        provider: provider.id,
+        contentType: audio.type || '(none)',
+        bytes: audio.size,
+        lang: ctx.lang,
+        terms: vocab.terms.length,
+        promptChars: vocab.prompt.length,
+        aborted: sttSignal.aborted,
+        error: describeError(e),
+      }))
+      return Response.json({ error: 'stt failed' }, { status: sttSignal.aborted ? 504 : 502 })
+    }
+    sttMs = Date.now() - sttStart
   }
-  const sttMs = Date.now() - sttStart
   const transcript = heard.text
-  if (!transcript.trim()) {
+  if (!transcript.trim() || !arm) {
+    // Nothing heard, or `?llm=off` — either way there is no parsing leg to
+    // run. The transcript still comes back: buying it once is the whole point
+    // of `off`.
     return Response.json({
-      transcript: '', unsure: [], commands: [], meta: { stt: provider.id, sttMs, llmMs: 0 },
+      transcript, unsure: heard.unsure, commands: [],
+      meta: { stt: sttId, sttMs, llmMs: 0, llm: armKey },
     })
   }
 
@@ -274,7 +341,7 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   // different error labels below.
   let gotReply = false
   try {
-    const raw = await env.AI.run(LLM_MODEL, {
+    const raw = await env.AI.run(arm.model, {
       messages: [
         { role: 'system', content: buildSystemPrompt(ctx) },
         { role: 'user', content: transcript },
@@ -302,8 +369,10 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
       // The lever the swap was for. gpt-oss reasons before answering and
       // defaults to medium; this task is extraction, not deduction, so the
       // cheapest setting is the right one and it is what buys back the
-      // headroom under UPSTREAM_TIMEOUT_MS.
-      reasoning_effort: 'low',
+      // headroom under UPSTREAM_TIMEOUT_MS. Whether it also costs accuracy on
+      // the semantic matching the prompt now asks for is what the arms measure.
+      reasoning_effort: arm.reasoning_effort,
+      ...(arm.temperature === undefined ? {} : { temperature: arm.temperature }),
     }, { signal: llmSignal })
     gotReply = true
     // The generated output type is a union — chat completion, text
@@ -326,7 +395,8 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     // arrived but didn't parse — which is exactly how a leaked <think> block
     // from the reasoning model would present, so the message matters.
     console.error(`[voice] ${gotReply ? 'parse' : 'llm'} failed`, JSON.stringify({
-      model: LLM_MODEL,
+      model: arm.model,
+      arm: armKey,
       transcriptChars: transcript.length,
       aborted: llmSignal.aborted,
       error: describeError(e),
@@ -342,12 +412,12 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   // NOT the transcript: that is raw user speech, and `observability` ships
   // these logs off-box.
   console.log('[voice] ok', JSON.stringify({
-    stt: provider.id, sttMs, llmMs, commands,
+    stt: sttId, sttMs, llm: armKey, llmMs, commands,
   }))
   return Response.json({
     transcript,
     unsure: heard.unsure,
     commands,
-    meta: { stt: provider.id, sttMs, llmMs },
+    meta: { stt: sttId, sttMs, llmMs, llm: armKey },
   })
 }

@@ -219,3 +219,45 @@ only way to run it at all: `/api/voice` is on a branch, and the default base is
 production.
 
 303 tests (was 296).
+
+## Bench re-aimed at the extraction step (same session)
+
+"vocab is not working for nova-3, we already faced that / I want to compare llm
+parsing step, I'm okay with whisper stt for now." The three STT arms were
+measuring a decision already settled by Deepgram's `keyterm` refusal for
+`language=ru`.
+
+**`src/server/voice.ts`:**
+- `LLM_ARMS` allow-list + `?llm=<arm>`. `20b-low` is production; also
+  `20b-low-t0`, `20b-medium`, `20b-high`, `120b-low`, `120b-medium`. An
+  allow-list, not a pass-through model name — the endpoint is open. Unknown key
+  → 400 listing the real ones, so a typo can't silently run production and
+  report a tie. Only `@cf/openai/gpt-oss-*`: confirmed against the generated
+  `worker-configuration.d.ts` that they share `ChatCompletionsMessagesInput`
+  (`reasoning_effort: "low"|"medium"|"high"|null`, `temperature`, `seed`), while
+  Qwen3 has its own legacy input type.
+- `?llm=off` — transcribe and stop.
+- `text=` form field replaces `audio` (capped 1000 chars) — skips STT. `meta`
+  reports `stt: 'given'` and `llm: <arm>`.
+- `temperature` is an ARM, not a decision. Pinning it to 0 for extraction is the
+  obvious guess, and the obvious guess is what a bench is for.
+
+**`scripts/voice-bench.ts`:** two phases — transcribe once with
+`?stt=whisper&llm=off`, cache to `fixtures/audio/.transcripts.json` (keyed on
+filename + byte length, `VOICE_BENCH_RETRANSCRIBE=1` forces), then every arm
+parses that identical text. A prompt change now costs only the parsing leg.
+An empty transcript excludes the clip rather than being handed to the arms —
+every arm would return `[]`, a **false OK for ru-11**. Totals are stated over
+the clips that actually transcribed.
+
+**Rate limiter would have broken the first run.** 65 calls from one IP vs.
+`VOICE_LIMITER`'s 30/60s. Verified locally: 30× 200 then 429. Added escalating
+backoff (2/5/10/20/40s) — a 429 is our own guardrail, not a model failure —
+and verified it recovers (429 → 2s → 5s → 10s → 200).
+
+**Verified end-to-end for free** (no `env.AI.run` at all): `?llm=off` + `text=`
+returns `{"stt":"given","llmMs":0,"llm":"off"}`; `?llm=bogus` → 400 with the arm
+list; neither audio nor text → 400; 1100-char text → 413.
+
+Still unverified: the `text=` → LLM path itself (one billed call would settle
+it), and everything the bench measures, since no clips are recorded.
