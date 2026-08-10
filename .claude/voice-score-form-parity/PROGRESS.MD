@@ -137,3 +137,34 @@ still cacheable.
 
 **Not verified live** — no `/api/voice` call was made (billing). The next real
 utterance is the test.
+
+## Follow-up 3: an unlisted synonym still extracted nothing (same session)
+
+Live: «циркач» not recognised as the ringmaster. Same symptom as follow-up 2 —
+empty `commands`, "Не расслышал", no ⚠️ — one layer further in. Follow-up 2 gave
+the extraction model the term list; this is the term list *missing a word*.
+
+The ask was explicitly to fix it **without** enumerating synonyms, which is the
+right instinct: a word list is never finished, and every miss looks exactly like
+a failed recording.
+
+- `prompt.ts`: **`KIND_HINTS`** — one English sentence per kind saying what the
+  piece IS. Keyed by `VoiceKind`, so a missing entry is a `tsc -b` failure, not
+  a test (unlike `FIELD_HINTS`, which is keyed by template string).
+- Every line reformatted to `what it IS; e.g. "…", "…"` — `spoken as` → `e.g.`
+  at both levels, because the old wording read as the set of accepted inputs.
+- The intro now says it outright: EXAMPLES not a closed list, DECIDE BY MEANING,
+  and *where two kinds are close the rest of the sentence decides* — «циркач» is
+  genuinely ambiguous across circus/acrobats/ringmaster, so the noun can't settle
+  it and the definitions are what make the rest of the sentence usable.
+- The empty-array rule was the other exit: "names nothing scoreable" was being
+  read as "nothing I can name". Now it is ONLY for no-scoring utterances, and an
+  unfamiliar word means best-fit — justified in the prompt by the fact that every
+  command is confirmed on screen. `normalize.ts` is unchanged: inventing a
+  *magnitude* is still rejected, since a fabricated number looks right and a
+  guessed kind does not.
+
+296 tests (was 291). Prompt 4582 chars for a 3-expansion Russian context.
+Mutation-checked the `KIND_HINTS` guard by blanking `fairy` (fails as expected).
+
+**Not verified live** — no `/api/voice` call was made (billing).

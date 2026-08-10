@@ -355,11 +355,11 @@ of the vocabulary had done its job and the other half did not exist.
 `prompt.ts` now renders, per active kind:
 
 ```
-- ringmaster — spoken as "директор", "шпрехшталмейстер", "конферансье"
+- ringmaster — the ringmaster figure, the circus performer who runs the show, standing on his own tile; e.g. "директор", "шпрехшталмейстер", "конферансье"
     tiles (integer 1 to 20, required) — circus and acrobat tiles on or next to the ringmaster's own tile
 ```
 
-Two separate additions, for two separate hops:
+Three additions, for three separate hops:
 
 - **Spoken terms**, from the same `KIND_TERMS`/`FIELD_TERMS`/`TOKEN_TERMS` the
   STT vocabulary is built from, in the utterance's language. One table, so the
@@ -369,10 +369,60 @@ Two separate additions, for two separate hops:
 - **`FIELD_HINTS`**, an English gloss of what each field counts. A field *name*
   is not a definition — `tiles` means the road's length, the city's size, and
   the ringmaster's neighbours, and only the gloss separates them.
+- **`KIND_HINTS`**, the same for the kind itself — see below, and note that
+  `manual` and `token` have no `KIND_TERMS` entry at all, so before this they
+  reached the model as a bare identifier and nothing else.
 
 `prompt.test.ts` asserts `FIELD_HINTS` matches `VOICE_KINDS` key for key in both
 directions, so a new field cannot ship undescribed and a removed one cannot
-leave prose behind.
+leave prose behind. `KIND_HINTS` needs no such test: it is keyed by `VoiceKind`,
+so a missing entry is a `tsc -b` failure.
+
+### A term list is a sample of a language, not a set of accepted inputs
+
+The round above fixed the hop and left the shape wrong. `- ringmaster — spoken
+as "директор", …` reads as a lookup table, and a lookup table has a miss:
+«циркач» — an everyday Russian word for a circus performer that simply nobody
+had written down — matched nothing, and the model returned an empty command
+list. Same symptom as before, one layer further in.
+
+Enumerating synonyms loses by construction. Every language has more ways to name
+a thing than anyone will list, and each miss is indistinguishable from a failed
+recording. So each entry now leads with **what the thing is** and demotes the
+words to samples, with the prompt saying so outright:
+
+> Each entry below says what the thing IS in the game, then "e.g." and a few
+> words a player might use for it. Those words are EXAMPLES, not a closed list.
+> DECIDE BY MEANING: a word that is not quoted anywhere but plainly names the
+> same piece, feature or action is that kind, and where two kinds are close the
+> rest of the sentence decides which.
+
+That last clause is doing real work. «Циркач» is genuinely ambiguous across
+`circus`, `acrobats` and `ringmaster` — no glossary settles it, and the noun
+alone never will. What settles it is «стоял рядом с тремя тайлами», which only
+`ringmaster.tiles` describes. The definitions are what make the rest of the
+sentence usable as evidence.
+
+The other half is the exit the model was taking. "If the utterance names nothing
+scoreable, return an empty commands array" has two readings — *nothing
+scoreable* and *nothing I can name* — and an unfamiliar word pushed it to the
+second. Silence is the most expensive answer available here: the player has to
+notice the card said "Не расслышал" and speak the whole thing again. A wrong
+guess costs one tap on a card they are already reading. The rule now says so:
+
+> Return an empty commands array ONLY if the utterance describes no scoring at
+> all. If a score was clearly described but some word is unfamiliar, choose the
+> kind whose description fits best rather than returning nothing — every command
+> is shown to the player to confirm or edit before it counts.
+
+This does **not** loosen `normalize.ts`. Inventing a *magnitude* is still
+rejected outright, because a fabricated number is a wrong score that looks
+right. Choosing a *kind* is different: it is visible on the card, priced by
+`amountOf`, and one tap from correct.
+
+**Not verified live.** Whether the model actually generalises from these
+descriptions is exactly the sort of thing only a real call answers, and none has
+been made.
 
 ## Vocabulary — two shapes, two budgets
 

@@ -31,6 +31,41 @@ function describeField(f: VoiceField): string {
 }
 
 /**
+ * What each kind IS in the game, in English — a definition, not a translation.
+ *
+ * `KIND_TERMS` gives the words a player is likely to say, and no list of words
+ * is ever finished: «циркач» is an ordinary Russian word for a circus performer
+ * that nobody thought to write down, and asked to match it against
+ * `ringmaster — spoken as "директор", …` the model found no entry and returned
+ * an empty command list. Chasing that with more synonyms loses by construction;
+ * one sentence saying what the piece is lets an unlisted word be recognised by
+ * meaning, and lets the rest of the sentence break a tie between neighbours
+ * («циркач» could be any of the three circus kinds — «стоял рядом с тремя
+ * тайлами» is what says which).
+ *
+ * Keyed by `VoiceKind` rather than by string, so a new kind without a
+ * description is a `tsc -b` failure.
+ */
+export const KIND_HINTS: Record<VoiceKind, string> = {
+  road: 'a road running between two ends',
+  city: 'a walled city',
+  cloister: 'a monastery or cloister tile, scored by the tiles placed around it',
+  garden: 'a garden tile, scored like a monastery',
+  abbey: 'an abbey tile filling a hole in the map, scored like a monastery',
+  field: 'a field or meadow with a farmer lying on it',
+  castle: 'a castle built inside a small city, paid out by a nearby feature that scores',
+  message: 'a message or mission tile that awards points by itself',
+  circus: 'the Big Top circus tent and the animal token revealed under it',
+  acrobats: 'an acrobat pyramid, followers stacked on top of each other on an acrobat tile',
+  // No em-dashes inside a hint: the rendered line already uses one to separate
+  // the kind from its description, and a second reads as a new clause.
+  ringmaster: 'the ringmaster figure, the circus performer who runs the show, standing on his own tile',
+  fairy: 'the fairy figure standing next to a follower',
+  manual: 'a plain number of points, when the speaker names no feature at all',
+  token: 'trade goods or gold ingots handed over to be counted, moving a counter rather than scoring',
+}
+
+/**
  * What each field actually counts, in English, keyed `${kind}.${key}`.
  *
  * A field NAME is not a definition, and `tiles` is the proof: on a road or a
@@ -80,7 +115,9 @@ function spokenFor(kind: VoiceKind, key: string, lang: Lang): string[] {
   return (FIELD_TERMS[`${kind}.${key}`] ?? FIELD_TERMS[key])?.[lang] ?? []
 }
 
-const quoted = (terms: string[]) => terms.map((t) => `"${t}"`).join(', ')
+/** `e.g.`, never "spoken as": these lists are samples of a language, not the
+ *  set of accepted values, and the earlier wording read as the latter. */
+const eg = (terms: string[]) => `e.g. ${terms.map((t) => `"${t}"`).join(', ')}`
 
 /**
  * One field: its type and bounds, what it counts, and how it is spoken.
@@ -92,7 +129,7 @@ const quoted = (terms: string[]) => terms.map((t) => `"${t}"`).join(', ')
 function describeFieldLine(kind: VoiceKind, f: VoiceField, ctx: VoiceContext): string {
   const parts = [FIELD_HINTS[`${kind}.${f.key}`]].filter(Boolean) as string[]
   const spoken = spokenFor(kind, f.key, ctx.lang)
-  if (spoken.length) parts.push(`spoken as ${quoted(spoken)}`)
+  if (spoken.length) parts.push(eg(spoken))
   if (kind === 'token' && f.key === 'token' && f.type === 'enum') {
     const goods = f.options
       .map((o) => {
@@ -111,20 +148,18 @@ function describeFieldLine(kind: VoiceKind, f: VoiceField, ctx: VoiceContext): s
 }
 
 /**
- * Which fields each kind takes, what each one means, and the words that name
- * the kind out loud.
+ * Which fields each kind takes, what each one means, and how each is spoken.
  *
  * The field list has always been here because the schema cannot express the
  * mapping in a form the model reads back reliably: asked for the fields by name
  * only, "Никита закрыл город на 4 клетки" came back as `count: 4`, a field
  * belonging to `acrobats`.
  *
- * The GLOSSES and the spoken terms are newer, and answer a different failure:
- * the model returning nothing at all. `KIND_TERMS` already knew «директор» is a
- * ringmaster — but it fed only the STT vocabulary, so the transcript came back
- * word-perfect and then had to be mapped onto bare English identifiers by a
- * model that had never been told what they mean. Both halves of the vocabulary
- * now reach both models.
+ * The GLOSSES are newer, and answer a different failure: the model returning
+ * nothing at all. Every line is therefore written the same way — *what the
+ * thing is*, then `e.g.` and a sample of how it gets said — because the
+ * definition is what an unlisted word can be matched against, and the sample
+ * alone is what «циркач» and «зелёный директор цирка» both fell off the end of.
  *
  * Built from `activeKinds`/`activeFields` — the very functions that build the
  * schema — so this list cannot drift from what the schema actually permits,
@@ -134,7 +169,7 @@ function fieldsByKind(ctx: VoiceContext): string {
   return activeKinds(ctx.expansions)
     .map((kind) => {
       const spoken = KIND_TERMS[kind]?.[ctx.lang] ?? []
-      const head = spoken.length ? `- ${kind} — spoken as ${quoted(spoken)}` : `- ${kind}`
+      const head = `- ${kind} — ${KIND_HINTS[kind]}${spoken.length ? `; ${eg(spoken)}` : ''}`
       const fields = activeFields(kind, ctx.expansions)
         .map((f) => describeFieldLine(kind, f, ctx))
       return [head, ...fields].join('\n')
@@ -229,9 +264,17 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     'above) and `kind`, plus the fields listed below for that kind. Use ONLY the',
     'fields listed for the kind you chose; a field belonging to another kind is',
     'invalid, a field marked (required) must always be given, and every value',
-    'must match the type shown in brackets. The quoted words are what a player',
-    'says out loud for that kind or field — match them loosely, inside longer',
-    'phrases and in any grammatical form:',
+    'must match the type shown in brackets. Each entry below says what the thing',
+    // The point of the whole block. A quoted list reads as the set of accepted
+    // inputs unless it is said outright that it is not: «циркач» — an ordinary
+    // word for a circus performer, simply never written into `KIND_TERMS` —
+    // matched no entry and the model returned nothing at all rather than the
+    // ringmaster the sentence plainly described.
+    'IS in the game, then "e.g." and a few words a player might use for it. Those',
+    'words are EXAMPLES, not a closed list. DECIDE BY MEANING: a word that is not',
+    'quoted anywhere but plainly names the same piece, feature or action is that',
+    'kind, and where two kinds are close the rest of the sentence decides which.',
+    'Match inside longer phrases and in any grammatical form:',
     fieldsByKind(ctx),
     '',
     'Rules:',
@@ -253,6 +296,15 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     ctx.endgame
       ? '- This is scoring at the end of the game: assume a feature is NOT completed unless the speaker says it is.'
       : '- This is mid-game scoring: assume a feature IS completed unless the speaker says otherwise.',
-    '- If the utterance names nothing scoreable, return an empty commands array.',
+    // The other half of "decide by meaning". An unrecognised word left the
+    // model with two readings of this rule — "nothing scoreable" and "nothing I
+    // can name" — and it took the second, which is indistinguishable from a
+    // failed recording. Silence is the most expensive answer available here:
+    // the player has to notice and say the whole thing again. A best fit costs
+    // one tap on a card they are already reading.
+    '- Return an empty commands array ONLY if the utterance describes no scoring at all.',
+    '  If a score was clearly described but some word is unfamiliar, choose the kind whose',
+    '  description fits best rather than returning nothing — every command is shown to the',
+    '  player to confirm or edit before it counts.',
   ].join('\n')
 }
