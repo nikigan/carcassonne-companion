@@ -43,6 +43,20 @@ export interface Transcription {
 
 const UNSURE_BELOW = 0.6
 
+/**
+ * Workers AI reports an upstream refusal as a thrown Error whose `message`
+ * carries the provider's own complaint (status + body). The bare `catch {}`
+ * this replaces discarded it, so every distinct failure — a rejected
+ * parameter, an undecodable container, a quota problem — reached the client
+ * as the same opaque `{"error":"stt failed"}` 502, with nothing anywhere to
+ * tell them apart. `observability` is on in wrangler.jsonc, so these land in
+ * `wrangler tail` in production and in the terminal under `npm run dev`.
+ */
+function describeError(e: unknown): string {
+  if (e instanceof Error) return `${e.name}: ${e.message}${e.cause ? ` (cause: ${String(e.cause)})` : ''}`
+  return String(e)
+}
+
 export interface SttProvider {
   readonly id: 'nova-3' | 'whisper-turbo'
   transcribe(env: Env, audio: Blob, ctx: VoiceContext, vocab: Vocabulary, signal: AbortSignal): Promise<Transcription>
@@ -57,13 +71,19 @@ export interface SttProvider {
 const nova3: SttProvider = {
   id: 'nova-3',
   async transcribe(env, audio, ctx, vocab, signal) {
+    const keyterm = vocab.terms.join(KEYTERM_DELIMITER)
     const r = await env.AI.run('@cf/deepgram/nova-3', {
       audio: { body: await audio.arrayBuffer(), contentType: audio.type },
       language: ctx.lang,
       // Turns "шесть" into 6 so the LLM never has to parse spelled-out numbers.
       numerals: true,
       smart_format: true,
-      keyterm: vocab.terms.join(KEYTERM_DELIMITER),
+      // Omitted entirely when empty rather than sent as '': `?vocab=off` is
+      // meant to reproduce "the vocabulary layer isn't here at all", and an
+      // empty string is still a value the provider has to interpret. Keeping
+      // the key absent also makes that flag a clean bisect when deciding
+      // whether the vocabulary is what a failure is about.
+      ...(keyterm ? { keyterm } : {}),
     }, { signal })
     const alt = r?.results?.channels?.[0]?.alternatives?.[0]
     return {
@@ -82,7 +102,8 @@ const whisperTurbo: SttProvider = {
     const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
       audio: { body: await audio.arrayBuffer(), contentType: audio.type },
       language: ctx.lang,
-      initial_prompt: vocab.prompt,
+      // Absent, not '' — same reasoning as nova-3's keyterm above.
+      ...(vocab.prompt ? { initial_prompt: vocab.prompt } : {}),
     }, { signal })
     return { text: r?.text ?? '', unsure: [] }
   },
@@ -134,7 +155,22 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   let heard: Transcription
   try {
     heard = await provider.transcribe(env, audio, ctx, vocab, sttSignal)
-  } catch {
+  } catch (e) {
+    // Everything needed to tell the plausible causes apart without another
+    // round trip: which provider, what container the phone actually produced
+    // (iOS Safari cannot emit Opus, so it sends audio/mp4), how big the clip
+    // and the keyterm string got, and whether this was a timeout rather than
+    // a refusal.
+    console.error('[voice] stt failed', JSON.stringify({
+      provider: provider.id,
+      contentType: audio.type || '(none)',
+      bytes: audio.size,
+      lang: ctx.lang,
+      terms: vocab.terms.length,
+      keytermChars: vocab.terms.join(KEYTERM_DELIMITER).length,
+      aborted: sttSignal.aborted,
+      error: describeError(e),
+    }))
     return Response.json({ error: 'stt failed' }, { status: sttSignal.aborted ? 504 : 502 })
   }
   const sttMs = Date.now() - sttStart
@@ -171,7 +207,16 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     const choice = typeof raw === 'object' && raw !== null && 'choices' in raw ? raw.choices?.[0] : undefined
     const text = choice && 'message' in choice ? choice.message?.content ?? '' : ''
     commands = (JSON.parse(text) as { commands?: unknown }).commands ?? []
-  } catch {
+  } catch (e) {
+    // `gotReply` splits these two apart: an upstream failure vs. a reply that
+    // arrived but didn't parse — which is exactly how a leaked <think> block
+    // from the reasoning model would present, so the message matters.
+    console.error(`[voice] ${gotReply ? 'parse' : 'llm'} failed`, JSON.stringify({
+      model: LLM_MODEL,
+      transcriptChars: transcript.length,
+      aborted: llmSignal.aborted,
+      error: describeError(e),
+    }))
     if (gotReply) return Response.json({ error: 'parse failed', transcript }, { status: 502 })
     return Response.json({ error: 'llm failed', transcript }, { status: llmSignal.aborted ? 504 : 502 })
   }
