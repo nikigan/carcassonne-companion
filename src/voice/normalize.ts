@@ -1,4 +1,5 @@
 import type { GameState, ScoreDescriptor, TokenDelta } from '../types'
+import type { ExpansionId } from '../expansions'
 import { SURROUNDING_FULL } from '../scoring'
 import { amountOf } from '../game/amount'
 import { COMPLETED_FROM_SURROUNDING, VOICE_KINDS, type VoiceKind } from './fields'
@@ -26,6 +27,62 @@ export type RejectReason =
 export interface NormalizeResult {
   commands: NormalizedCommand[]
   rejected: { reason: RejectReason; raw: unknown }[]
+}
+
+/**
+ * Every name any kind uses for a whole-number magnitude — `tiles`,
+ * `surrounding`, `cities`, `points`, `value`, `count`, `meeples`, `amount`.
+ * Derived from the table, so it cannot fall behind a new kind.
+ */
+const INT_MAGNITUDES: ReadonlySet<string> = new Set(
+  Object.values(VOICE_KINDS).flatMap((spec) =>
+    spec.fields.filter((f) => f.type === 'int' && f.default === undefined).map((f) => f.key)),
+)
+
+/**
+ * The amount, arrived under ANOTHER kind's name for it.
+ *
+ * These names are not chosen for the model — they are `ScoreDescriptor` keys,
+ * read by `scoring.ts`, `formatDescriptor`, `amountOf`, `storage.ts`'s
+ * migrations and both scoring UIs — so collapsing them all to one `value`
+ * would be a rename across the app, and would cost the log its readability.
+ * What the variety costs instead is the model picking the wrong word for the
+ * number: «Никита закрыл город на четыре клетки» once came back as
+ * `{kind: "city", count: 4}` — `count` being the acrobats/token word — and was
+ * rejected as `missing-field`, throwing away a command whose kind, player and
+ * number were all correct.
+ *
+ * So a magnitude wearing a magnitude name from elsewhere is repaired. Narrow on
+ * three counts, because this is the one place the pipeline is allowed to
+ * reinterpret rather than reject:
+ *   - the kind must be missing EXACTLY ONE whole-number magnitude, so there is
+ *     no question which slot the value belongs in;
+ *   - exactly one stray key qualifies, so there is no choosing between two;
+ *   - and it must be a magnitude word some kind actually uses, not any spare
+ *     number in the object — `{kind: "road", foo: 5}` stays rejected.
+ * The value still faces its target field's own range check, and the row is
+ * still shown on the confirmation card before it counts.
+ *
+ * This repairs a LABEL, which is why it does not contradict the rule against
+ * inventing a magnitude: the number was spoken, only its name was wrong.
+ */
+function withRecoveredMagnitude(
+  c: Record<string, unknown>,
+  kind: VoiceKind,
+  expansions: ExpansionId[],
+): Record<string, unknown> {
+  const own = activeFields(kind, expansions)
+  const missing = own.filter(
+    (f) => f.type === 'int' && f.default === undefined
+      && (c[f.key] === undefined || c[f.key] === null),
+  )
+  if (missing.length !== 1) return c
+  const ownKeys = new Set(own.map((f) => f.key))
+  const strays = [...INT_MAGNITUDES].filter(
+    (k) => !ownKeys.has(k) && typeof c[k] === 'number',
+  )
+  if (strays.length !== 1) return c
+  return { ...c, [missing[0].key]: c[strays[0]] }
 }
 
 export function normalizeCommands(raw: unknown, state: GameState): NormalizeResult {
@@ -74,8 +131,10 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
     // field list for both kinds it applies to.
     const values: Record<string, string | number | boolean> = {}
     let badReason: RejectReason | null = null
+    // The amount may have arrived under another kind's word for it.
+    const fields = withRecoveredMagnitude(c, kind, expansions)
     for (const f of activeFields(kind, expansions)) {
-      const v = c[f.key]
+      const v = fields[f.key]
       if (v === undefined || v === null) {
         if (f.key === 'completed') { values[f.key] = !state.endgame; continue }
         // No `default` on the field spec means this is a magnitude — defaulting

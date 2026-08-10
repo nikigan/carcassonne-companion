@@ -243,7 +243,11 @@ drives both the schema and the validation in `normalize.ts` from one place)
 turns the raw reply into vetted rows — `normalize.ts` computes every point
 total itself via `game/amount.ts`, since the **LLM never computes points** —
 shown on an editable `VoiceConfirmModal` before anything is dispatched through
-the existing `addScore`/`recordTokens`. That card edits rows with the scoring
+the existing `addScore`/`recordTokens`. Voice field keys **are**
+`ScoreDescriptor` keys (`normalize.ts` spreads the validated values into the
+descriptor), which is why the magnitudes keep per-kind names rather than a
+single `value` — and why a magnitude arriving under another kind's name is
+recovered rather than rejected. That card edits rows with the scoring
 sheet's **own** field bodies (`ScoreForms.tsx`), so the two scoring surfaces
 are identical by construction and voice cannot produce a descriptor a tap
 cannot. `src/lang.ts` holds just the `Lang` type, split out of

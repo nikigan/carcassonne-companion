@@ -525,6 +525,41 @@ as a result — a fifth reason beyond the plan's original four
 a command that's well-formed but missing its magnitude is distinguishable
 from one that's malformed.
 
+### Why the magnitudes are not all called `value`
+
+Every kind names its amount differently — `tiles`, `surrounding`, `cities`,
+`points`, `value`, `count`, `meeples`, `amount` — and the obvious simplification
+is to collapse them into one field. It is worth being clear about why that is
+not free.
+
+**These names are not chosen for the model.** They are `ScoreDescriptor` keys.
+`normalize.ts` builds the descriptor by spreading the validated values
+(`{ kind, ...values }`), so the voice field key *is* the descriptor key, read by
+`scoring.ts`, `amountOf`, `formatDescriptor` in both languages, `storage.ts`'s
+migrations and both scoring UIs. Collapsing them means either renaming across
+all of that — and `{kind: 'city', value: 4, pennants: 2}` is a worse log entry
+than `tiles`, because *value of what?* — or adding a per-kind alias table, which
+is a second hand-maintained mapping of exactly the sort `VOICE_KINDS` exists to
+avoid.
+
+**What the variety buys** is redundancy. A model that emits `surrounding: 6` has
+had to commit to a monastery-like kind to reach for that word; `value: 6` says
+nothing and gives a wrong `kind` no second chance to show itself.
+
+**What it costs** is the model reaching for the wrong word — measured:
+«Никита закрыл город на четыре клетки» came back as `{kind: "city", count: 4}`,
+`count` being the acrobats/token word. Kind, player and number all correct, and
+`missing-field` threw the whole thing away.
+
+So the cost is paid off directly rather than by renaming. A magnitude wearing
+another kind's magnitude name is recovered, under three conditions that keep it
+a repair rather than a guess: the kind must be missing exactly one whole-number
+magnitude, exactly one stray key must qualify, and that key must be a magnitude
+word some kind actually uses — `{kind: "road", foo: 5}` stays rejected. The
+value still faces its target field's range check, and the row is still shown on
+the card. This repairs a **label**, which is why it does not contradict the rule
+against inventing a magnitude: the number was spoken, only its name was wrong.
+
 ## The Worker endpoint (`src/server/voice.ts`)
 
 `POST /api/voice`, routed in `src/server/index.ts` ahead of the static-asset

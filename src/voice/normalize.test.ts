@@ -431,3 +431,69 @@ describe('normalizeCommands — every magnitude field is mandatory', () => {
     }
   }
 })
+
+/**
+ * The magnitude names — `tiles`, `surrounding`, `cities`, `count`, `points`,
+ * `meeples`, `value`, `amount` — are `ScoreDescriptor` keys, read by
+ * `scoring.ts`, `formatDescriptor`, `storage.ts`'s migrations and both scoring
+ * UIs. Collapsing them all to one `value` would be a rename across the app and
+ * would cost the log its readability, so the variety stays — and what it costs
+ * is the model reaching for the wrong word. «Никита закрыл город на четыре
+ * клетки» came back as `{kind: "city", count: 4}`, whose kind, player and
+ * number were all correct, and was thrown away as `missing-field`.
+ *
+ * This is the ONE place the pipeline reinterprets rather than rejects, so the
+ * boundaries matter more than the happy path.
+ */
+describe('normalizeCommands — a magnitude under another kind\'s name', () => {
+  it('reads the historical failure as the city it was', () => {
+    const { commands, rejected } = run([{ players: ['p1'], kind: 'city', count: 4 }])
+    expect(rejected).toEqual([])
+    expect(commands[0]).toMatchObject({
+      desc: { kind: 'city', tiles: 4, completed: true },
+    })
+  })
+
+  it('works whichever kind lent the name', () => {
+    expect(run([{ players: ['p1'], kind: 'road', points: 5 }]).commands[0])
+      .toMatchObject({ desc: { kind: 'road', tiles: 5 } })
+    expect(run([{ players: ['p1'], kind: 'cloister', tiles: 8 }]).commands[0])
+      .toMatchObject({ desc: { kind: 'cloister', surrounding: 8, completed: true } })
+  })
+
+  // The boundary that keeps this a repair rather than a guess: only a word some
+  // kind actually uses for an amount, never any spare number in the object.
+  it('ignores a number under a name no kind uses', () => {
+    const { commands, rejected } = run([{ players: ['p1'], kind: 'road', foo: 5 }])
+    expect(commands).toEqual([])
+    expect(rejected.map((r) => r.reason)).toEqual(['missing-field'])
+  })
+
+  it('will not choose between two candidates', () => {
+    const { commands, rejected } = run([{ players: ['p1'], kind: 'road', count: 5, points: 9 }])
+    expect(commands).toEqual([])
+    expect(rejected.map((r) => r.reason)).toEqual(['missing-field'])
+  })
+
+  it('leaves a command alone when its own magnitude is present', () => {
+    const { commands } = run([{ players: ['p1'], kind: 'road', tiles: 3, count: 99 }])
+    expect(commands[0]).toMatchObject({ desc: { kind: 'road', tiles: 3 } })
+  })
+
+  // Two magnitudes missing is not one slot to fill — `circus` needs an animal
+  // as well, so there is no unambiguous home for the number.
+  it('does not rescue a kind that is missing more than the number', () => {
+    const { commands, rejected } = run(
+      [{ players: ['p1'], kind: 'circus', tiles: 4 }],
+      game({ expansions: { ...ALL_ON } }),
+    )
+    expect(commands).toEqual([])
+    expect(rejected.map((r) => r.reason)).toEqual(['missing-field'])
+  })
+
+  it('still range-checks the recovered value', () => {
+    const { commands, rejected } = run([{ players: ['p1'], kind: 'cloister', count: 99 }])
+    expect(commands).toEqual([])
+    expect(rejected.map((r) => r.reason)).toEqual(['out-of-range'])
+  })
+})

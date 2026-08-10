@@ -512,3 +512,47 @@ merits: it states a true property of the format, and the failure it guards is a
 silent overpay. If prompt size ever needs trimming, it is the first line to cut.
 
 310 tests.
+
+## Two questions: Qwen, and collapsing the magnitude names
+
+### Qwen — the premise does not hold, and the blocker is unchanged
+
+Asked because nothing enforces `strict` anyway. But Qwen was never excluded for
+schema strictness. Checked in `worker-configuration.d.ts` and on the model page:
+
+- `Ai_Cf_Qwen_Qwen3_30B_A3B_Fp8_Messages` takes
+  `response_format?: { type?: "json_object" | "json_schema"; json_schema?: unknown }`
+  — the **bare** schema, not the `{name, strict, schema}` envelope. A second
+  request shape.
+- **No `reasoning_effort`, no `chat_template_kwargs`.** Cloudflare's model page
+  documents no way to disable thinking. So the 9701ms measured live — 299ms
+  inside `UPSTREAM_TIMEOUT_MS` — has no lever, unlike gpt-oss (`reasoning_effort`)
+  and GLM (`enable_thinking`), which is exactly what made those two viable.
+
+A coin flip away from a 504 on every request, with a second code path to get
+there. Not added; recommendation is to leave it out unless the timeout budget
+changes.
+
+### The magnitude names stay per-kind, and the cost is paid off directly
+
+The names are not chosen for the model — `normalize.ts` builds the descriptor as
+`{ kind, ...values }`, so a voice field key **is** a `ScoreDescriptor` key, read
+by `scoring.ts`, `amountOf`, `formatDescriptor` (both languages), `storage.ts`
+migrations and both scoring UIs. Collapsing to one `value` is a rename across
+all of that, and `{kind:'city', value:4, pennants:2}` is a worse log entry —
+value of what?
+
+Buys: redundancy. `surrounding: 6` requires having committed to a monastery-like
+kind; `value: 6` gives a wrong `kind` no second chance to show itself.
+Costs: the model reaching for the wrong word — measured, `{kind:"city",count:4}`.
+
+**`withRecoveredMagnitude`** pays that cost off without the rename: a magnitude
+wearing another kind's magnitude name is recovered when the kind is missing
+exactly ONE int magnitude, exactly ONE stray key qualifies, and that key is a
+magnitude word some kind actually uses (`INT_MAGNITUDES`, derived from
+`VOICE_KINDS`). `{kind:"road", foo:5}` still rejects. Range checks still apply.
+It repairs a LABEL, not a number — which is why it does not contradict "reject
+rather than invent".
+
+317 tests (was 310): 7 boundary tests, since this is the one place the pipeline
+reinterprets rather than rejects.
