@@ -48,14 +48,6 @@
     { "pattern": "carcassonne.gankin.xyz", "custom_domain": true }
   ],
 
-  // Branch builds run `wrangler versions upload`, which serves each version at a
-  // *.workers.dev preview URL — but only if this is on. It defaults to the value
-  // of `workers_dev`, which `routes` above leaves off, so it must be explicit.
-  // It also has to live here rather than in the dashboard: the deploy resolves
-  // this file (via the vite plugin's generated dist/.../wrangler.json), so a
-  // dashboard-only toggle is overwritten on the next deploy.
-  "preview_urls": true,
-
   "observability": {
     "enabled": true
   }
