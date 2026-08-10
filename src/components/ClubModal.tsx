@@ -1,10 +1,22 @@
 import { useState } from 'react'
 import type { ClubView, FinishedGame } from '../types'
 import type { LeaderRow } from '../game/standings'
-import { useI18n } from '../i18n'
+import { useI18n, type Strings } from '../i18n'
 
 type Tab = 'leaderboard' | 'history' | 'roster'
 type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubRateLimited' | 'clubSessionExpired' | 'clubError'
+
+// Shared by AuthForms and ClubContent so there is one Record<ErrKey, string>
+// mapping, not two copies — the Record shape is what makes a key missed here
+// a build error rather than a silent fallback everywhere.
+function errText(t: Strings, key: string | null): string | null {
+  if (!key) return null
+  const map: Record<ErrKey, string> = {
+    clubCodeTaken: t.clubCodeTaken, clubNotFound: t.clubNotFound, wrongPassword: t.wrongPassword,
+    clubRateLimited: t.clubRateLimited, clubSessionExpired: t.clubSessionExpired, clubError: t.clubError,
+  }
+  return map[key as ErrKey] ?? t.clubError
+}
 
 interface Props {
   club: ClubView | null
@@ -65,15 +77,6 @@ function AuthForms(props: Props) {
   const [password, setPassword] = useState('')
   const [localErr, setLocalErr] = useState<string | null>(null)
 
-  const errText = (key: string | null): string | null => {
-    if (!key) return null
-    const map: Record<ErrKey, string> = {
-      clubCodeTaken: t.clubCodeTaken, clubNotFound: t.clubNotFound, wrongPassword: t.wrongPassword,
-      clubRateLimited: t.clubRateLimited, clubSessionExpired: t.clubSessionExpired, clubError: t.clubError,
-    }
-    return map[key as ErrKey] ?? t.clubError
-  }
-
   const submit = async () => {
     setLocalErr(null)
     props.onClearError()
@@ -121,7 +124,7 @@ function AuthForms(props: Props) {
       />
 
       {(localErr || props.error) && (
-        <p className="text-sm text-red-400">{localErr ?? errText(props.error)}</p>
+        <p className="text-sm text-red-400">{localErr ?? errText(t, props.error)}</p>
       )}
 
       <button
@@ -139,7 +142,20 @@ function AuthForms(props: Props) {
 function ClubContent(props: Props & { club: ClubView; lang: 'en' | 'ru' }) {
   const { t } = useI18n()
   const [tab, setTab] = useState<Tab>('leaderboard')
+  const [reauthPassword, setReauthPassword] = useState('')
   const { club, lang } = props
+  // A device whose write token was rotated away still has this cached club —
+  // it never falls back to AuthForms — so this is the only place it can be
+  // told its session died and get a way back in, keyed off the code it
+  // already has (no retyping it).
+  const sessionExpired = props.error === 'clubSessionExpired'
+
+  const reauth = async () => {
+    if (!reauthPassword) return
+    props.onClearError()
+    const ok = await props.onJoin(club.code, reauthPassword)
+    if (ok) setReauthPassword('')
+  }
 
   return (
     <>
@@ -157,18 +173,49 @@ function ClubContent(props: Props & { club: ClubView; lang: 'en' | 'ru' }) {
         {tab === 'roster' && <Roster {...props} />}
       </div>
 
+      {props.error && (
+        <div className="flex flex-col gap-2 border-t border-line/10 px-5 pt-3">
+          <p className="text-sm text-red-400">{errText(t, props.error)}</p>
+          {/* Recovery affordance, not a permanent fixture: only shown for the
+              one error it fixes, so it stays out of the way otherwise. */}
+          {sessionExpired && (
+            <>
+              <label className="text-xs font-medium text-fg/60">{t.clubReauthHeading}</label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={reauthPassword}
+                onChange={(e) => setReauthPassword(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void reauth() }}
+                className="rounded-lg bg-field px-3 py-2 text-sm outline-none ring-1 ring-line/10 focus:ring-line/30"
+              />
+              <button
+                type="button"
+                disabled={props.busy || !reauthPassword}
+                onClick={() => void reauth()}
+                className="rounded-xl bg-amber-500 py-2.5 font-bold text-gray-900 transition enabled:hover:bg-amber-400 enabled:active:scale-[0.98] disabled:opacity-40"
+              >
+                {t.clubReauthButton}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-col gap-2 border-t border-line/10 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
+          disabled={props.busy}
           onClick={() => { if (confirm(t.rotateClubTokenConfirm)) void props.onRotate() }}
-          className="w-full rounded-xl bg-overlay/5 py-2.5 text-sm font-semibold text-fg/70 hover:bg-overlay/10"
+          className="w-full rounded-xl bg-overlay/5 py-2.5 text-sm font-semibold text-fg/70 hover:bg-overlay/10 disabled:opacity-40"
         >
           {t.rotateClubToken}
         </button>
         <button
           type="button"
+          disabled={props.busy}
           onClick={() => { if (confirm(t.leaveClubConfirm)) { props.onLeave(); props.onClose() } }}
-          className="w-full rounded-xl bg-overlay/5 py-2.5 text-sm font-semibold text-red-400 hover:bg-overlay/10"
+          className="w-full rounded-xl bg-overlay/5 py-2.5 text-sm font-semibold text-red-400 hover:bg-overlay/10 disabled:opacity-40"
         >
           {t.leaveClub}
         </button>

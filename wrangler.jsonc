@@ -61,8 +61,18 @@
 
   // Which club codes may use /api/voice, comma-separated — e.g.
   // "FRIDAY-KNIGHTS,SUNDAY-ABBOTS". The NAME is declared here so it is
-  // type-generated and a missing secret warns at deploy; the VALUE is set with
-  // `npx wrangler secret put VOICE_CLUBS` and never enters git.
+  // type-generated; the VALUE is set with `npx wrangler secret put
+  // VOICE_CLUBS` and never enters git.
+  //
+  // A missing required secret FAILS `wrangler deploy` — it does not warn.
+  // (Verified against wrangler 4.105.0: `cli.js` has two throw sites for
+  // "The following required secrets have not been set:"; only local dev
+  // degrades to a warning.) Since `main` auto-deploys via Cloudflare Workers
+  // Builds running `npx wrangler deploy`, this secret must be set BEFORE a
+  // branch that adds it merges, or every deploy of the whole app fails, not
+  // just voice. To keep voice off at first without blocking deploys, set it
+  // to a placeholder matching no club, e.g. "NONE" — voiceClubs() fails
+  // closed on anything unrecognized, so the gate stays shut either way.
   //
   // Unset means NO club has voice. See src/server/entitlement.ts.
   "secrets": { "required": ["VOICE_CLUBS"] },

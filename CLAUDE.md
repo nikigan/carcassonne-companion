@@ -291,12 +291,19 @@ treats anything but the literal `'ok'` as a refusal. `POST
 /api/club/<code>/rotate` mints a fresh write token and invalidates the old
 one — the leaked-token recovery path; any member may call it, since clubs
 have no owner, and every other device's next call 401s into a
-"re-enter the password" prompt rather than losing its cached club. Set
-`VOICE_CLUBS` in production with `npx wrangler secret put VOICE_CLUBS`
-(comma-separated codes) — until that is run, deploying is safe (the gate
-fails closed) but nobody has voice. See `docs/voice.md`'s *Access* section
-for the full order of operations, the two rate limiters, and what is still
-unverified about this gate specifically.
+"re-enter the password" prompt rather than losing its cached club. `wrangler.jsonc`
+declares `VOICE_CLUBS` under `secrets.required`, and a missing required secret
+**fails `wrangler deploy` outright** — it does not merely warn (only local dev
+degrades to a warning; verified against wrangler 4.105.0's throw sites for
+`The following required secrets have not been set:`). Since `main` auto-deploys
+via Cloudflare Workers Builds running `npx wrangler deploy`, `VOICE_CLUBS` must
+be set with `npx wrangler secret put VOICE_CLUBS` (comma-separated codes)
+**before this branch merges**, or every deploy of the whole app fails, not just
+voice. Once set, the gate still fails closed — if voice should stay off at
+first, set it to a placeholder matching no club (e.g. `NONE`) rather than
+leaving it unset, and deploys keep working while nobody has voice. See
+`docs/voice.md`'s *Access* section for the full order of operations, the two
+rate limiters, and what is still unverified about this gate specifically.
 
 **Models**, via the Workers AI `AI` binding (`wrangler.jsonc`): STT defaults
 to `@cf/openai/whisper-large-v3-turbo` (`VOICE_STT` var, overridable

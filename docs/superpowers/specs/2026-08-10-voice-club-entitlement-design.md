@@ -65,11 +65,26 @@ value entering git:
 "secrets": { "required": ["VOICE_CLUBS"] }
 ```
 
-Per Cloudflare's Wrangler configuration docs this both warns on a missing secret
-and feeds the generated `Env` in `worker-configuration.d.ts`. **Verify on first
-`npx wrangler types`** — if this wrangler (^4.105.0) does not emit the type, fall
-back to a hand-written `declare global { interface Env { VOICE_CLUBS: string } }`
-in a project `.d.ts`, which survives regeneration by declaration merging.
+Per Cloudflare's Wrangler configuration docs this feeds the generated `Env` in
+`worker-configuration.d.ts`. **Verify on first `npx wrangler types`** — if this
+wrangler (^4.105.0) does not emit the type, fall back to a hand-written
+`declare global { interface Env { VOICE_CLUBS: string } }` in a project
+`.d.ts`, which survives regeneration by declaration merging.
+
+**Spec defect, caught in the final whole-branch review, not here at design
+time:** this section originally also claimed a missing required secret merely
+*warns* at deploy. That is wrong — the typing half above was verified and
+stands, but the warning half was never checked and doesn't hold. Wrangler
+4.105.0 (`node_modules/wrangler/wrangler-dist/cli.js`) has two throw sites for
+`The following required secrets have not been set:`, plus a
+`handleMissingSecretsError`; only *local dev* degrades to a warning. `main`
+auto-deploys via Cloudflare Workers Builds running `npx wrangler deploy`, so
+merging before `VOICE_CLUBS` is set would fail every deploy of the whole app,
+not just voice — the secret must be set with `npx wrangler secret put
+VOICE_CLUBS` **before** this branch merges. If voice should stay off at
+first, set it to a placeholder matching no club (e.g. `NONE`) instead of
+leaving it unset — `voiceClubs()` fails closed on anything unrecognized, so
+the gate stays shut while deploys keep working.
 
 Local dev reads the value from `.dev.vars`, which must be added to `.gitignore`
 — the existing `*.local` pattern does **not** match it.

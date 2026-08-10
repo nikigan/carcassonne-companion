@@ -132,14 +132,58 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   "Clubs" section (rotation, the auth rate limit). Set the spec's status line to
   `implemented 2026-08-10`. `npm run build && npm run test:run` both green.
 
+- Final fix wave (whole-branch review, after Task 9): three findings, all
+  gaps in the plan rather than in any single task's execution.
+  1. **Docs correction.** `wrangler.jsonc`, `CLAUDE.md`, the design spec, and
+     `docs/voice.md` all claimed a missing `secrets.required` entry merely
+     *warns* at deploy. Verified against wrangler 4.105.0
+     (`wrangler-dist/cli.js` has two throw sites for `The following required
+     secrets have not been set:`) that it **fails** `wrangler deploy`
+     outright — only local dev degrades to a warning. Since `main`
+     auto-deploys via Cloudflare Workers Builds, `VOICE_CLUBS` must be set
+     with `npx wrangler secret put VOICE_CLUBS` **before** this branch
+     merges, not merely "before voice works." Documented the
+     `VOICE_CLUBS=NONE` placeholder as the way to keep voice off without
+     blocking deploys (see the corrected "Next"/"Notes" below — the old
+     wording here was itself wrong and has been replaced, not just
+     supplemented).
+  2. **Rotation recovery UI.** `ClubModal.tsx`'s `ClubContent` (rendered for
+     every device with a cached club, which is exactly the device a rotation
+     leaves behind) had no error line and no way back in — `clubSessionExpired`
+     was unreachable. Lifted `errText` to module scope (one `Record<ErrKey,
+     string>`, shared with `AuthForms`); `ClubContent` now shows that error
+     line always, and, only when the error is `clubSessionExpired`, a password
+     field + confirm button that calls `onJoin(club.code, password)` — the
+     code comes from the cached club, never retyped. Added
+     `disabled={props.busy}` to the rotate and leave buttons (a double-click
+     on rotate previously fired two overlapping requests). New i18n keys
+     `clubReauthHeading`/`clubReauthButton`, en+ru.
+  3. **Mount refresh.** `active.voice` was cached and only updated by
+     create/join/rotate/a write or opening the club menu, so a club newly
+     added to `VOICE_CLUBS` stayed invisible to an already-joined member
+     until they happened to open that screen. `useClub.ts` now calls
+     `refresh()` once on mount (via a `useRef` guard, safe under
+     `<StrictMode>`'s dev double-invoke) when a club is cached; a failed
+     background refresh (the common case: this is an offline-capable PWA)
+     calls `clearError()` immediately so it can never pop a banner the user
+     didn't ask for.
+  `npm run build && npm run test:run` both green. Verified live on a pinned
+  dev server (port 5199): `GET /api/club/TEST-CLUB` with the latest known
+  token returns `voice: true` — the exact request the mount refresh issues.
+  Full report: `.superpowers/sdd/2026-08-10-voice-club-entitlement/final-fix-report.md`.
+
 ## Next
-- No further tasks in this plan — Task 9 was the last one.
+- No further tasks in this plan — the final fix wave above closes it out.
 - **Outstanding, manual, deliberately not part of this or any commit:**
   production still needs `npx wrangler secret put VOICE_CLUBS` run by hand
-  (paste the comma-separated club codes) before voice works there. Deploying
-  without it is safe — the gate fails closed — it just means nobody has voice
-  in production yet.
+  (paste the comma-separated club codes) **before this branch merges** — a
+  missing required secret fails `wrangler deploy` for the whole app, it does
+  not just leave voice off. If voice should stay off at first without
+  blocking deploys, set it to a placeholder matching no club, e.g. `NONE`.
 
 ## Notes
 - `VOICE_CLUBS` must be set in production with `npx wrangler secret put VOICE_CLUBS`
-  before voice works there. Unset = nobody, by design.
+  **before merge** — a missing required secret fails the deploy, it does not
+  warn. Unset = nobody, by design, but unset also means the deploy itself
+  fails once `secrets.required` names it. Use `NONE` as a safe placeholder if
+  voice should stay off at first.

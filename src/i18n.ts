@@ -240,6 +240,8 @@ export interface Strings {
   wrongPassword: string
   clubRateLimited: string
   clubSessionExpired: string
+  clubReauthHeading: string
+  clubReauthButton: string
   clubError: string
   rotateClubToken: string
   rotateClubTokenConfirm: string
@@ -541,6 +543,8 @@ export const en: Strings = {
   wrongPassword: 'Wrong password.',
   clubRateLimited: 'Too many attempts — wait a minute and try again.',
   clubSessionExpired: 'Your club session expired — enter the password again.',
+  clubReauthHeading: 'Re-enter the club password',
+  clubReauthButton: 'Continue',
   clubError: "Couldn't reach the club. Try again.",
   rotateClubToken: 'Sign out other devices',
   rotateClubTokenConfirm: 'Everyone else will have to enter the club password again. Continue?',
@@ -849,6 +853,8 @@ export const ru: Strings = {
   wrongPassword: 'Неверный пароль.',
   clubRateLimited: 'Слишком много попыток — подождите минуту.',
   clubSessionExpired: 'Сессия клуба истекла — введите пароль клуба заново.',
+  clubReauthHeading: 'Введите пароль клуба заново',
+  clubReauthButton: 'Продолжить',
   clubError: 'Не удалось связаться с клубом. Попробуйте ещё раз.',
   rotateClubToken: 'Выйти на других устройствах',
   rotateClubTokenConfirm: 'Остальным придётся снова ввести пароль клуба. Продолжить?',

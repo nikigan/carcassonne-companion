@@ -74,7 +74,12 @@ those failing refuses the request before STT or the LLM ever run.
   `wrangler.jsonc` under `"secrets": { "required": ["VOICE_CLUBS"] }`, set in
   production with `npx wrangler secret put VOICE_CLUBS` (paste the
   comma-separated codes when prompted), and set locally in `.dev.vars`
-  (gitignored).
+  (gitignored). A missing required secret **fails `wrangler deploy`**, it does
+  not warn — only local dev degrades to a warning — so this must be set
+  before a branch that declares it merges, since `main` auto-deploys on every
+  push. To keep voice off at first without blocking deploys, set it to a
+  placeholder matching no club, e.g. `NONE`; `voiceClubs()` fails closed on
+  anything unrecognized either way.
 - **It fails closed.** Unset, empty, all-whitespace, or a string of bare
   commas all parse to an empty set — *nobody*, never *everybody*. That
   inversion is the one mistake in this whole feature that costs real money

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ClubView, FinishedGame, GameState, RosterPlayer } from './types'
 import { computeStandings, computeLeaderboard, type LeaderRow } from './game/standings'
 import { loadClub, saveClub, clearClub, uid } from './storage'
@@ -23,7 +23,7 @@ export interface UseClub {
   createClub: (code: string, name: string, password: string) => Promise<boolean>
   joinClub: (code: string, password: string) => Promise<boolean>
   leaveClub: () => void
-  refresh: () => Promise<void>
+  refresh: () => Promise<boolean>
   renamePlayer: (id: string, name: string) => Promise<void>
   deletePlayer: (id: string) => Promise<void>
   recordFinish: (state: GameState) => Promise<boolean>
@@ -111,7 +111,35 @@ export function useClub(): UseClub {
     } catch { setError('clubError' as ErrKey); return false }
   }, [persist])
 
-  const refresh = useCallback(async () => { await authedFetch('', { method: 'GET' }) }, [authedFetch])
+  const refresh = useCallback((): Promise<boolean> => authedFetch('', { method: 'GET' }), [authedFetch])
+
+  // Refresh the cached club once on mount, so a club just added to
+  // VOICE_CLUBS reaches a member who already joined without them having to
+  // open the club menu first (the only other refresh trigger) — otherwise
+  // their cached `voice: false` would hide the mic until they happened to.
+  // Revocation doesn't need this: it's enforced server-side on the very next
+  // /api/voice call regardless of what's cached.
+  //
+  // A `useRef` guard, not an empty-deps effect alone: StrictMode's dev-mode
+  // double-invoke would otherwise fire this twice, and a ref is what survives
+  // that without depending on `refresh`/`clearError` staying referentially
+  // stable forever.
+  //
+  // A failure here must stay invisible. This app is an installable PWA whose
+  // ordinary cold start is offline solo play, which has no club and skips
+  // this entirely — but a device *with* a cached club can just as easily
+  // start offline, and `authedFetch`'s catch would set `clubError` for a
+  // background call the user never asked for and doesn't know happened. So a
+  // failed mount refresh is swallowed: any real problem (a dead token, a
+  // truly unreachable club) still surfaces the normal way the next time the
+  // user does something that calls `authedFetch` on purpose.
+  const didMountRefresh = useRef(false)
+  useEffect(() => {
+    if (didMountRefresh.current) return
+    didMountRefresh.current = true
+    if (!ref.current) return
+    void refresh().then((ok) => { if (!ok) clearError() })
+  }, [refresh, clearError])
 
   const renamePlayer = useCallback(async (id: string, name: string) => {
     await authedFetch(`/roster/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) })
