@@ -313,6 +313,18 @@ billing regardless of the race losing. Second, the LLM call had no timeout of
 any kind — not a shared, reduced one, but none — so the `504` the spec
 promises could never actually fire on that leg.
 
+**The model's reply is read tolerantly.** `strict` is off on the
+`json_schema` response format — OpenAI's strict mode demands
+`additionalProperties: false` plus every property in `required`, which the
+flat command schema exists precisely to avoid — so the `{"commands": […]}`
+envelope is a hint the model may ignore, and gpt-oss-20b does: for «Никита
+закрыл город на четыре клетки» it returned the bare array
+`[{"kind":"city","tiles":4,…}]`. The row was perfectly formed; only the
+wrapper was missing, and reading just `.commands` discarded a correct answer
+as "nothing to score". `commandsFrom` (`src/server/voice.ts`, covered by
+`voice.test.ts`) accepts either shape and yields nothing for any third one,
+while still throwing on non-JSON so `parse failed` stays a distinct error.
+
 Status codes: `400` bad request, `405` non-`POST` request, `413` audio too
 large, `429` rate limited, `502` STT/LLM call failed (or the LLM's reply
 didn't parse as the expected shape), `504` a leg's 10s budget was exceeded.

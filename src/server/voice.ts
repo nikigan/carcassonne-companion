@@ -83,6 +83,29 @@ function describeError(e: unknown): string {
   return String(e)
 }
 
+/**
+ * The model's JSON reply, read tolerantly, because the schema is a hint and
+ * not a guarantee here: `strict` is off (OpenAI's strict mode demands
+ * `additionalProperties: false` plus every property in `required`, which the
+ * flat schema exists precisely to avoid), so nothing forces the envelope.
+ *
+ * Observed for «Никита закрыл город на четыре клетки», gpt-oss-20b returned
+ * the BARE ARRAY —
+ *   [{"kind":"city","tiles":4,"completed":true,"players":["p1"]}]
+ * — rather than the `{"commands":[…]}` the schema describes. The row itself
+ * was perfectly formed; only the wrapper was missing, and reading just
+ * `.commands` threw a correct answer away as "nothing to score".
+ *
+ * Throws on invalid JSON, which the caller reports as `parse failed` — a
+ * reply that isn't JSON is a different failure from one shaped unexpectedly.
+ */
+export function commandsFrom(text: string): unknown[] {
+  const parsed = JSON.parse(text) as unknown
+  if (Array.isArray(parsed)) return parsed
+  const inner = (parsed as { commands?: unknown } | null)?.commands
+  return Array.isArray(inner) ? inner : []
+}
+
 export interface SttProvider {
   readonly id: 'nova-3' | 'whisper-turbo'
   transcribe(env: Env, audio: Blob, ctx: VoiceContext, vocab: Vocabulary, signal: AbortSignal): Promise<Transcription>
@@ -285,18 +308,12 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     // `choices[0].message.content`.
     const choice = typeof raw === 'object' && raw !== null && 'choices' in raw ? raw.choices?.[0] : undefined
     const text = choice && 'message' in choice ? choice.message?.content ?? '' : ''
-    const parsed = JSON.parse(text) as { commands?: unknown }
-    commands = Array.isArray(parsed?.commands) ? parsed.commands : []
-    if (!Array.isArray(parsed?.commands) || parsed.commands.length === 0) {
-      // `?? []` made two opposite failures identical: "the model read the
-      // utterance and found nothing to score" versus "the model replied in a
-      // shape with no `commands` array, which we then silently discarded".
-      // The first is a prompt/model problem, the second a contract problem —
-      // so the raw reply is what has to be logged, not the swallowed result.
-      console.warn('[voice] no commands extracted', JSON.stringify({
-        hasCommandsArray: Array.isArray(parsed?.commands),
-        raw: text.slice(0, 600),
-      }))
+    commands = commandsFrom(text)
+    // Still nothing after accepting both shapes: either the model genuinely
+    // found nothing to score, or it replied in a third shape. Log the raw
+    // reply rather than the swallowed result — those need opposite fixes.
+    if ((commands as unknown[]).length === 0) {
+      console.warn('[voice] no commands extracted', JSON.stringify({ raw: text.slice(0, 600) }))
     }
   } catch (e) {
     // `gotReply` splits these two apart: an upstream failure vs. a reply that
