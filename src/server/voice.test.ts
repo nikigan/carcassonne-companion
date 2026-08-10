@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { commandsFrom } from './voice'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { commandsFrom, limiterAllows } from './voice'
 
 /**
  * `strict` is off on the json_schema response format — OpenAI's strict mode
@@ -73,5 +73,41 @@ describe('commandsFrom', () => {
     it('does not go hunting for JSON inside prose', () => {
       expect(() => commandsFrom('Sure! Here you go: {"commands":[]}')).toThrow()
     })
+  })
+})
+
+/**
+ * A minimal stand-in for the Workers `RateLimit` binding — its whole surface
+ * is the one `limit()` method (`worker-configuration.d.ts`), so an object
+ * literal shaped that way satisfies the type structurally and needs no cast.
+ */
+const fakeLimiter = (run: () => Promise<{ success: boolean }>): RateLimit => ({ limit: run })
+
+describe('limiterAllows', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // The load-bearing case: a limiter that throws must fail OPEN, because the
+  // limiters guard cost (PBKDF2/GPU spend), not access — the club check right
+  // after is the real boundary, and a caller with no credential at all still
+  // meets that regardless of what this returns. Silencing console.error here
+  // (rather than leaving it to print) keeps a passing suite's output clean;
+  // asserting it was still called pins that the failure is logged, not lost.
+  it('fails open when the limiter throws, and logs it', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const limiter = fakeLimiter(() => { throw new Error('boom') })
+    await expect(limiterAllows(limiter, 'k', 'test')).resolves.toBe(true)
+    expect(spy).toHaveBeenCalledOnce()
+  })
+
+  it('returns false when the limiter reports failure', async () => {
+    const limiter = fakeLimiter(async () => ({ success: false }))
+    await expect(limiterAllows(limiter, 'k', 'test')).resolves.toBe(false)
+  })
+
+  it('returns true when the limiter reports success', async () => {
+    const limiter = fakeLimiter(async () => ({ success: true }))
+    await expect(limiterAllows(limiter, 'k', 'test')).resolves.toBe(true)
   })
 })

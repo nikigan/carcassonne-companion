@@ -166,8 +166,10 @@ export default {
       // unlocks /api/voice, so cap it BEFORE the DO spends 100k PBKDF2
       // iterations on a guess (src/server/crypto.ts). That cost is paid on
       // TWO doors, not one: `POST /api/club/<code>` with no sub-path CREATES
-      // a club and hashes its password the same way `/auth` verifies one, and
-      // both are equally unauthenticated. So this limiter covers both —
+      // a club and, when it succeeds, hashes its password the same way
+      // `/auth` verifies one — a create against an existing code returns
+      // before hashing, so that request is free, but both doors are equally
+      // unauthenticated. So this limiter covers both —
       // `parts.length === 3` is creation, `parts[3] === 'auth'` is the
       // password check — sharing ONE key (`auth:${code}`) because what needs
       // bounding is the total PBKDF2 spend against this club code, regardless

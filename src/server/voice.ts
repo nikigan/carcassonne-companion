@@ -171,7 +171,7 @@ function describeError(e: unknown): string {
  * credential at all still meets `authorizeVoice` immediately after and gets a
  * 401 regardless of what this returns.
  */
-async function limiterAllows(limiter: RateLimit, key: string, label: string): Promise<boolean> {
+export async function limiterAllows(limiter: RateLimit, key: string, label: string): Promise<boolean> {
   try {
     const { success } = await limiter.limit({ key })
     return success

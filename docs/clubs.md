@@ -70,10 +70,15 @@ creation (`POST /api/club/<code>` with no sub-path) and joining (`POST
 (`src/server/index.ts:188-205`) *before* the request ever reaches the `Club`
 Durable Object. Both doors share **one** budget, keyed `auth:<code>`
 (`src/server/index.ts:191`), because what needs bounding is the total PBKDF2
-spend against one club code, not which door it came through: each call costs
-the DO 100k PBKDF2 iterations (`hashPassword`/`verifyPassword`,
-`src/server/crypto.ts`) whether it's hashing a new password or verifying an
-existing one.
+spend against one club code, not which door it came through: a successful
+call on either door costs the DO 100k PBKDF2 iterations (`hashPassword`/
+`verifyPassword`, `src/server/crypto.ts`) — hashing a new password or
+verifying an existing one. Creation isn't always that expensive, though: it
+returns `409`/`400` before `hashPassword` runs when the club already exists
+or the request has no password (`src/server/club.ts:93,96`), so a create
+against an existing code spends a limiter slot for free. That makes stalling
+a club's joins cheaper for a stranger than the PBKDF2 framing implies — ten
+rejected creates against a known code do it, no hashing required.
 
 It's keyed on the **club code**, not the caller's IP
 (`src/server/index.ts:178-182`): a distributed guesser walks straight through
@@ -85,10 +90,11 @@ router fails **open** (`src/server/index.ts:193-203`) — refusing every club
 request because the limiter itself hiccuped is worse than briefly unbounded
 PBKDF2 spend; the password check right after is still the real boundary.
 
-This predates and is separate from `/api/voice`'s own `VOICE_LIMITER` (see
-`docs/voice.md`) — a club's password door is worth protecting on its own even
-where no voice entitlement is in play, and became more urgent once a club
-password could also unlock the voice assistant.
+This was added alongside the voice entitlement and is separate from
+`/api/voice`'s own `VOICE_LIMITER` (see `docs/voice.md`) — a club's password
+door is worth protecting on its own even where no voice entitlement is in
+play, and became more urgent once a club password could also unlock the
+voice assistant.
 
 ### Roster merge on finish (`src/server/roster.ts`)
 
