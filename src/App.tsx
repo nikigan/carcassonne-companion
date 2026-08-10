@@ -374,7 +374,7 @@ export default function App() {
       )}
 
       {state.started && !state.finishedAt && (
-        <div className="fixed inset-x-0 bottom-0 z-20 flex justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <VoiceButton
             status={voice.status}
             error={voice.error}

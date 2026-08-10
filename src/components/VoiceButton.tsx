@@ -74,8 +74,15 @@ export function VoiceButton({ status, error, disabled, onStart, onStop, onCancel
    *  distinguishes "pointerleave can't fire" from "pointerleave is our only
    *  signal". Set inside the try/catch below, nowhere else. */
   const captured = useRef(false)
-  /** The button's rect, read once per press. It cannot move or resize while
-   *  held, so re-reading it on every `pointermove` would be pure waste. */
+  /** The button's rect, read once per press, at `pointerdown` — before any
+   *  re-render can apply the recording state's `scale-110` transform.
+   *  `getBoundingClientRect()` DOES include CSS transforms, so once
+   *  recording actually starts the button visually grows to 110% (56px →
+   *  ~61.6px) but this cached rect stays the smaller, unscaled size — the
+   *  hit-test below ends up ~2.8px stricter per side than what's on screen.
+   *  Re-reading the rect on every `pointermove` would fix that at the cost of
+   *  a layout read on every pointer event during a press; a few pixels at
+   *  the very edge of a 56px button is a trade worth keeping the cache for. */
   const rect = useRef<DOMRect | null>(null)
   const [outside, setOutside] = useState(false)
 
@@ -148,7 +155,7 @@ export function VoiceButton({ status, error, disabled, onStart, onStop, onCancel
       }}
       onContextMenu={(e) => e.preventDefault()}
       className={[
-        'flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg transition',
+        'pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg transition',
         'select-none touch-none disabled:opacity-40',
         recording
           ? outside
