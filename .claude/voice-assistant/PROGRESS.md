@@ -6,8 +6,8 @@ through the existing `addScore` / `recordTokens` actions.
 - **Spec:** `docs/superpowers/specs/2026-08-10-voice-assistant-design.md`
 - **Plan:** `docs/superpowers/plans/2026-08-10-voice-assistant.md` (14 tasks)
 - **Branch:** `nikigan/voice-assistant`
-- **Execution ledger** (per-task commits, review verdicts, parked findings):
-  `.superpowers/sdd/2026-08-10-voice-assistant/progress.md`
+- **Execution record:** the git history on this branch — 33 commits, each one
+  task or one reviewed fix round, with the reasoning in its message.
 
 ## Deferred by the human — pick these up later
 
@@ -40,7 +40,7 @@ through the existing `addScore` / `recordTokens` actions.
 | # | Task | State |
 |---|---|---|
 All 14 tasks are implemented and reviewed. Every task passed `npm run build` and
-`npm run test:run` before commit; the suite is 226 tests across 16 files.
+`npm run test:run` before commit; the suite is 233 tests across 16 files.
 
 | 1 | Workers AI + rate-limit bindings | done — spike probes deferred |
 | 2 | `src/voice/fields.ts` — `VOICE_KINDS` | done |
@@ -57,8 +57,8 @@ All 14 tasks are implemented and reviewed. Every task passed `npm run build` and
 | 13 | bench script (code only) | done |
 | 14 | `docs/voice.md` + CLAUDE.md | done |
 
-The per-task execution record — every review verdict, fix round and parked
-finding — is in `.superpowers/sdd/2026-08-10-voice-assistant/progress.md`.
+Six tasks needed a fix round after review; two needed two. What each round
+changed is in the commit messages.
 
 ## Bugs the review process caught in the plan itself
 
@@ -100,8 +100,6 @@ looks like settled design until someone executes it:
    badly.
 
 ## Final fix wave (whole-branch review, before offering for merge)
-
-Full report: `.superpowers/sdd/2026-08-10-voice-assistant/final-fix-report.md`.
 
 A last review of the whole branch (not a single task) found nine issues, all
 fixed in this pass:
