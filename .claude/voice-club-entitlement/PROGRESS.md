@@ -181,6 +181,30 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   not just leave voice off. If voice should stay off at first without
   blocking deploys, set it to a placeholder matching no club, e.g. `NONE`.
 
+## Known follow-up (not blocking, reviewed and parked)
+- **`useClub.ts:141` — the mount refresh's `clearError()` can clobber someone
+  else's error.** It fires on any failure of the one-time mount refresh and has
+  no way to tell "the error I just caused" from "an error a concurrent call set
+  meanwhile". The window is one interval per session (the `didMountRefresh` ref
+  guarantees the call happens once) and only opens under real network
+  degradation: a slow mount request outlived by a faster manual action that
+  legitimately 401s. When it does open, the late `clearError()` wipes the
+  `clubSessionExpired` banner — and unmounts the re-auth password field
+  mid-input, since that field is conditionally rendered on it.
+  Self-healing: opening the Club menu calls `refresh()` again unguarded
+  (`App.tsx:255`), so the recovery affordance comes back. Delayed, not lost.
+  The fix, if it is ever worth doing: give `authedFetch`/`refresh` a quiet mode
+  that never calls `setError` for the mount-time call, rather than
+  set-then-clear — that removes the race at the source instead of trying to
+  work out whose error is currently on screen.
+
+## Still unverified in a browser (see docs/voice.md for the full list)
+Nothing in this feature has been exercised through a real UI. The three club
+screens added or changed here — the session-expired banner, the one-tap
+re-auth field, and the mic's presence/absence across solo / unlisted-club /
+entitled-club — were verified by type-checking and by reading the render
+conditions, never by rendering them.
+
 ## Notes
 - `VOICE_CLUBS` must be set in production with `npx wrangler secret put VOICE_CLUBS`
   **before merge** — a missing required secret fails the deploy, it does not
