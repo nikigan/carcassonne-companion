@@ -261,3 +261,38 @@ list; neither audio nor text → 400; 1100-char text → 413.
 
 Still unverified: the `text=` → LLM path itself (one billed call would settle
 it), and everything the bench measures, since no clips are recorded.
+
+## Arms: GLM-4.7-Flash, gpt-oss-20b, Gemma-4-26b (same session)
+
+Asked for: GLM-4.7-Flash thinking off, gpt-oss-20b reasoning low, and
+`@cf/google/gemma-4-26b-a4b-it` — then, follow-up, thinking off for Gemma too.
+
+Both new models turned out to be a pure table edit. `worker-configuration.d.ts`
+defines their `ChatCompletionsInput` as **exactly** gpt-oss's
+`ChatCompletionsMessagesInput`, so `response_format`, `temperature` and
+`chat_template_kwargs` all come from the one common options type and
+`env.AI.run(arm.model, …)` type-checks against the 4-model union unchanged.
+
+- `LLM_ARMS` += `glm-flash`, `glm-flash-think`, `gemma-26b`,
+  `gemma-26b-think`. Defaults are now `20b-low,glm-flash,gemma-26b`.
+- `enable_thinking` defaults to **true** (per the generated type's own doc
+  comment), so "thinking off" is an explicit `false`. Both `-think` twins exist
+  so that "off" is measured rather than asserted.
+- Each family's switch is sent only by the arms that set it — a
+  `reasoning_effort` on Gemma could be a rejected parameter, and a rejection
+  would read as the model failing the task.
+
+**`commandsFrom` now strips a leading `<think>` block and an outer ```json
+fence.** Adding two non-gpt-oss arms made this necessary: a fenced but perfectly
+correct command list would have been recorded as `parse failed` and read as
+"this model cannot do the task". Deliberately narrow — no hunting for JSON
+inside prose, since a reply that needs that ignored the schema, and that is a
+real result. 4 new tests.
+
+Correction on record: I first wrote that Gemma "does not reason at all" and
+built the arm on it. Gemma 4 does have a thinking mode; the arm now disables it
+like GLM's, and the claim is gone from voice.ts, the bench, both READMEs and
+CLAUDE.md.
+
+307 tests (was 303). Arm allow-list verified live for free via `?llm=bogus`
+→ 400 listing all nine.

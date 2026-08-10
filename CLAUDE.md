@@ -298,15 +298,24 @@ in `fixtures/audio/<clip>.<ext>` (basename resolution — any container) and are
 **gitignored**: real voices, never committed.
 
 **The bench compares the EXTRACTION step, not STT.** `?llm=<arm>` picks from
-the `LLM_ARMS` allow-list in `src/server/voice.ts` (`20b-low` is production;
-also `20b-low-t0`, `20b-medium`, `20b-high`, `120b-low`, `120b-medium` — all
-`@cf/openai/gpt-oss-*`, the only models here taking both
-`ChatCompletionsMessagesInput` and the OpenAI-style `response_format`
-envelope). `?llm=off` transcribes and stops, and a `text=` form field replaces
+the `LLM_ARMS` allow-list in `src/server/voice.ts`. Defaults: `20b-low`
+(production, `@cf/openai/gpt-oss-20b` at `reasoning_effort: low`), `glm-flash`
+(`@cf/zai-org/glm-4.7-flash`) and `gemma-26b`
+(`@cf/google/gemma-4-26b-a4b-it`), the latter two with thinking **off** via
+`chat_template_kwargs.enable_thinking: false` — which defaults to *true*, so an
+arm that means no thinking must say so. Also allow-listed: `20b-low-t0`,
+`20b-medium`, `20b-high`, `120b-low`, `120b-medium`, `glm-flash-think`,
+`gemma-26b-think`. Every arm's model takes the same
+`ChatCompletionsMessagesInput` (checked in `worker-configuration.d.ts` — GLM's
+and Gemma's `ChatCompletionsInput` is defined as exactly that type), so an arm
+is a parameter set, not a code path; Qwen3 has its own legacy input type and is
+excluded. `?llm=off` transcribes and stops, and a `text=` form field replaces
 `audio` to skip STT entirely — together they let the bench buy each clip's
 transcript once and then vary only the parser. The STT arms are gone: Deepgram
 refuses `keyterm` for `language=ru`, which settled that choice by refusal.
 A run trips `VOICE_LIMITER` (30/60s per IP), so the script backs off on 429.
+`commandsFrom` strips a leading `<think>` block and an outer ```json fence, so
+a correct answer in a wrapper is not recorded as `parse failed`.
 
 **Still unverified** (see `docs/voice.md` for the full list): no audio clips
 have been recorded yet, so nothing the bench measures is measured, and three

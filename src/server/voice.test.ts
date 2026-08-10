@@ -40,4 +40,38 @@ describe('commandsFrom', () => {
     expect(() => commandsFrom('')).toThrow()
     expect(() => commandsFrom('{oops')).toThrow()
   })
+
+  /**
+   * Two ways a reply can be correct JSON and still fail `JSON.parse`. Both
+   * matter most for a bench arm: a model that produced a perfect command list
+   * inside a fence would be recorded as `parse failed` and read as unable to do
+   * the task, which is the wrong conclusion to draw from three backticks.
+   */
+  describe('wrappers', () => {
+    it('drops a leading think block', () => {
+      expect(commandsFrom('<think>the road is 4 long</think>{"commands":[{"kind":"road"}]}'))
+        .toEqual([{ kind: 'road' }])
+      expect(commandsFrom('\n<think>\nhmm\n</think>\n\n[{"kind":"road"}]'))
+        .toEqual([{ kind: 'road' }])
+    })
+
+    it('unwraps a fenced block, labelled or not', () => {
+      expect(commandsFrom('```json\n{"commands":[{"kind":"city"}]}\n```'))
+        .toEqual([{ kind: 'city' }])
+      expect(commandsFrom('```\n[{"kind":"city"}]\n```'))
+        .toEqual([{ kind: 'city' }])
+    })
+
+    it('handles both at once', () => {
+      expect(commandsFrom('<think>ok</think>\n```json\n{"commands":[{"kind":"field"}]}\n```'))
+        .toEqual([{ kind: 'field' }])
+    })
+
+    // Narrow on purpose. A reply that buries JSON in prose ignored the schema,
+    // and that is a real result about the model — not noise to be cleaned up
+    // until the bench reports it as a pass.
+    it('does not go hunting for JSON inside prose', () => {
+      expect(() => commandsFrom('Sure! Here you go: {"commands":[]}')).toThrow()
+    })
+  })
 })

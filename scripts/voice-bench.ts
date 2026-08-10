@@ -32,8 +32,19 @@ const BASE = process.env.VOICE_BENCH_URL ?? 'https://carcassonne.gankin.xyz'
 // Arm keys, resolved server-side by `LLM_ARMS` in `src/server/voice.ts` — an
 // allow-list there, so a typo comes back as a 400 listing the real ones rather
 // than silently running production settings and reporting a tie.
-// `20b-low` is production and belongs in every run as the baseline.
-const ARMS = (process.env.VOICE_BENCH_ARMS ?? '20b-low,20b-low-t0,20b-medium,120b-low')
+//
+// `20b-low` is production and belongs in every run as the baseline; the other
+// two are one question, not two. GLM-4.7-Flash and Gemma both run with thinking
+// OFF — the bet being that this task no longer needs reasoning, since the
+// prompt now carries every kind's definition, every field's meaning and the
+// spoken vocabulary. If a non-reasoning pass matches the baseline, the
+// reasoning budget gpt-oss spends is buying latency and nothing else.
+//
+// Others in the allow-list, for `VOICE_BENCH_ARMS=a,b,c`: `20b-low-t0`,
+// `20b-medium`, `20b-high`, `120b-low`, `120b-medium`, and `glm-flash-think` /
+// `gemma-26b-think` — the same two with thinking left on, so "off" is measured
+// against something rather than asserted.
+const ARMS = (process.env.VOICE_BENCH_ARMS ?? '20b-low,glm-flash,gemma-26b')
   .split(',').map((a) => a.trim()).filter(Boolean)
 
 const AUDIO_DIR = 'fixtures/audio'

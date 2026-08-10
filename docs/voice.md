@@ -704,21 +704,64 @@ Identical input across arms, so a difference is the model rather than a coin
 flip in STT — and a prompt change costs only the parsing leg to re-measure,
 which matters when the prompt is what keeps changing.
 
-| Arm | |
-|---|---|
-| `20b-low` | **production**: gpt-oss-20b, `reasoning_effort: low` |
-| `20b-low-t0` | same + `temperature: 0` |
-| `20b-medium` | is `low` costing accuracy on the semantic matching the prompt now asks for? |
-| `120b-low` | the bigger sibling |
+| Arm | Model | |
+|---|---|---|
+| `20b-low` | `@cf/openai/gpt-oss-20b` | **production**: `reasoning_effort: low` |
+| `glm-flash` | `@cf/zai-org/glm-4.7-flash` | thinking **off** |
+| `gemma-26b` | `@cf/google/gemma-4-26b-a4b-it` | thinking **off** |
+
+Also allow-listed: `20b-low-t0`, `20b-medium`, `20b-high`, `120b-low`,
+`120b-medium`, `glm-flash-think`, `gemma-26b-think`.
+
+**Two of the default three are one hypothesis: that this task no longer needs
+reasoning.** The prompt now carries every kind's definition, every field's
+meaning and the spoken vocabulary — the work of *deducing* what «циркач» might
+be has been moved into the prompt, and what is left may be lookup. If a
+non-reasoning pass matches the baseline, the reasoning budget gpt-oss spends is
+buying latency and nothing else. The `-think` arms exist so "thinking off" is
+measured against something rather than asserted.
 
 `LLM_ARMS` in `src/server/voice.ts` is an **allow-list**, because `/api/voice`
 is open and unauthenticated and a pass-through `?llm=` would make it a proxy
 for every model on the account. An unknown key is a 400 naming the real ones —
 a typo that silently ran production settings would have the bench compare a
-model against itself and report it as a tie. Only `@cf/openai/gpt-oss-*` are
-arms: they are the only models here taking both `ChatCompletionsMessagesInput`
-and the OpenAI-style `response_format` envelope, so an arm is a parameter set
-rather than a second code path.
+model against itself and report it as a tie.
+
+Every arm's model takes the **same** request shape, which is what keeps an arm
+a parameter set rather than a second code path. That is checked, not assumed:
+the generated `worker-configuration.d.ts` gives GLM and Gemma
+`ChatCompletionsInput`, which the same file defines as *exactly*
+`ChatCompletionsMessagesInput` — gpt-oss's own. Qwen3 does not qualify; it has
+its own legacy input type, which is the second reason it is absent.
+
+The reasoning switches are per-family and mutually irrelevant, so each is sent
+**only** by the arms that set it — `reasoning_effort` (gpt-oss) and
+`chat_template_kwargs.enable_thinking` (GLM and Gemma alike). The generated
+types document the latter as "Whether to enable reasoning, **enabled by
+default**", so an arm that means "no thinking" must say `false` rather than
+stay silent — otherwise both of those arms would be reasoning without saying
+so. A parameter sent to the wrong family is at best ignored and at worst
+rejected, and a rejection would read as the model failing the task rather than
+the request being malformed.
+
+### A fenced reply is not a failed one
+
+Adding two non-gpt-oss arms made `commandsFrom` tolerant of two more wrappers:
+a leading `<think>` block, and a markdown ```` ```json ```` fence. Neither is
+hypothetical — a leaked think block is the documented risk that helped push
+Qwen out, and a fence is the commonest way an instruct model answers "reply
+with JSON" when the schema is a request rather than a constraint, which is what
+must be assumed while nothing confirms Workers AI enforces `strict`.
+
+The stakes are highest for a bench arm: a model that produced a perfectly
+correct command list inside a fence would be recorded as `parse failed` and
+read as unable to do the task at all. That is the wrong conclusion to draw from
+three backticks.
+
+It stays narrow on purpose — only a *leading* think block and an *outer* fence.
+It does not hunt for JSON inside prose: a reply that needs that ignored the
+schema, and that is a real result about the model, not noise to clean up until
+the bench reports a pass.
 
 `temperature` is an arm rather than a decision. Pinning it to 0 for a pure
 extraction task is the obvious guess, and the obvious guess is exactly what a

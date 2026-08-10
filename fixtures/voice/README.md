@@ -61,26 +61,39 @@ Two phases, because mixing STT and parsing makes both answers worse:
 
 Default arms, overridable with `VOICE_BENCH_ARMS=a,b,c`:
 
-| arm | |
-| --- | --- |
-| `20b-low` | **production** — gpt-oss-20b, `reasoning_effort: low` |
-| `20b-low-t0` | same, `temperature: 0` — does pinning it help an extraction task? |
-| `20b-medium` | does the cheap effort setting cost accuracy on semantic matching? |
-| `120b-low` | the bigger sibling, same API shape |
+| arm | model | |
+| --- | --- | --- |
+| `20b-low` | `@cf/openai/gpt-oss-20b` | **production** — `reasoning_effort: low` |
+| `glm-flash` | `@cf/zai-org/glm-4.7-flash` | thinking **off** (`chat_template_kwargs.enable_thinking: false`) |
+| `gemma-26b` | `@cf/google/gemma-4-26b-a4b-it` | thinking **off** |
 
-Also allow-listed: `20b-high`, `120b-medium`. The list lives in `LLM_ARMS` in
-`src/server/voice.ts`, and an unknown key comes back as a 400 naming the real
-ones — a typo must never silently run production settings and report a tie.
+Two of the three are one bet, not two: **that this task no longer needs
+reasoning.** The prompt now carries every kind's definition, every field's
+meaning and the spoken vocabulary, so extraction may be lookup rather than
+deduction. If a non-reasoning pass matches the baseline, the reasoning budget
+gpt-oss spends is buying latency and nothing else.
 
-Only `@cf/openai/gpt-oss-*` are arms because they are the only models on this
-account taking both `ChatCompletionsMessagesInput` and the OpenAI-style
-`response_format` envelope, so an arm is a parameter set rather than a second
-code path. Qwen3 has its own legacy input type and was already rejected at
-9701ms live.
+Also allow-listed: `20b-low-t0` (`temperature: 0`), `20b-medium`, `20b-high`,
+`120b-low`, `120b-medium`, and `glm-flash-think` / `gemma-26b-think` — the same
+two with thinking left on, so "off" is measured against something.
+
+The list lives in `LLM_ARMS` in `src/server/voice.ts`, and an unknown key comes
+back as a 400 naming the real ones — a typo must never silently run production
+settings and report a tie. Every model there takes the *same* request shape:
+the generated `worker-configuration.d.ts` defines GLM's and Gemma's
+`ChatCompletionsInput` as exactly gpt-oss's `ChatCompletionsMessagesInput`, so
+an arm stays a parameter set rather than a second code path. Qwen3 has its own
+legacy input type — and was already rejected at 9701ms live.
+
+Each family's reasoning switch is sent only by the arms that set it:
+`reasoning_effort` is gpt-oss's, `chat_template_kwargs.enable_thinking` covers
+GLM and Gemma. It defaults to **true**, so an arm that means "no thinking" has
+to say so. Sending the wrong family's switch risks a rejected parameter that
+would read as the model failing the task.
 
 ### Cost and pacing
 
-First run: 13 STT + 13 × 4 LLM = **65 calls**. Subsequent runs: 52, since the
+First run: 13 STT + 13 × 3 LLM = **52 calls**. Subsequent runs: 39, since the
 transcripts are cached. Missing or unrecognised clips are reported *before* the
 first call.
 

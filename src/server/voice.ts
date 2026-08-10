@@ -28,25 +28,46 @@ const MAX_TEXT_CHARS = 1_000
  * model name: `/api/voice` is open and unauthenticated, and a raw `?llm=`
  * would make it a proxy for every model on the account.
  *
- * All of them share ONE request shape. `@cf/openai/gpt-oss-*` are the only
- * models here that take `ChatCompletionsMessagesInput` *and* the OpenAI-style
- * `response_format` envelope, so an arm is a set of parameters rather than a
- * second code path — confirmed against the generated `worker-configuration.d.ts`,
- * where `reasoning_effort` is `"low" | "medium" | "high" | null`. Qwen3 has its
- * own legacy input type, so adding it would mean shaping the request per model;
- * it was already rejected at 9701ms live, 299ms inside UPSTREAM_TIMEOUT_MS.
+ * Every model here takes the SAME request shape, which is what keeps an arm a
+ * set of parameters rather than a second code path. Checked against the
+ * generated `worker-configuration.d.ts`, not assumed: gpt-oss declares
+ * `XOR<ResponsesInput, ChatCompletionsMessagesInput>` and GLM and Gemma declare
+ * `ChatCompletionsInput`, which that file defines as *exactly*
+ * `ChatCompletionsMessagesInput`. So all four accept `response_format`,
+ * `temperature`, `reasoning_effort` and `chat_template_kwargs` from one common
+ * options type. `@cf/qwen/qwen3-30b-a3b-fp8` does NOT — it has its own legacy
+ * input type — which is the second reason it is absent; the first is 9701ms
+ * live, 299ms inside UPSTREAM_TIMEOUT_MS.
  *
- * Swapped to gpt-oss from `@cf/qwen/qwen3-30b-a3b-fp8` for exactly that: both
- * are reasoning models, but gpt-oss exposes `reasoning_effort`, so the thinking
- * that cost Qwen those seconds can be turned down, and it keeps its reasoning
- * out of `choices[0].message.content` rather than risking the `<think>` leak.
+ * The reasoning switches are per-family and mutually irrelevant, so each is
+ * sent only when the arm sets it:
+ *   - `reasoning_effort` is gpt-oss's ("low" | "medium" | "high" | null).
+ *   - `chat_template_kwargs.enable_thinking` covers GLM and Gemma alike. The
+ *     generated types document it as "Whether to enable reasoning, enabled by
+ *     default" — so turning it off is an explicit `false`, never an omission,
+ *     and both of those arms would otherwise be reasoning without saying so.
+ *
+ * Turning thinking off on both is one hypothesis, not two: the prompt now
+ * carries every kind's definition, every field's meaning and the spoken
+ * vocabulary, so working out what «циркач» might be is no longer the model's
+ * job. If a non-reasoning pass reads it correctly, the reasoning budget is
+ * buying latency and nothing else.
+ *
+ * Whether GLM and Gemma honour `strict` is unknown and is exactly what the
+ * bench answers — `normalize.ts` validates independently either way, and
+ * `commandsFrom` still accepts a bare array.
  *
  * `DEFAULT_ARM` is production. Changing it changes what the app does, not just
  * what the bench measures.
  */
 interface LlmArm {
-  model: '@cf/openai/gpt-oss-20b' | '@cf/openai/gpt-oss-120b'
-  reasoning_effort: 'low' | 'medium' | 'high'
+  model:
+    | '@cf/openai/gpt-oss-20b'
+    | '@cf/openai/gpt-oss-120b'
+    | '@cf/zai-org/glm-4.7-flash'
+    | '@cf/google/gemma-4-26b-a4b-it'
+  reasoning_effort?: 'low' | 'medium' | 'high'
+  enable_thinking?: boolean
   /** Left unset on the production arm, so it keeps whatever the model
    *  defaults to (0.6). Whether pinning it to 0 helps an extraction task is a
    *  question for the bench, not an assumption to bake in. */
@@ -59,6 +80,10 @@ const LLM_ARMS: Record<string, LlmArm> = {
   '20b-high': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'high' },
   '120b-low': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'low' },
   '120b-medium': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'medium' },
+  'glm-flash': { model: '@cf/zai-org/glm-4.7-flash', enable_thinking: false },
+  'glm-flash-think': { model: '@cf/zai-org/glm-4.7-flash', enable_thinking: true },
+  'gemma-26b': { model: '@cf/google/gemma-4-26b-a4b-it', enable_thinking: false },
+  'gemma-26b-think': { model: '@cf/google/gemma-4-26b-a4b-it', enable_thinking: true },
 }
 const DEFAULT_ARM = '20b-low'
 /** `?llm=off` transcribes and stops. The bench uses it to buy each clip's
@@ -139,10 +164,36 @@ function describeError(e: unknown): string {
  * reply that isn't JSON is a different failure from one shaped unexpectedly.
  */
 export function commandsFrom(text: string): unknown[] {
-  const parsed = JSON.parse(text) as unknown
+  const parsed = JSON.parse(unwrap(text)) as unknown
   if (Array.isArray(parsed)) return parsed
   const inner = (parsed as { commands?: unknown } | null)?.commands
   return Array.isArray(inner) ? inner : []
+}
+
+/**
+ * Strips the two ways a reply can be correct JSON and still fail `JSON.parse`:
+ * a reasoning block ahead of it, and a markdown fence around it.
+ *
+ * Neither is hypothetical. `<think>` leaking past `response_format` is the
+ * documented risk that helped push Qwen out, and a fenced ```json block is the
+ * single most common way an instruct model answers "reply with JSON" when the
+ * schema is a request rather than a constraint — which, since nothing has yet
+ * confirmed Workers AI enforces `strict`, is the case that must be assumed.
+ *
+ * This matters most for a bench arm. A model that produced a perfectly correct
+ * command list inside a fence would be recorded as `parse failed` and read as
+ * unable to do the task at all, which is precisely the wrong conclusion to
+ * draw from three backticks.
+ *
+ * Deliberately narrow: only a LEADING think block and an OUTER fence. It does
+ * not go hunting for JSON inside arbitrary prose — a reply that needs that is
+ * a reply that ignored the schema, and that is a real result, not noise to be
+ * cleaned up.
+ */
+function unwrap(text: string): string {
+  const withoutThink = text.replace(/^\s*<think>[\s\S]*?<\/think>/, '')
+  const fenced = withoutThink.match(/^\s*```(?:json)?\s*\n([\s\S]*?)\n?\s*```\s*$/)
+  return (fenced ? fenced[1] : withoutThink).trim()
 }
 
 export interface SttProvider {
@@ -366,12 +417,23 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
           schema: buildResponseSchema(ctx) as Record<string, unknown>,
         },
       },
-      // The lever the swap was for. gpt-oss reasons before answering and
-      // defaults to medium; this task is extraction, not deduction, so the
-      // cheapest setting is the right one and it is what buys back the
-      // headroom under UPSTREAM_TIMEOUT_MS. Whether it also costs accuracy on
-      // the semantic matching the prompt now asks for is what the arms measure.
-      reasoning_effort: arm.reasoning_effort,
+      // Each reasoning switch belongs to one family and is sent ONLY by the
+      // arms that set it — a `reasoning_effort` on Gemma or an
+      // `enable_thinking` on gpt-oss is at best ignored and at worst a
+      // rejected parameter, and a rejection here would read as the model
+      // failing the task rather than the request being malformed. Note that
+      // `enable_thinking` defaults to TRUE, so an arm that means "no thinking"
+      // has to say so.
+      //
+      // gpt-oss reasons before answering and defaults to medium; this task is
+      // extraction, not deduction, so the cheapest setting is the right one
+      // and it is what buys back the headroom under UPSTREAM_TIMEOUT_MS.
+      // Whether it also costs accuracy on the semantic matching the prompt now
+      // asks for is what the arms measure.
+      ...(arm.reasoning_effort ? { reasoning_effort: arm.reasoning_effort } : {}),
+      ...(arm.enable_thinking === undefined
+        ? {}
+        : { chat_template_kwargs: { enable_thinking: arm.enable_thinking } }),
       ...(arm.temperature === undefined ? {} : { temperature: arm.temperature }),
     }, { signal: llmSignal })
     gotReply = true
