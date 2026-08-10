@@ -13,6 +13,7 @@ export type NormalizedCommand =
 export type RejectReason =
   | 'unknown-player'  // a players[] ref that does not resolve to a real player
   | 'no-player'       // players[] present but empty
+  | 'too-many-players' // several refs on a kind that scores one player per command
   | 'bad-shape'       // not an object, or `kind` is missing/unknown/inactive, or
                        // (belt-and-braces) a computed amount that is non-finite
   | 'missing-field'   // a field with no VoiceField `default` (a magnitude) was omitted
@@ -57,6 +58,15 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
     // A ref repeated in one command (e.g. ['p1', 'p1']) must still score its
     // player once — same precedent as copyEntry's target-id dedup.
     const playerIds = [...new Set(rawIds)]
+    // A per-player magnitude carries no way to say who had how many, so a
+    // command naming two players cannot be repaired here: splitting it would
+    // hand BOTH players the one number, which is the very error this catches.
+    // Rejected rather than guessed, like every other unresolvable command.
+    // The schema already forbids it (`maxItems: 1`); this is the backstop for
+    // when the decoder does not honour it.
+    if (VOICE_KINDS[kind].singlePlayer && playerIds.length > 1) {
+      reject('too-many-players'); continue
+    }
 
     // Fields: read the active ones, range-check, default the rest. Resolved
     // once up front (see the doc comment above) so the loop can use it the

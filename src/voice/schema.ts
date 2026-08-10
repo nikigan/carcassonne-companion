@@ -82,6 +82,13 @@ function commandSchema(kind: VoiceKind, ctx: VoiceContext): object {
     players: {
       type: 'array',
       minItems: 1,
+      // `maxItems` IS supported under strict mode (checked against the
+      // Structured Outputs keyword list), so "one player per command" is a
+      // decoding constraint rather than another line of prose the model may
+      // weigh against the neighbouring "several players is one command" rule —
+      // which is exactly how a per-player count came back summed. See
+      // `singlePlayer` in fields.ts.
+      ...(VOICE_KINDS[kind].singlePlayer ? { maxItems: 1 } : {}),
       items: { type: 'string', enum: ctx.players.map((p) => p.ref) },
     },
   }

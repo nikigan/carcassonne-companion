@@ -83,6 +83,28 @@ function closedRule(ctx: VoiceContext): string[] {
 }
 
 /**
+ * Which kinds take exactly one player, spelled out with the reason.
+ *
+ * The schema pins this with `maxItems: 1`, so this line is not what makes it
+ * true — it is what stops the model reaching for the wrong repair when it has
+ * two numbers and one slot. Left to itself under the old prompt it added them:
+ * «у розового три человека рядом, у зелёного два» came back as one circus
+ * command with `meeples: 5`. Naming the split as the intended answer is the
+ * part prose has to carry.
+ *
+ * Generated from the table, so a kind that is off drops out of both at once.
+ */
+function singlePlayerRule(ctx: VoiceContext): string[] {
+  const kinds = activeKinds(ctx.expansions).filter((k) => VOICE_KINDS[k].singlePlayer)
+  if (kinds.length === 0) return []
+  return [
+    `- ${kinds.join(', ')}: exactly ONE player per command — the figures counted are that `
+    + `player's own. If the speaker gives each player their own number, emit one command `
+    + `per player with that player's number. Never add the numbers together.`,
+  ]
+}
+
+/**
  * The system prompt. It carries what the schema cannot express: who the
  * players are, which fields belong to which kind, how to read the endgame
  * default, and the arity rules. Which kinds exist and which players may be
@@ -108,7 +130,11 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     // wording that omitted it got the model to drop `players` altogether and
     // every command was rejected as `no-player`. The schema marks both
     // `required`, but `strict` is off, so that is a hint and not a rule.
-    'Every command object ALWAYS carries `players` (one or more of the refs',
+    // "at least one", not "one or more": the latter reads as an invitation to
+    // list several, which contradicts the per-kind cap further down — and a
+    // model resolving two prompt rules against each other is what produced the
+    // summed circus command in the first place.
+    'Every command object ALWAYS carries `players` (at least one of the refs',
     'above) and `kind`, plus the fields listed below for that kind. Use ONLY the',
     'fields listed for the kind you chose; a field belonging to another kind is',
     'invalid, a field marked (required) must always be given, and every value',
@@ -123,7 +149,13 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     '- A number may be spoken as a word ("четыре", "four"). Always emit it as an integer.',
     ...closedRule(ctx),
     '- One utterance may contain several commands. Emit one array entry per command.',
-    '- A feature scored by several players at once is ONE command listing all of them.',
+    // The old wording stopped at this line, and the model read it as licence to
+    // fold two players' separate counts into one command with the counts added.
+    // It is only true when the players share ONE feature and therefore score
+    // identical values, so say that, and say what to do otherwise.
+    '- `players` lists everyone who scores THAT command, with the same values. Use more',
+    '  than one ref only when a single feature is shared — e.g. a road two players tie for.',
+    ...singlePlayerRule(ctx),
     '- A command carries one token type only. "grain and cloth" is two commands.',
     ctx.endgame
       ? '- This is scoring at the end of the game: assume a feature is NOT completed unless the speaker says it is.'

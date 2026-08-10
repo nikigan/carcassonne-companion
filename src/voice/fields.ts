@@ -49,6 +49,23 @@ export interface VoiceKindSpec {
   /** Absent = a scoring kind. `token` marks the counter-only kind. */
   effect?: 'token'
   requires?: ExpansionId
+  /**
+   * This kind scores exactly ONE player per command.
+   *
+   * Most kinds may name several: a road two players tie for is one feature and
+   * both score the same points, so one command with two refs is right. These
+   * are different — the magnitude counts that player's OWN figures (your
+   * meeples at the Big Top, your acrobats) or the figure belongs to one player
+   * outright (the ringmaster, the fairy's follower). Two players each have
+   * their own number, so it is two commands.
+   *
+   * Live failure this came from: «у розового три человека рядом, у зелёного
+   * два» produced ONE circus command with `meeples: 5` and both players named,
+   * scoring each of them 15 instead of 9 and 6. The prompt had told the model
+   * that a feature scored by several players is one command, and the model
+   * applied that to a per-player count by adding the two numbers together.
+   */
+  singlePlayer?: true
   fields: readonly VoiceField[]
 }
 
@@ -132,6 +149,9 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
   },
   circus: {
     requires: 'circus',
+    // `meeples` counts THIS player's followers near the Big Top, so two
+    // players at the same Big Top are two commands.
+    singlePlayer: true,
     // Both fields are magnitudes: the animal picks the per-meeple rate,
     // meeples is the multiplier — neither has a sane invented value.
     fields: [
@@ -147,16 +167,23 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
   },
   acrobats: {
     requires: 'circus',
+    // Each acrobat scores its OWNER, and one pyramid can hold acrobats
+    // belonging to different players — so `count` is per-player.
+    singlePlayer: true,
     // The whole score (times a fixed per-acrobat rate). No default.
     fields: [{ key: 'count', type: 'int', min: 1, max: 20 }],
   },
   ringmaster: {
     requires: 'circus',
+    // One figure, one owner.
+    singlePlayer: true,
     // The whole score (times a fixed per-tile rate). No default.
     fields: [{ key: 'tiles', type: 'int', min: 1, max: 20 }],
   },
   fairy: {
     requires: 'princessDragon',
+    // The fairy stands beside a single follower, so it pays a single player.
+    singlePlayer: true,
     // The whole score — picks the turn bonus or the feature bonus. No
     // default: defaulting to either legal value would invent which one the
     // speaker meant.

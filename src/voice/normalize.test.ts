@@ -309,6 +309,57 @@ describe('normalizeCommands', () => {
 })
 
 /**
+ * The schema pins these kinds to one player with `maxItems: 1`; this is the
+ * backstop for a decoder that does not honour it.
+ *
+ * Rejecting rather than repairing is the point. The command that provoked this
+ * — «у розового три человека рядом, у зелёного два» → one circus command,
+ * `meeples: 5`, both players — carries no way to say who had how many, so
+ * splitting it would hand BOTH players the 5 that was already wrong.
+ */
+describe('normalizeCommands — a per-player magnitude names one player', () => {
+  const state = () => game({ expansions: { ...BASE_ONLY, circus: true, princessDragon: true } })
+
+  it.each(['circus', 'acrobats', 'ringmaster', 'fairy'] as const)(
+    'rejects a %s command naming two players', (kind) => {
+      const magnitudes = {
+        circus: { animal: 'monkey', meeples: 5 },
+        acrobats: { count: 2 },
+        ringmaster: { tiles: 2 },
+        fairy: { bonus: 3 },
+      }[kind]
+      const r = run([{ players: ['p1', 'p2'], kind, ...magnitudes }], state())
+      expect(r.commands).toEqual([])
+      expect(r.rejected[0].reason).toBe('too-many-players')
+    },
+  )
+
+  it('accepts the same utterance as one command per player', () => {
+    const r = run([
+      { players: ['p1'], kind: 'circus', animal: 'monkey', meeples: 3 },
+      { players: ['p2'], kind: 'circus', animal: 'monkey', meeples: 2 },
+    ], state())
+    expect(r.rejected).toEqual([])
+    expect(r.commands.map((c) => c.action === 'score' && c.amount)).toEqual([9, 6])
+  })
+
+  // A ref repeated is still one player, so it must survive the arity check the
+  // same way it survives the rest of the pipeline.
+  it('counts a repeated ref as the one player it resolves to', () => {
+    const r = run([{ players: ['p1', 'p1'], kind: 'acrobats', count: 2 }], state())
+    expect(r.rejected).toEqual([])
+    expect(r.commands[0]).toMatchObject({ playerIds: ['a'], amount: 10 })
+  })
+
+  // A genuinely shared feature is unaffected: both owners score the same road.
+  it('still allows several players on a shared feature', () => {
+    const r = run([{ players: ['p1', 'p2'], kind: 'road', tiles: 4 }], state())
+    expect(r.rejected).toEqual([])
+    expect(r.commands[0]).toMatchObject({ playerIds: ['a', 'b'], amount: 4 })
+  })
+})
+
+/**
  * The same class of bug as the monastery's `completed`: a pairing of values the
  * scoring sheet cannot produce, because it hides the pig the moment the barn is
  * picked. `scoreField` ignores the pig on a barn, so the pairing changes no

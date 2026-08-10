@@ -72,6 +72,29 @@ describe('buildSystemPrompt', () => {
       .toMatch(/^- cloister, garden, abbey: a feature said to be closed/m)
   })
 
+  // The rule this replaced said only "a feature scored by several players at
+  // once is ONE command listing all of them", and the model applied it to a
+  // per-player count: «у розового три человека рядом, у зелёного два» came
+  // back as one circus command with meeples: 5.
+  it('says a multi-player command means one shared feature, same values', () => {
+    expect(buildSystemPrompt(ctx())).toMatch(/scores THAT command, with the same values/)
+    expect(buildSystemPrompt(ctx())).toMatch(/only when a single feature is shared/)
+  })
+
+  it('tells the model to split a per-player count rather than add it up', () => {
+    const p = buildSystemPrompt(ctx({ expansions: ['circus'] }))
+    expect(p).toMatch(/^- circus, acrobats, ringmaster: exactly ONE player per command/m)
+    expect(p).toMatch(/Never add the numbers together/)
+  })
+
+  it('names only the per-player kinds actually in play', () => {
+    // Circus off: nothing left to say, so the line is absent rather than
+    // advertising kinds the schema does not offer.
+    expect(buildSystemPrompt(ctx())).not.toMatch(/exactly ONE player per command/)
+    expect(buildSystemPrompt(ctx({ expansions: ['princessDragon'] })))
+      .toMatch(/^- fairy: exactly ONE player per command/m)
+  })
+
   it('lists the fields each kind takes', () => {
     expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*\btiles\b/m)
   })

@@ -90,3 +90,25 @@ cannot produce, so voice could mint descriptors outside the reachable set:
 - city with Mage & Witch off → «Тайлы + щиты», descriptor still 4 tiles + 2 shields, +12
 - road → «Завершён» appears only once the inn is switched on
 - fairy → two big buttons, chosen one emerald
+
+## Follow-up: per-player magnitudes were being summed (same session)
+
+Live: «Мы закрыли цирк, там выпала обезьяна, у розового три человека рядом, у
+зелёного два» → ONE circus command, `meeples: 5`, both players → +15 each
+instead of +9 / +6.
+
+Root cause was the prompt rule "a feature scored by several players at once is
+ONE command listing all of them" — true for a shared road, false for a count of
+a player's own figures. The model resolved the conflict by adding the numbers.
+
+- `fields.ts`: `VoiceKindSpec.singlePlayer`, set on `circus`, `acrobats`,
+  `ringmaster`, `fairy`.
+- `schema.ts`: `maxItems: 1` on `players` for those kinds (verified supported
+  under strict-mode Structured Outputs).
+- `prompt.ts`: the multi-player rule now says *why* it applies (one shared
+  feature, same values), plus a generated per-kind line naming the split as the
+  intended answer. `one or more of the refs` → `at least one of the refs`.
+- `normalize.ts`: new `too-many-players` reject reason; rejects rather than
+  splitting, since the single number it holds is already wrong for both.
+
+285 tests (was 273): 4 schema, 3 prompt, 5 normalize.

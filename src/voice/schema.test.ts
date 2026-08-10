@@ -84,6 +84,25 @@ describe('buildResponseSchema', () => {
     expect(props(buildResponseSchema(ctx()), 'city').players.minItems).toBe(1)
   })
 
+  // A shared feature genuinely scores every owner the same points, so `city`
+  // stays open-ended. `circus` counts THIS player's meeples, so two players are
+  // two commands — the schema says so with `maxItems`, which strict mode
+  // supports, rather than leaving it to prose the model already weighed against
+  // the neighbouring "several players is one command" rule and lost.
+  it('caps a per-player kind at one player, leaving shared features open', () => {
+    const s = buildResponseSchema(ctx({ expansions: ['circus'] }))
+    expect(props(s, 'circus').players.maxItems).toBe(1)
+    expect(props(s, 'acrobats').players.maxItems).toBe(1)
+    expect(props(s, 'ringmaster').players.maxItems).toBe(1)
+    expect(props(s, 'city').players).not.toHaveProperty('maxItems')
+    expect(props(s, 'field').players).not.toHaveProperty('maxItems')
+  })
+
+  it('caps the fairy too — it stands beside a single follower', () => {
+    const s = buildResponseSchema(ctx({ expansions: ['princessDragon'] }))
+    expect(props(s, 'fairy').players.maxItems).toBe(1)
+  })
+
   it('omits a disabled expansion kind entirely', () => {
     expect(branch(buildResponseSchema(ctx()), 'castle')).toBeUndefined()
     expect(branch(buildResponseSchema(ctx({ expansions: ['bridgesCastlesBazaars'] })), 'castle'))
