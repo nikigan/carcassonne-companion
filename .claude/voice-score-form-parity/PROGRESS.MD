@@ -704,3 +704,40 @@ per-player rule ("each player then appears exactly once for that feature"),
 never as a new top-level rule — that is exactly what made the last attempt
 readable as arity. Not attempted: the last two predictions about prompt wording
 were wrong, and production passes.
+
+## qwen3 removed — session end
+
+Off the default arms and off the allow-list, like gemma. With it went the only
+second request shape: `LlmArm` collapses back to a plain interface (no `family`
+union), the `env.AI.run` call back to one branch, and `timeoutMs` with it —
+nothing else needed a budget over `UPSTREAM_TIMEOUT_MS`.
+
+Both rejections are recorded with numbers in `LLM_ARMS`, so re-adding either
+takes new ones.
+
+### Where this leaves the feature
+
+**Arms.** `20b-low` (production) 13/14 · `glm-flash` 12/14 at ~1/3 the cost
+($0.13 vs $0.39 per 1000 calls). Both miss ru-03; GLM also misses ru-14.
+Defaults are `20b-low,glm-flash`, 28 calls a run.
+
+**Prompt fixes this session, all measured:** terms are examples not a lookup
+table (`KIND_HINTS` + "decide by meaning"); a modifier can belong to a player
+(`perPlayer`, generated); and one rule added and then removed for having no
+benefit and a real cost.
+
+**Bench fixes this session, all of them things that made it lie:** raw-JSON
+comparison (6 false failures), missing `contentType`, number-word WER bias,
+self-inflicted rate limiting, false OK on an empty transcript, and no way to
+tell a stale dev-server prompt from a model ignoring it.
+
+**Open, in rough priority order:**
+1. **Nothing is measured on real speech.** `fixtures/audio/` is still empty;
+   every result above is on `said`, the idealised sentence.
+2. **ru-03 «циркач» fails on both arms, and worse than before** —
+   `circus/elephant/4` = 28 points for an 8-point ringmaster, where it used to
+   be rejected. The best-fit rule turned silence into a confident overpay.
+3. **GLM's ru-14 top-up.** Wording belongs inside the per-player rule, never as
+   a new top-level one.
+4. The prompt is 1700 input tokens on every command and nobody has measured
+   which parts earn their keep — the bench could answer that the same way.

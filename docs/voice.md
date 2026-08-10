@@ -774,7 +774,6 @@ which matters when the prompt is what keeps changing.
 |---|---|---|
 | `20b-low` | `@cf/openai/gpt-oss-20b` | **production**: `reasoning_effort: low` |
 | `glm-flash` | `@cf/zai-org/glm-4.7-flash` | thinking **off** |
-| `qwen3` | `@cf/qwen/qwen3-30b-a3b-fp8` | cheapest candidate, no thinking switch, 25s budget |
 
 Also allow-listed: `20b-low-t0`, `20b-medium`, `20b-high`, `120b-low`,
 `120b-medium`, `glm-flash-think`.
@@ -787,32 +786,21 @@ baseline, the reasoning budget gpt-oss spends is buying latency and nothing
 else. `glm-flash-think` exists so "thinking off" is measured rather than
 asserted.
 
-**`qwen3` was re-added as an arm, and the measurement settled it: 4/14, then
-0/3.** Its input price is the lowest on the account, and that turned out to be
-the illusion — with no way to bound its reasoning it spent 524 output tokens in
-one run and 965 in the next, against GLM's 63–95, which puts it at $0.27–$0.42
-per thousand calls: dearer than GLM throughout and, on the second run, dearer
-than production. An uncontrolled reasoning budget is not just slow, it is a
-price that moves. It is kept in the allow-list because the evidence is worth
-being able to reproduce.
+**Two models have been benched and dropped, both with numbers.** `@cf/qwen/qwen3-30b-a3b-fp8` scored 4/14 and then 0/3 on a
+re-run. It was worth re-testing because it is the **cheapest** model on the
+account by input price ($0.051/M against production's $0.200) and because
+*accurate but too slow* and *inaccurate* are different verdicts — so it ran on
+its own 25s budget rather than against a wall of 504s. Both questions came back
+negative, and a third one nobody had asked came back too: with no way to bound
+its reasoning it spent 524 output tokens in one run and 965 in the next, against
+GLM's 63–95, landing at $0.27–$0.42 per thousand calls. Dearer than GLM
+throughout, and dearer than production on the second run. **An unbounded
+reasoning budget is not only slow — it is a price that will not hold still**,
+which is a better argument against it than the accuracy was. Removing it also
+removed the only second request shape here: Workers AI's legacy JSON mode takes
+the bare schema where the OpenAI-compatible models take the envelope.
 
-Why it was worth re-running at all: It was dropped for latency —
-9701ms live, 299ms inside `UPSTREAM_TIMEOUT_MS` — but it is also the cheapest
-model here that could plausibly do the job, and *accurate but too slow* and
-*inaccurate* are different verdicts that a wall of 504s cannot tell apart. So
-`LlmArm` carries an optional `timeoutMs` and this arm gets 25s. It is bench-only
-whatever the result: an arm that needs 25 seconds cannot serve a player.
-
-It is also the reason `LlmArm` is a union on `family`. Workers AI's legacy JSON
-mode takes the **bare** schema where the OpenAI-compatible models take the
-`{name, strict, schema}` envelope, so the request is switched rather than cast —
-`arm.family` narrows `arm.model` to the literals whose input type each branch
-actually builds. Its reply is the same `choices[0].message.content` shape, and
-it keeps reasoning in a separate `reasoning_content` field, so the `<think>`
-leak it was once flagged for may not arise (and `commandsFrom` strips one
-anyway).
-
-**One model has been tried and dropped.** `@cf/google/gemma-4-26b-a4b-it`: 4/14 with two 504s, and its failures were
+`@cf/google/gemma-4-26b-a4b-it`: 4/14 with two 504s, and its failures were
 *degenerate* rather than wrong — eight identical `cloister` rows for a road
 utterance, `message points: 100` for a circus one. It took the request shape
 fine; it could not do the task.
@@ -879,7 +867,7 @@ Priced against production (`gpt-oss-20b`, $0.200/M in, $0.300/M out):
 | `granite-4.0-h-micro` | 0.017 | 0.112 | legacy `AiTextGenerationInput`; absent from Cloudflare's JSON-mode list; micro-class against 1714 tokens of rules; Russian not documented |
 | `llama-3.2-1b-instruct` | 0.027 | 0.201 | the same, more so |
 | `llama-3.2-3b-instruct` | 0.051 | 0.335 | the same; Llama 3.2 does not list Russian |
-| `qwen3-30b-a3b-fp8` | 0.051 | 0.335 | **4× cheaper on input**, but 9701ms live and no thinking switch exists |
+| `qwen3-30b-a3b-fp8` | 0.051 | 0.335 | **benched: 4/14 then 0/3.** Cheapest input price on the account, and it still came out dearer — 524–965 output tokens of unreachable reasoning |
 | **`glm-4.7-flash`** | **0.060** | 0.400 | **already an arm** — 3.3× cheaper input |
 | `gemma-4-26b-a4b-it` | 0.100 | 0.300 | benched 4/14 with two 504s |
 | `llama-3.1-8b-instruct-fp8` | 0.152 | 0.287 | legacy shape; Russian not official |
@@ -891,8 +879,11 @@ Llama 3.1/3.2 do not officially support and Granite does not document;
 none of the cheap ones are among them; and **capacity**, because 1714 tokens of
 per-kind field tables and eight behavioural rules is not a 1–3B workload.
 
-So the cheapest genuinely viable option is one already in the bench. The larger
-lever is not the model at all — it is the prompt, which is billed on **every**
+So the cheapest genuinely viable option is one already in the bench — and the
+two rows that looked worth trying have since been tried. Gemma and Qwen were
+both benched and both dropped, Qwen despite the cheapest input price here: a
+price per *input* token is not a price per call when the model chooses how much
+output to spend. The larger lever is not the model at all — it is the prompt, which is billed on **every**
 command and is the same text all game.
 
 **Prompt caching does not help the bill here.** Workers AI does prefix-cache by

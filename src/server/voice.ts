@@ -37,14 +37,21 @@ const MAX_TEXT_CHARS = 1_000
  * `temperature`, `reasoning_effort` and `chat_template_kwargs` from one common
  * options type.
  *
- * Two models have been tried and dropped, and neither should come back without
- * a reason:
- *   - `@cf/qwen/qwen3-30b-a3b-fp8`: 9701ms live, 299ms inside
- *     UPSTREAM_TIMEOUT_MS, and it has its own legacy input type.
- *   - `@cf/google/gemma-4-26b-a4b-it`: benched at 4/14 with two 504s, and its
- *     failures were degenerate rather than merely wrong — eight identical
- *     `cloister` rows for a road utterance, `message points: 100` for a circus
- *     one. It took the same request shape fine; it just could not do the task.
+ * Two models have been benched and dropped, both with numbers, so neither
+ * should come back without new ones:
+ *   - `@cf/google/gemma-4-26b-a4b-it`: 4/14 with two 504s, and its failures
+ *     were degenerate rather than merely wrong — eight identical `cloister`
+ *     rows for a road utterance, `message points: 100` for a circus one.
+ *   - `@cf/qwen/qwen3-30b-a3b-fp8`: 4/14, then 0/3 on the re-run. It is the
+ *     cheapest model on the account by input price ($0.051/M against
+ *     production's $0.200) and that was the illusion: with no way to bound its
+ *     reasoning it spent 524 output tokens in one run and 965 in the next,
+ *     against GLM's 63–95, which put it at $0.27–$0.42 per thousand calls —
+ *     dearer than GLM throughout and dearer than production on the second run.
+ *     An unbounded reasoning budget is not only slow (9701ms originally, 21808ms
+ *     at worst), it is a price that will not hold still. It also needed a second
+ *     request shape: Workers AI's legacy JSON mode takes the BARE schema rather
+ *     than the envelope below, and it exposes no reasoning switch at all.
  *
  * The reasoning switches are per-family and mutually irrelevant, so each is
  * sent only when the arm sets it:
@@ -69,51 +76,27 @@ const MAX_TEXT_CHARS = 1_000
  * `DEFAULT_ARM` is production. Changing it changes what the app does, not just
  * what the bench measures.
  */
-type LlmArm = {
-  /** Longer than `UPSTREAM_TIMEOUT_MS` where an arm is known to need it. A
-   *  model too slow for production is still worth measuring for accuracy —
-   *  those are different questions, and a wall of 504s answers neither. */
-  timeoutMs?: number
-} & (
-  | {
-    /** OpenAI-compatible: `ChatCompletionsMessagesInput`, and `response_format`
-     *  takes the `{ name, strict, schema }` ENVELOPE. */
-    family: 'openai'
-    model:
-      | '@cf/openai/gpt-oss-20b'
-      | '@cf/openai/gpt-oss-120b'
-      | '@cf/zai-org/glm-4.7-flash'
-    reasoning_effort?: 'low' | 'medium' | 'high'
-    enable_thinking?: boolean
-    /** Left unset on the production arm, so it keeps whatever the model
-     *  defaults to (0.6). Whether pinning it to 0 helps an extraction task is a
-     *  question for the bench, not an assumption to bake in. */
-    temperature?: number
-  }
-  | {
-    /** Workers AI's legacy JSON mode: its own input type, and `json_schema`
-     *  takes the BARE schema. No reasoning switch of any kind exists for it —
-     *  which is the whole question this arm asks. */
-    family: 'qwen'
-    model: '@cf/qwen/qwen3-30b-a3b-fp8'
-  }
-)
+interface LlmArm {
+  model:
+    | '@cf/openai/gpt-oss-20b'
+    | '@cf/openai/gpt-oss-120b'
+    | '@cf/zai-org/glm-4.7-flash'
+  reasoning_effort?: 'low' | 'medium' | 'high'
+  enable_thinking?: boolean
+  /** Left unset on the production arm, so it keeps whatever the model
+   *  defaults to (0.6). Whether pinning it to 0 helps an extraction task is a
+   *  question for the bench, not an assumption to bake in. */
+  temperature?: number
+}
 const LLM_ARMS: Record<string, LlmArm> = {
-  '20b-low': { family: 'openai', model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low' },
-  '20b-low-t0': { family: 'openai', model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low', temperature: 0 },
-  '20b-medium': { family: 'openai', model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'medium' },
-  '20b-high': { family: 'openai', model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'high' },
-  '120b-low': { family: 'openai', model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'low' },
-  '120b-medium': { family: 'openai', model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'medium' },
-  'glm-flash': { family: 'openai', model: '@cf/zai-org/glm-4.7-flash', enable_thinking: false },
-  'glm-flash-think': { family: 'openai', model: '@cf/zai-org/glm-4.7-flash', enable_thinking: true },
-  // The cheapest model on the account that could plausibly do this ($0.051/M
-  // in, against production's $0.200), and the slowest ever measured here:
-  // 9701ms live, 299ms inside the production timeout, with no thinking switch
-  // to turn down. It gets its own budget so the bench measures whether it is
-  // ACCURATE — a wall of 504s would answer neither that nor how slow it is.
-  // Bench-only: an arm that needs 25s cannot serve a player either way.
-  qwen3: { family: 'qwen', model: '@cf/qwen/qwen3-30b-a3b-fp8', timeoutMs: 25_000 },
+  '20b-low': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low' },
+  '20b-low-t0': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'low', temperature: 0 },
+  '20b-medium': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'medium' },
+  '20b-high': { model: '@cf/openai/gpt-oss-20b', reasoning_effort: 'high' },
+  '120b-low': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'low' },
+  '120b-medium': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'medium' },
+  'glm-flash': { model: '@cf/zai-org/glm-4.7-flash', enable_thinking: false },
+  'glm-flash-think': { model: '@cf/zai-org/glm-4.7-flash', enable_thinking: true },
 }
 const DEFAULT_ARM = '20b-low'
 /** `?llm=off` transcribes and stops. The bench uses it to buy each clip's
@@ -416,7 +399,7 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     })
   }
 
-  const llmSignal = AbortSignal.timeout(arm.timeoutMs ?? UPSTREAM_TIMEOUT_MS)
+  const llmSignal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
   const llmStart = Date.now()
   let commands: unknown = []
   // Distinguishes a genuine upstream/network failure from `env.AI.run` (set
@@ -434,24 +417,15 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   ]
   const schema = buildResponseSchema(ctx) as Record<string, unknown>
   try {
-    // Two request families, switched rather than cast: `arm.family` narrows
-    // `arm.model` to the literals whose input type the branch actually builds,
-    // so the shapes below are checked rather than asserted.
-    const raw = arm.family === 'qwen'
-      // Workers AI's legacy JSON mode takes the BARE schema — passing the
-      // OpenAI envelope here would type-error, which is the useful direction
-      // for this mistake to fail in. No reasoning switch exists, so the
-      // thinking that made it slow cannot be turned down; only the timeout
-      // above accommodates it.
-      ? await env.AI.run(arm.model, {
-        messages,
-        response_format: { type: 'json_schema', json_schema: schema },
-      }, { signal: llmSignal })
-      : await env.AI.run(arm.model, {
-        messages,
+    // One request shape, because every arm is OpenAI-compatible. A second
+    // branch existed while `qwen3` was an arm — Workers AI's legacy JSON mode
+    // takes the BARE schema rather than the envelope below — and went with it;
+    // see `LLM_ARMS` for the numbers that settled that.
+    const raw = await env.AI.run(arm.model, {
+      messages,
       // gpt-oss is OpenAI-compatible, so `json_schema` is an ENVELOPE
       // ({ name, schema }) — not the bare schema that the legacy Workers AI
-      // JSON mode (and Qwen) accepted directly.
+      // JSON mode accepted directly.
       //
       // `strict: true` is what turns the schema from a description into a
       // constraint. `buildResponseSchema` is built to satisfy it:
@@ -461,10 +435,10 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
       // Workers AI actually honours it is unconfirmed — `normalize.ts`
       // validates independently either way, and `commandsFrom` still accepts
       // a bare array.
-        response_format: {
-          type: 'json_schema',
-          json_schema: { name: 'carcassonne_commands', strict: true, schema },
-        },
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'carcassonne_commands', strict: true, schema },
+      },
       // Each reasoning switch belongs to one family and is sent ONLY by the
       // arms that set it — a `reasoning_effort` on GLM or an
       // `enable_thinking` on gpt-oss is at best ignored and at worst a
@@ -478,12 +452,12 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
       // and it is what buys back the headroom under UPSTREAM_TIMEOUT_MS.
       // Whether it also costs accuracy on the semantic matching the prompt now
       // asks for is what the arms measure.
-        ...(arm.reasoning_effort ? { reasoning_effort: arm.reasoning_effort } : {}),
-        ...(arm.enable_thinking === undefined
-          ? {}
-          : { chat_template_kwargs: { enable_thinking: arm.enable_thinking } }),
-        ...(arm.temperature === undefined ? {} : { temperature: arm.temperature }),
-      }, { signal: llmSignal })
+      ...(arm.reasoning_effort ? { reasoning_effort: arm.reasoning_effort } : {}),
+      ...(arm.enable_thinking === undefined
+        ? {}
+        : { chat_template_kwargs: { enable_thinking: arm.enable_thinking } }),
+      ...(arm.temperature === undefined ? {} : { temperature: arm.temperature }),
+    }, { signal: llmSignal })
     gotReply = true
     // The generated output type is a union — chat completion, text
     // completion, a raw string, or an async-batch handle — rather than the

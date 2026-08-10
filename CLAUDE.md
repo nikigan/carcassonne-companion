@@ -308,17 +308,15 @@ the `LLM_ARMS` allow-list in `src/server/voice.ts`. Defaults: `20b-low`
 (production, `@cf/openai/gpt-oss-20b` at `reasoning_effort: low`) and
 `glm-flash` (`@cf/zai-org/glm-4.7-flash`, thinking **off** via
 `chat_template_kwargs.enable_thinking: false` — which defaults to *true*, so an
-arm that means no thinking must say so) and `qwen3`
-(`@cf/qwen/qwen3-30b-a3b-fp8`, the cheapest candidate but 9701ms with no
-thinking switch, so it carries its own 25s `timeoutMs` and is bench-only).
-`LlmArm` is a union on `family` because Workers AI's legacy JSON mode takes the
-**bare** schema where the OpenAI-compatible models take the
-`{name, strict, schema}` envelope. Also allow-listed: `20b-low-t0`,
+arm that means no thinking must say so). Also allow-listed: `20b-low-t0`,
 `20b-medium`, `20b-high`, `120b-low`, `120b-medium`, `glm-flash-think`. Every
 arm's model takes the same `ChatCompletionsMessagesInput` (checked in
 `worker-configuration.d.ts` — GLM's `ChatCompletionsInput` is defined as exactly
-that type), so an arm is a parameter set, not a code path. **Dropped:**
-Gemma-4-26b (4/14, two 504s, degenerate output) — don't re-add without a reason. `?llm=off` transcribes and stops, and a `text=` form field replaces
+that type), so an arm is a parameter set, not a code path. **Benched and
+dropped, with numbers:** Gemma-4-26b (4/14, two 504s, degenerate output) and
+Qwen3 (4/14 then 0/3; cheapest input price on the account, but 524–965 output
+tokens of unbounded reasoning made it dearer than production). Don't re-add
+either without new numbers. `?llm=off` transcribes and stops, and a `text=` form field replaces
 `audio` to skip STT entirely — together they let the bench buy each clip's
 transcript once and then vary only the parser. `VOICE_BENCH_INPUT=said|audio`
 picks what the arms parse; it defaults to `said` (each fixture's written line,
