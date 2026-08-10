@@ -28,19 +28,26 @@ const LLM_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8'
  * NO KEYTERM. Nova-3 gets no vocabulary biasing, and cannot be given any
  * through this binding. Three independent findings, all now settled:
  *
- * 1. Live, with `language: 'ru'`: `AiError: 8007: Bad Request: The selected
- *    Nova-3 model does not support keyterm prompting.` Language selects the
- *    underlying model, and the one Russian routes to has no keyterm support.
- * 2. The documented alternative doesn't apply: Deepgram's legacy `keywords`
+ * 1. THE BINDING CANNOT CARRY A LIST — this is the load-bearing one, and it
+ *    holds regardless of everything below. Deepgram takes multiple keyterms
+ *    by REPEATING the query parameter (`?keyterm=A&keyterm=B`); a space is
+ *    its syntax for joining words into a single multi-word PHRASE. Both
+ *    Cloudflare's model page and the `wrangler types` output (generated from
+ *    Cloudflare's own schema) type it `keyterm?: string` — one value. So at
+ *    most one keyterm is representable, and the previous ' '-join was
+ *    sending all ~46 terms as one literal phrase. Deepgram accepts a bad
+ *    delimiter silently rather than erroring, which is why this went
+ *    unnoticed until (2) forced the issue.
+ * 2. Live, with `language: 'ru'`: `AiError: 8007: Bad Request: The selected
+ *    Nova-3 model does not support keyterm prompting. Model UUID:
+ *    e8345677-...`. That UUID is NOT in `wrangler ai models` (Cloudflare's
+ *    nova-3 is a226909f-...), so this is Deepgram's own error about its own
+ *    internal variant, relayed through Workers AI. Deepgram's public docs
+ *    claim keyterm works for "monolingual and multilingual" Nova-3, which
+ *    this contradicts; the untested reading is that "multilingual" means
+ *    `language=multi` specifically, not an arbitrary code like `ru`.
+ * 3. The documented alternative doesn't apply: Deepgram's legacy `keywords`
  *    parameter covers Nova-2 and earlier only, explicitly not Nova-3.
- * 3. Even where keyterm IS accepted, a list of terms cannot be expressed
- *    here. Deepgram takes multiple keyterms by repeating the query parameter
- *    (`?keyterm=A&keyterm=B`); a space is its syntax for a single multi-word
- *    PHRASE. The binding types `keyterm?: string`, so at most one keyterm is
- *    representable — and the previous ' '-join sent all ~46 terms as one
- *    literal phrase. Deepgram accepts a bad delimiter silently rather than
- *    erroring, which is exactly why this survived unnoticed until (1) forced
- *    the issue.
  *
  * Consequence worth knowing: `vocab.terms` now has no consumer on the Nova-3
  * path, so Nova-3 is strictly blind to player names and Carcassonne terms,

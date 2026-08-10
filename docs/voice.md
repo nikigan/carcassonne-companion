@@ -455,16 +455,31 @@ open. Concretely:
 - **Resolved (as not-a-problem): `language: 'ru'`.** Nova-3 supports Russian
   and accepts the plain `ru` code; `multi` is only needed for code-switching.
 - **Resolved, and it cost a feature: Nova-3 gets NO vocabulary biasing.**
-  `keyterm` is gone from the Nova-3 call entirely. Three findings forced it:
-  a live `AiError: 8007: The selected Nova-3 model does not support keyterm
-  prompting` for `language: 'ru'` (language selects the model, and Russian's
-  has no keyterm support); Deepgram's legacy `keywords` parameter covers
-  Nova-2 and earlier only, explicitly not Nova-3; and the binding types
-  `keyterm?: string`, so a *list* of terms is not expressible regardless —
-  Deepgram takes multiple keyterms by repeating the query parameter, and a
-  space is its syntax for one multi-word phrase, so the old `' '`-join was
-  sending all ~46 terms as a single literal phrase. Deepgram accepts a bad
-  delimiter silently, which is why this went unnoticed until the 8007.
+  `keyterm` is gone from the Nova-3 call entirely.
+
+  The load-bearing reason is that **the binding cannot carry a list**.
+  Deepgram takes multiple keyterms by *repeating* the query parameter
+  (`?keyterm=A&keyterm=B`); a space is its syntax for joining words into one
+  multi-word phrase. Cloudflare's model page and the `wrangler types` output
+  (generated from Cloudflare's own schema) both type it `keyterm?: string` —
+  a single value. So at most one keyterm is representable, and the old
+  `' '`-join was sending all ~46 terms as a single literal phrase. Deepgram
+  accepts a bad delimiter silently rather than erroring, which is why this
+  went unnoticed until a live call forced it.
+
+  What forced it was `AiError: 8007: The selected Nova-3 model does not
+  support keyterm prompting. Model UUID: e8345677-…` on `language: 'ru'`.
+  That UUID does **not** appear in `wrangler ai models` (Cloudflare's nova-3
+  is `a226909f-…`), so this is Deepgram's own error about its own internal
+  variant, relayed through Workers AI — not a Cloudflare-side restriction.
+  Deepgram's public keyterm page claims support for "monolingual and
+  multilingual" Nova-3, which the error contradicts; the **untested** reading
+  is that "multilingual" means `language=multi` specifically rather than an
+  arbitrary code like `ru`. Testing that would not change the decision, since
+  reason one caps the feature at a single keyterm either way.
+
+  Deepgram's legacy `keywords` parameter is not an escape hatch: it covers
+  Nova-2 and earlier, explicitly not Nova-3.
 
   **This changes the provider trade-off.** `vocab.terms` now has no consumer:
   Nova-3 is blind to player names and Carcassonne rule terms, while Whisper
