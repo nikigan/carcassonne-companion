@@ -269,15 +269,19 @@ handling correctly.
 carrying `pig: true` and two refs does not record whose pig it was, so splitting
 it would be a guess in exactly the case where guessing costs a player points.
 
-**And a command is a whole score, not an increment.** Re-run, gpt-oss got ru-14
-right; GLM split it and then emitted *both* — the shared field for the two
-players at 30, and Никита's pig version at 40, paying him 70. A defensible
-reading of «но у Никиты была свинья» as an extra fact, and one `normalize.ts`
-also cannot catch, because two field commands for one player are exactly what
-scoring two different fields looks like. The rule the format had always implied
-is now written down: every command is a complete score, and a player scores a
-given feature in exactly one of them — never a shared command plus a personal
-top-up.
+**A rule that was added and then removed, which is the more useful story.** GLM
+answered ru-14 by splitting it *and* emitting a shared base — the field for both
+players at 30, plus Никита's pig version at 40, paying him 70. So the prompt
+gained "every command is a COMPLETE score… a player scores a given feature in
+exactly ONE command". GLM's output then did not change by a single byte. What
+did change was gpt-oss, which started splitting **ru-06** — a road two players
+tie for, one command by definition — because that sentence reads just as well as
+an arity rule.
+
+No measured benefit, a measured cost. It is gone, and `prompt.test.ts` asserts
+no rule reads as "one command per player" so it does not come back by accident.
+The top-up failure is still open; addressing it needs wording that cannot be
+mistaken for arity.
 
 ### The pig never rides the barn
 

@@ -621,3 +621,56 @@ Two build errors worth remembering:
 Defaults now `20b-low,glm-flash,qwen3` → 42 calls a run, 3 with
 `VOICE_BENCH_ONLY`. Arm list verified live for free via `?llm=bogus`.
 317 tests unchanged.
+
+## Full run with qwen3 — three answers
+
+42 calls, `input=said`, prompt 6644 chars.
+
+| arm | match | median | avg in | avg out | **$/1000 calls** |
+| --- | --- | --- | --- | --- | --- |
+| 20b-low (production) | 12/14 | 1259ms | 1787 | 102 | **$0.388** |
+| glm-flash | 12/14 | 2594ms | 1741 | 63 | **$0.130** |
+| qwen3 | 4/14 (+1 fail) | 3926ms | 1776 | **524** | **$0.266** |
+
+### 1. Qwen is out, and the price advantage was the illusion
+
+$0.051/M in vs production's $0.200 — but **524 output tokens**, 5–8× the others,
+because the reasoning has no off switch and is billed as output. Net $0.266 vs
+glm's $0.130: cheaper than production, **twice** the price of the better arm,
+at a third of its accuracy. Its misses are not near-misses — castle for circus,
+message for tokens, abbey for acrobats, cloister for city — plus one 502 and a
+14690ms outlier. Exactly the failure mode predicted before the run, now measured
+rather than argued.
+
+### 2. glm-flash ties production at a third of the cost
+
+12/14 both. GLM is slower (2594 vs 1259ms median) but far inside budget, and
+its 63 output tokens are the fewest of the three. **3× cheaper than production
+for the same accuracy** — the strongest result of this session, and it needs
+recordings before it decides anything.
+
+### 3. ru-06 regressed on production, and the cause was mine
+
+`git log 5b8dace..HEAD -- src/voice/prompt.ts` → exactly one commit: the
+"complete score" rule. gpt-oss began splitting a road two players tie for into
+two commands, because "a player scores a given feature in exactly ONE command"
+reads as an arity rule. GLM's output had not changed by a byte when it was
+added.
+
+**Removed.** No measured benefit, a measured cost — not a close call. A
+regression test now asserts no rule reads as "one command per player". The
+top-up failure it aimed at is still open and needs wording that cannot be
+mistaken for arity.
+
+(The ru-06 miss costs no POINTS — both players get 16 either way — but the log
+gains a row and the model has lost a distinction ru-14 depends on.)
+
+### Also worth noting
+
+ru-03 «циркач» now fails **worse** on production: `circus/elephant/4` = 28
+points for an 8-point ringmaster, where it used to be rejected. The best-fit
+rule turned a silent failure into a confident overpay. The card still catches
+it, but 28-vs-8 is a lot to notice mid-game. qwen3 was the only arm to get it
+right.
+
+317 tests. Re-measure: `VOICE_BENCH_ONLY=ru-01,ru-06,ru-14` (9 calls).

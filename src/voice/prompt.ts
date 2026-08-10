@@ -318,15 +318,16 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     '- A number may be spoken as a word ("четыре", "four"). Always emit it as an integer.',
     ...closedRule(ctx),
     '- One utterance may contain several commands. Emit one array entry per command.',
-    // What GLM did to ru-14 once it had been told to split: it emitted the
-    // shared field for BOTH players at 30, then Никита's pig version at 40 —
-    // paying him 70. A defensible reading of «но у Никиты была свинья» as an
-    // extra fact, and impossible for `normalize.ts` to catch, since two field
-    // commands for one player are also what scoring two different fields looks
-    // like. The format has always meant this; it had simply never been said.
-    '- Every command is a COMPLETE score, never an addition to another one. A player scores',
-    '  a given feature in exactly ONE command — never a shared command for everyone plus a',
-    '  personal top-up for whoever has a modifier.',
+    // A rule saying "every command is a COMPLETE score, never an addition to
+    // another one; a player scores a given feature in exactly ONE command" was
+    // added here and then REMOVED, and the removal is the point. It was aimed
+    // at GLM answering ru-14 with a shared row plus a personal top-up; GLM's
+    // output did not change by a byte. What did change was gpt-oss, which
+    // began splitting ru-06 — a road two players tie for, one command by
+    // definition — because "in exactly ONE command" reads as "one command per
+    // player". A rule with no measured benefit and a measured cost is not a
+    // close call. If the top-up failure needs addressing later, it needs a
+    // wording that cannot be read as an arity rule.
     // The old wording stopped at this line, and the model read it as licence to
     // fold two players' separate counts into one command with the counts added.
     // It is only true when the players share ONE feature and therefore score

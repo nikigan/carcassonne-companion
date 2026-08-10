@@ -105,17 +105,15 @@ describe('buildSystemPrompt', () => {
   })
 
   /**
-   * The failure that survived the per-player rule. Told to split, GLM emitted
-   * the shared field for both players at 30 AND Никита's pig version at 40,
-   * paying him 70. `normalize.ts` cannot catch it — two field commands for one
-   * player are also what scoring two different fields looks like — so the
-   * prompt has to say what the format has always meant.
+   * Regression, and a warning. A rule reading "a player scores a given feature
+   * in exactly ONE command" was added to stop GLM emitting a shared row plus a
+   * personal top-up. GLM's output did not change by a byte; gpt-oss started
+   * splitting ru-06 — a road two players tie for, which is one command by
+   * definition — because that sentence also reads as an arity rule. It is gone,
+   * and this keeps it gone.
    */
-  it('says a command is a complete score, not a top-up', () => {
-    const p = prose(ctx())
-    expect(p).toMatch(/Every command is a COMPLETE score, never an addition to another one/)
-    expect(p).toMatch(/scores a given feature in exactly ONE command/)
-    expect(p).toMatch(/never a shared command for everyone plus a personal top-up/)
+  it('has no rule that reads as one command per player', () => {
+    expect(prose(ctx())).not.toMatch(/in exactly ONE command/)
   })
 
   it('names every per-player field in play, and none that is gated off', () => {
