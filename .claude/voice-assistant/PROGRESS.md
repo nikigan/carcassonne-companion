@@ -98,3 +98,47 @@ looks like settled design until someone executes it:
    meant to choose between them. Its per-arm averages also silently dropped
    failed calls, so an arm that failed outright could outscore one that answered
    badly.
+
+## Final fix wave (whole-branch review, before offering for merge)
+
+Full report: `.superpowers/sdd/2026-08-10-voice-assistant/final-fix-report.md`.
+
+A last review of the whole branch (not a single task) found nine issues, all
+fixed in this pass:
+
+1. The mic FAB's fixed-position wrapper spanned the full viewport width with
+   no `pointer-events-none`, silently swallowing taps across the bottom of
+   the screen for the entire game. Fixed with the same
+   `pointer-events-none`/`pointer-events-auto` idiom `MessageToast` and
+   `UpdatePrompt` already use.
+2. The confirmation card showed raw internal identifiers untranslated
+   (`completed`, `barnCut`, bare enum values, a bare good key in the token
+   row) and gave int steppers no visible label at all. Rebuilt on the same
+   i18n keys `ScoreModal.tsx` already uses, plus unique per-row aria-labels.
+3. A completed monastery/abbey had no way to be scored by voice — `surrounding`
+   had no default and was mandatory even though `scoreCloister` ignores it
+   once `completed` is true. `normalize.ts` now resolves `completed` in a
+   pre-pass (it's listed after `surrounding` in fields.ts) and exempts
+   `surrounding` only when that resolves true. `garden` has no `completed`
+   field and is deliberately left alone.
+4. The design spec promised a player-swatch editor for a mis-heard name; it
+   didn't exist. Added: every player as a color swatch per row, tapping one
+   toggles that player's membership (a row can name several jointly), never
+   allowing a row to empty. Token rows get the picker too; their amount/good
+   fields still have no editor — documented as a known limitation in
+   `docs/voice.md` rather than left as a silent divergence.
+5. `fixtures/audio/` was about to receive real voice recordings with nothing
+   in `.gitignore` stopping them from being committed. Added.
+6. Three comments were actively wrong (a stale-rect tradeoff description, a
+   `RejectReason` doc that didn't match its code, and a `satisfies` comment
+   claiming build-level enforcement it doesn't have — verified by
+   deliberately introducing a typo: `npm run build` still exited 0, the
+   runtime assertion in `fields.test.ts` is what failed). All three corrected.
+7. A row edited to a zero score amount applied silently (the reducer no-ops
+   on `amount === 0`). The card now flags a zero-amount row (amber ring +
+   caption) and disables Apply while one is present.
+8. `CLAUDE.md`'s expansion-scoring checklist didn't mention `src/voice/`.
+   Added as step 6.
+9. Aligned `emerald-600` → `emerald-500` (the rest of the app's convention)
+   and removed an inert `contrastText` call on a color dot with no text
+   child — moot anyway once the dot became an interactive swatch for fix 4.
