@@ -822,8 +822,15 @@ reported once per clip in phase 1, where it belongs now that every arm shares
 one transcript.
 
 **A run trips this app's own rate limiter.** `VOICE_LIMITER` allows 30 requests
-per 60s per IP and a first run is 65 calls, so the bench backs off and retries
-on a 429 rather than recording the guardrail as a model failure.
+per 60s per IP, so the bench backs off and retries on a 429 rather than
+recording the guardrail as a model failure.
+
+**`meta.promptChars` is a staleness check, not a statistic.** Nearly every fix
+here is a prompt edit measured by re-running the bench, and a long-running
+`npm run dev` serving a prompt from before the edit is indistinguishable from a
+model that ignored it — the arm answers exactly as it did last time. It is
+reported on the `?llm=off` path too, which spends nothing, so confirming what
+the server is actually running costs one free request.
 
 Two real bugs were found in the plan's own reference bench code during
 review (not merely inherited assumptions, but bugs that would have biased the

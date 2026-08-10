@@ -275,7 +275,7 @@ const post = async (query: string, body: FormData) => {
       error?: string
       transcript?: string
       commands?: unknown
-      meta?: { sttMs: number; llmMs: number; stt: string; llm: string }
+      meta?: { sttMs: number; llmMs: number; stt: string; llm: string; promptChars?: number }
     }
     if (res.status === 429 && attempt < RETRY_MS.length) {
       const wait = RETRY_MS[attempt]
@@ -375,6 +375,7 @@ if (runnable.length === 0) {
 
 console.log('=== extraction arms ===')
 const totals = new Map(ARMS.map((a) => [a, { hit: 0, fail: 0, ms: [] as number[] }]))
+let promptChars: number | null = null
 
 for (const fx of runnable) {
   for (const arm of ARMS) {
@@ -388,6 +389,13 @@ for (const fx of runnable) {
       form.append('text', transcripts.get(fx.clip) ?? '')
       form.append('context', JSON.stringify(fx.context))
       const d = await post(`?llm=${encodeURIComponent(arm)}`, form)
+      // Printed once, from the first reply. A prompt edit that has not reached
+      // a long-running `npm run dev` looks exactly like a model that ignored
+      // it, and this session has already spent calls on that ambiguity.
+      if (promptChars === null && d.meta?.promptChars) {
+        promptChars = d.meta.promptChars
+        console.log(`(system prompt: ${promptChars} chars)`)
+      }
       const state = stateFor(fx.context)
       const want = normalizeCommands({ commands: fx.expect }, state)
       const mine = normalizeCommands({ commands: d.commands }, state)

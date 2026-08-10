@@ -379,13 +379,16 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     sttMs = Date.now() - sttStart
   }
   const transcript = heard.text
+  // Built before the early return so `?llm=off` reports its size too: that
+  // path spends nothing, which makes checking for a stale prompt free.
+  const system = buildSystemPrompt(ctx)
   if (!transcript.trim() || !arm) {
     // Nothing heard, or `?llm=off` — either way there is no parsing leg to
     // run. The transcript still comes back: buying it once is the whole point
     // of `off`.
     return Response.json({
       transcript, unsure: heard.unsure, commands: [],
-      meta: { stt: sttId, sttMs, llmMs: 0, llm: armKey },
+      meta: { stt: sttId, sttMs, llmMs: 0, llm: armKey, promptChars: system.length },
     })
   }
 
@@ -400,7 +403,7 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   try {
     const raw = await env.AI.run(arm.model, {
       messages: [
-        { role: 'system', content: buildSystemPrompt(ctx) },
+        { role: 'system', content: system },
         { role: 'user', content: transcript },
       ],
       // gpt-oss is OpenAI-compatible, so `json_schema` is an ENVELOPE
@@ -486,6 +489,11 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
     transcript,
     unsure: heard.unsure,
     commands,
-    meta: { stt: sttId, sttMs, llmMs, llm: armKey },
+    // `promptChars` is a staleness check, not a statistic. Every fix in this
+    // feature so far has been a prompt edit measured by re-running the bench,
+    // and a dev server serving a prompt from before the edit is indistinguishable
+    // from a model that ignored it — the arm simply answers exactly as it did
+    // last time. One number on the response tells the two apart.
+    meta: { stt: sttId, sttMs, llmMs, llm: armKey, promptChars: system.length },
   })
 }

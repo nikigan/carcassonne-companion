@@ -130,9 +130,27 @@ on the first run, 28 after, since the transcripts are cached. Missing or
 unrecognised clips are reported *before* the first call — and only in `audio`
 mode, so `said` needs no recordings at all.
 
-`VOICE_LIMITER` allows 30 requests per 60s per IP, so a run trips its own
+`VOICE_LIMITER` allows 30 requests per 60s per IP, so a large run trips its own
 guardrail around call 31. The bench backs off and retries on a 429 rather than
 counting it as a failure — expect a run to pause a few times.
+
+### Is the server running the prompt you just edited?
+
+Nearly every fix in this feature is a prompt edit measured by re-running the
+bench, and **a long-running `npm run dev` serving a prompt from before the edit
+is indistinguishable from a model ignoring it** — the arm simply answers exactly
+as it did last time. That has already burned calls here.
+
+The bench prints `(system prompt: N chars)` from the first reply. Check it
+against a fresh number for free, with no AI call at all:
+
+```bash
+curl -s -X POST 'http://localhost:5173/api/voice?llm=off' \
+  -F 'text=x' -F 'context={"lang":"ru","endgame":false,"players":[{"ref":"p1","name":"A","color":"red"}],"expansions":[]}'
+```
+
+If it disagrees with what the bench printed, restart the dev server before
+drawing any conclusion from a run.
 
 ## Writing a fixture
 

@@ -482,3 +482,33 @@ command — never a shared command for everyone plus a personal top-up." Static,
 not generated: it is a property of the command format, not of any kind.
 
 310 tests (was 309). Unverified — 2 calls on ru-14 settles it.
+
+### ru-14 re-checked: production fixed, GLM unchanged
+
+2 calls. `20b-low` **1/1**. `glm-flash` MISS with output **byte-identical** to
+the run before the "complete score" rule was added:
+
+```
+id1+id2 field cities:10 pig:false = 30
+id2     field cities:10 pig:true  = 40      → Никита paid 70
+```
+
+Identical output across a prompt change has two readings — the rule had no
+effect, or the long-running `npm run dev` was serving the pre-edit prompt — and
+nothing in the output could tell them apart. **That ambiguity is now closed:**
+`meta.promptChars`, reported on the `?llm=off` path too, so checking what the
+server is actually running costs one free request and no AI call. The bench
+prints it once from the first reply. (Current prompt: 6658 chars for ru-14's
+10-expansion context.)
+
+**Stopping here on GLM.** The prompt is shared: every rule added for a
+non-production arm also has to be weighed by the model that already passes.
+`20b-low` now gets all three multi-player shapes right, which is what the set
+exists to establish. GLM losing ru-14 is a fact about the arm — which is what
+the bench is for — not a defect to keep chasing.
+
+The "complete score" rule bought nothing measurable and is kept on its own
+merits: it states a true property of the format, and the failure it guards is a
+silent overpay. If prompt size ever needs trimming, it is the first line to cut.
+
+310 tests.
