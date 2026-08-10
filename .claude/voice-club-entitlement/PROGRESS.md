@@ -80,10 +80,35 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   green full run now would only prove "the bench still works," not that
   auth is honored — and it would need repeating after Task 8 anyway.
 
+- Task 8: `handleVoice`'s opening now runs, in order: method check; the IP rate
+  limiter (`VOICE_LIMITER`, key `ip:<addr>`, unchanged in spirit but now keyed
+  `ip:` rather than bare, since the key space is shared with the new
+  per-club limit); read `?club=` (upper-cased) and the `Authorization: Bearer
+  <token>` header, `401` if either is missing, before the body is ever read;
+  `env.CLUB.getByName(code).authorizeVoice(token)` over RPC — `401` on
+  `unauthorized`, `403` on `not-entitled`; a second `VOICE_LIMITER.limit`
+  keyed `club:<code>` (no new binding — counters are per-key). Only after all
+  of that does `request.formData()` run. Deleted the now-duplicate `const url
+  = new URL(request.url)` that used to sit just above `provider`. Rewrote the
+  three comments that asserted the endpoint was open: `MAX_TEXT_CHARS`'s
+  doc-comment, the `LLM_ARMS` doc block's opening line, and `wrangler.jsonc`'s
+  comment above the `ratelimits` array (now describes both `VOICE_LIMITER` and
+  `CLUB_AUTH_LIMITER` without calling either endpoint open;
+  `CLUB_AUTH_LIMITER`'s own inline comment untouched). `npm run build &&
+  npm run test:run` both green. Verified live on a pinned dev server (port
+  5199): all four refusals (`no-cred`, `no-token`, `bad-token` → `401`;
+  `not-entitled` against a valid `OTHER-CLUB` token, which exists locally but
+  is outside `VOICE_CLUBS` → `403`) and the `llm=off` success case (`200`,
+  transcript echoed, `commands: []`, `meta.llm: "off"`, non-zero
+  `promptChars`). Then one paid end-to-end check —
+  `VOICE_BENCH_CLUB=TEST-CLUB VOICE_BENCH_TOKEN=<token> VOICE_BENCH_INPUT=said
+  VOICE_BENCH_ARMS=20b-low VOICE_BENCH_ONLY=ru-01 npm run voice:bench` against
+  the same pinned server — `match=1/1`, proving an authenticated caller gets
+  all the way through the gate to a real extraction call.
+
 ## Next
-- Task 8: wire `authorizeVoice` into `/api/voice` so it actually refuses —
-  this is also what will exercise Task 6's wire format for real, and is what
-  finally proves Task 7's credential is accepted, not just sent.
+- No further tasks in this plan — Task 8 was the last one. `/api/voice` now
+  refuses everyone without an entitled club's write token.
 
 ## Notes
 - `VOICE_CLUBS` must be set in production with `npx wrangler secret put VOICE_CLUBS`

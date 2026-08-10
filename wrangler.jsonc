@@ -32,8 +32,13 @@
   // real account.
   "ai": { "binding": "AI" },
 
-  // Cost guardrail on /api/voice, which spends GPU time on an open endpoint.
-  // Limits are per-colo and eventually consistent — permissive by design.
+  // Two limiters, each a cost/abuse guardrail rather than a security boundary
+  // — both are per-colo and eventually consistent, which is permissive by
+  // design. VOICE_LIMITER throttles /api/voice, which spends GPU time; the
+  // actual boundary there is the club gate in src/server/voice.ts
+  // (`authorizeVoice`), so this only bounds how fast an IP or an already-
+  // entitled club can spend once through it. CLUB_AUTH_LIMITER guards a
+  // different endpoint against a different threat — see its own comment.
   "ratelimits": [
     { "name": "VOICE_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
     // Club password auth. A separate namespace_id, so it keeps its own

@@ -20,13 +20,14 @@ const MAX_AUDIO_BYTES = 1_000_000
 const UPSTREAM_TIMEOUT_MS = 10_000
 /** A transcript handed over instead of audio (`text=` on the form) is capped
  *  well above anything a 15-second clip produces. It exists for the bench, and
- *  the endpoint is open, so it gets a bound like everything else. */
+ *  every input here gets a bound whether or not a credential got it this far. */
 const MAX_TEXT_CHARS = 1_000
 
 /**
  * The extraction arms `?llm=` may select. An ALLOW-LIST, not a pass-through
- * model name: `/api/voice` is open and unauthenticated, and a raw `?llm=`
- * would make it a proxy for every model on the account.
+ * model name: a raw `?llm=` would make this endpoint a proxy for every model on
+ * the account. The club gate in `handleVoice` narrows *who* can ask; it is not
+ * a reason to widen *what* they can ask for.
  *
  * Every model here takes the SAME request shape, which is what keeps an arm a
  * set of parameters rather than a second code path. Checked against the
@@ -302,11 +303,39 @@ const providerFor = (name: string | null): SttProvider =>
 export async function handleVoice(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
 
-  // Cost guardrail. Per-colo and eventually consistent — permissive by design,
-  // and not a security boundary.
+  // FIRST, and still keyed on IP, because this is the only guard against a
+  // caller holding no credential at all — it has to reject before anything
+  // more expensive than a string comparison happens. Per-colo and eventually
+  // consistent, so it is a cost guardrail rather than a boundary; the club
+  // check below is the boundary.
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown'
-  const { success } = await env.VOICE_LIMITER.limit({ key: ip })
-  if (!success) return Response.json({ error: 'rate limited' }, { status: 429 })
+  const byIp = await env.VOICE_LIMITER.limit({ key: `ip:${ip}` })
+  if (!byIp.success) return Response.json({ error: 'rate limited' }, { status: 429 })
+
+  const url = new URL(request.url)
+
+  // The credential is read and checked BEFORE the body: the club code rides in
+  // the query string and the token in a header precisely so an unauthorized
+  // 1MB upload is refused without ever being buffered. The code is not a secret
+  // (it is in the join URL and the QR); the token is, which is why it is a
+  // header and not a query parameter.
+  const code = (url.searchParams.get('club') ?? '').toUpperCase()
+  const token = (request.headers.get('Authorization') ?? '').match(/^Bearer (.+)$/)?.[1] ?? ''
+  if (!code || !token) return Response.json({ error: 'unauthorized' }, { status: 401 })
+  // One DO round trip (~5-20ms) against the 1-3s of GPU below, in exchange for
+  // revocation that takes effect on the next request. `authorizeVoice` answers
+  // three ways so 'your token is stale' and 'your club is not on the list' can
+  // be told apart by the player, who has different work to do in each case.
+  const auth = await env.CLUB.getByName(code).authorizeVoice(token)
+  if (auth === 'unauthorized') return Response.json({ error: 'unauthorized' }, { status: 401 })
+  if (auth === 'not-entitled') return Response.json({ error: 'not entitled' }, { status: 403 })
+
+  // Now that the club is known it becomes the unit of spend, rather than the
+  // NAT that five phones at one table share. Same binding, different key
+  // space: rate-limit counters are per-key within a namespace, so this needs
+  // no second binding — at the cost of sharing the 30/60s configuration.
+  const byClub = await env.VOICE_LIMITER.limit({ key: `club:${code}` })
+  if (!byClub.success) return Response.json({ error: 'rate limited' }, { status: 429 })
 
   // `audio` OR `text`, never both required. A caller that already has the
   // transcript skips the STT leg entirely — which is what lets the bench hold
@@ -337,7 +366,6 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
   }
   if (audio && audio.size > MAX_AUDIO_BYTES) return Response.json({ error: 'too large' }, { status: 413 })
 
-  const url = new URL(request.url)
   const provider = providerFor(url.searchParams.get('stt') ?? env.VOICE_STT)
   const armKey = url.searchParams.get('llm') ?? DEFAULT_ARM
   const arm = LLM_ARMS[armKey]
