@@ -238,6 +238,7 @@ export interface Strings {
   clubCodeTaken: string
   clubNotFound: string
   wrongPassword: string
+  clubRateLimited: string
   clubError: string
   playingInClub: (name: string) => string
   notInClubHint: string
@@ -533,6 +534,7 @@ export const en: Strings = {
   clubCodeTaken: 'That club code is taken.',
   clubNotFound: 'Club not found.',
   wrongPassword: 'Wrong password.',
+  clubRateLimited: 'Too many attempts — wait a minute and try again.',
   clubError: "Couldn't reach the club. Try again.",
   playingInClub: (name) => `Playing in ${name}`,
   notInClubHint: 'Create or join a club to pick saved players and keep a leaderboard.',
@@ -835,6 +837,7 @@ export const ru: Strings = {
   clubCodeTaken: 'Такой код клуба уже занят.',
   clubNotFound: 'Клуб не найден.',
   wrongPassword: 'Неверный пароль.',
+  clubRateLimited: 'Слишком много попыток — подождите минуту.',
   clubError: 'Не удалось связаться с клубом. Попробуйте ещё раз.',
   playingInClub: (name) => `Клуб: ${name}`,
   notInClubHint: 'Создайте клуб или войдите, чтобы выбирать сохранённых игроков и вести таблицу лидеров.',

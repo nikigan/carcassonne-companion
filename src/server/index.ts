@@ -155,7 +155,23 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     const club = url.pathname.match(/^\/api\/club\/([A-Za-z0-9-]+)(?:\/.*)?$/)
-    if (club) return env.CLUB.getByName(club[1].toUpperCase()).fetch(request)
+    if (club) {
+      const code = club[1].toUpperCase()
+      // Password guessing buys GPU time now that a club password is what
+      // unlocks /api/voice, so cap it BEFORE the DO spends 100k PBKDF2
+      // iterations on a guess (src/server/crypto.ts).
+      //
+      // Keyed on the CLUB CODE, not the IP: a distributed guesser walks
+      // straight through an IP key, and what needs protecting is this club's
+      // password and this object's CPU. The cost of that choice, accepted: a
+      // stranger can spend the budget and stall legitimate joins for up to a
+      // minute.
+      if (request.method === 'POST' && url.pathname.endsWith('/auth')) {
+        const { success } = await env.CLUB_AUTH_LIMITER.limit({ key: `auth:${code}` })
+        if (!success) return Response.json({ error: 'rate limited' }, { status: 429 })
+      }
+      return env.CLUB.getByName(code).fetch(request)
+    }
     const room = url.pathname.match(/^\/api\/room\/([A-Za-z0-9]+)(?:\/ws)?$/)
     if (room) return env.GAME_ROOM.getByName(room[1].toUpperCase()).fetch(request)
     if (url.pathname === '/api/voice') return handleVoice(request, env)

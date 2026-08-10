@@ -18,6 +18,16 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   `randomToken()`, persists, returns `{ token, club }`. Verified live: rotating
   with the current token returns a new one, the old token then 401s, the new
   token 200s, and `/auth` with the password now returns the newly minted token.
+- Task 4: the router in `src/server/index.ts` now checks `env.CLUB_AUTH_LIMITER`
+  (keyed on `auth:<CODE>`, not IP) for `POST .../auth` before forwarding to the
+  `Club` DO, returning `429 { error: 'rate limited' }` on trip. Client:
+  `useClub.ts`'s `ErrKey` gained `clubRateLimited` and `joinClub` maps a `429`
+  response to it; `i18n.ts` gained the `clubRateLimited` string (en/ru);
+  `ClubModal.tsx`'s `ErrKey` union and `errText` map extended to match.
+  Verified live: twelve `POST /auth` with a wrong password against `TEST-CLUB`
+  on a pinned dev port produced `401 401 401 401 401 401 401 401 401 429 429
+  429` (the limiter is enforced in local `wrangler dev`/vite-plugin
+  emulation), and a correct password 200s again after the 60s window clears.
 
 ## Next
 - Task 8: wire `authorizeVoice` into `/api/voice` so it actually refuses.

@@ -30,7 +30,7 @@ export interface UseClub {
 }
 
 /** Error string keys understood by the UI (mapped to localized copy there). */
-type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubError'
+type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubRateLimited' | 'clubError'
 
 const normalizeCode = (code: string) => code.trim().toUpperCase()
 
@@ -77,6 +77,7 @@ export function useClub(): UseClub {
       })
       if (res.status === 404) { setError('clubNotFound' as ErrKey); return false }
       if (res.status === 401) { setError('wrongPassword' as ErrKey); return false }
+      if (res.status === 429) { setError('clubRateLimited' as ErrKey); return false }
       if (!res.ok) { setError('clubError' as ErrKey); return false }
       const data = (await res.json()) as { token: string; club: ClubView }
       persist({ code: data.club.code, name: data.club.name, token: data.token, roster: data.club.roster, history: data.club.history, voice: data.club.voice })

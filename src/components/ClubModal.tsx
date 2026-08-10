@@ -4,7 +4,7 @@ import type { LeaderRow } from '../game/standings'
 import { useI18n } from '../i18n'
 
 type Tab = 'leaderboard' | 'history' | 'roster'
-type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubError'
+type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubRateLimited' | 'clubError'
 
 interface Props {
   club: ClubView | null
@@ -67,7 +67,8 @@ function AuthForms(props: Props) {
   const errText = (key: string | null): string | null => {
     if (!key) return null
     const map: Record<ErrKey, string> = {
-      clubCodeTaken: t.clubCodeTaken, clubNotFound: t.clubNotFound, wrongPassword: t.wrongPassword, clubError: t.clubError,
+      clubCodeTaken: t.clubCodeTaken, clubNotFound: t.clubNotFound, wrongPassword: t.wrongPassword,
+      clubRateLimited: t.clubRateLimited, clubError: t.clubError,
     }
     return map[key as ErrKey] ?? t.clubError
   }
