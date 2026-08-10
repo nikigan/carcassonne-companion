@@ -296,3 +296,27 @@ CLAUDE.md.
 
 307 tests (was 303). Arm allow-list verified live for free via `?llm=bogus`
 → 400 listing all nine.
+
+## Input mode: run the arms before any audio exists (same session)
+
+"We already have text in expected.json, skip stt bench phase for now."
+
+`VOICE_BENCH_INPUT` = `said` | `audio` | *(unset → auto)*. `said` feeds each
+fixture's written line straight to the arms: phase 1, the audio preflight and
+the cache are all skipped, so the bench needs no recordings and makes no STT
+calls. Auto picks `audio` only once every fixture has a clip, so this flips by
+itself the day they are recorded.
+
+The one thing that had to be got right: **`said` is the sentence as intended** —
+punctuated, correctly spelled, every word present — and a real transcript is
+not. So the mode is printed on the banner *and* appended to every totals line
+(`input=said`), and no WER is reported in that mode at all: `said` compared
+against `said` is zero by construction, and printing a perfect score for a step
+that did not run is exactly the number that gets quoted later.
+
+What a `said` run does settle, cheaply: whether an arm follows the schema at
+all, whether it fences its JSON or leaks a think block, and how the three
+compare on latency.
+
+Smoke-tested end to end against an unreachable host — 39 arm calls attempted,
+no STT phase, totals labelled `input=said`. 307 tests unchanged.

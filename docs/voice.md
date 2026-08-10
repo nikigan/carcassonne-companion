@@ -697,8 +697,17 @@ because mixing the two makes both answers worse:
 
 1. Each clip is transcribed **once** with `?stt=whisper&llm=off` and cached in
    `fixtures/audio/.transcripts.json`, keyed on the recording's filename and
-   byte length.
-2. Every arm parses that same cached text, posted as `text=` instead of audio.
+   byte length. `VOICE_BENCH_INPUT=said` skips this phase entirely and feeds the
+   arms each fixture's written line instead — which is the default until every
+   fixture has a recording, so the models can be compared before a microphone is
+   involved.
+2. Every arm parses that same text, posted as `text=` instead of audio.
+
+A `said` run is deliberately labelled as one, on the banner and on every totals
+line, because that line is the sentence as *intended* — punctuated, correctly
+spelled, every word present — and a real transcript is not. It settles whether
+an arm can follow the schema at all, whether it fences its JSON, and how the
+arms compare on latency. It does not settle accuracy.
 
 Identical input across arms, so a difference is the model rather than a coin
 flip in STT — and a prompt change costs only the parsing leg to re-measure,

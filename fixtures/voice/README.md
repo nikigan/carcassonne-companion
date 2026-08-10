@@ -6,7 +6,9 @@ in each fixture's `guards` field, and printed beside a MISS so a red line says
 what broke rather than which clip number it was.
 
 `fixtures/audio/` holds the recordings and is **gitignored**: these are real
-people's voices and never get committed. Nothing here can run until they exist.
+people's voices and never get committed. The arms can be compared *before* any
+of them exist — see **Input mode** below — but that comparison is only half the
+problem until they do.
 
 ## Recording
 
@@ -59,6 +61,27 @@ Two phases, because mixing STT and parsing makes both answers worse:
    difference between arms is the model, not a coin flip in STT — and a prompt
    change costs only the parsing leg to re-measure.
 
+### Input mode
+
+`VOICE_BENCH_INPUT` decides where the text the arms parse comes from:
+
+| | |
+| --- | --- |
+| `said` | each fixture's written line. Phase 1 is skipped entirely — no STT calls, no cache, no WER. |
+| `audio` | whisper transcripts of the recordings. |
+| *(unset)* | `audio` once every fixture has a clip, `said` otherwise. |
+
+**A `said` result is not a finished comparison.** That line is the sentence as
+intended — punctuated, correctly spelled, every word present — where a real
+transcript brings mishearings, dropped endings and its own number forms. An arm
+that reads `said` perfectly has been shown to handle the easy half. The mode is
+printed on the banner and on every totals line (`input=said`) so a number
+quoted later carries its own caveat.
+
+What `said` *does* settle, and settles cheaply: whether an arm can follow the
+schema at all, whether it fences or leaks a think block, and how the three
+compare on latency — none of which needs a microphone.
+
 Default arms, overridable with `VOICE_BENCH_ARMS=a,b,c`:
 
 | arm | model | |
@@ -93,9 +116,10 @@ would read as the model failing the task.
 
 ### Cost and pacing
 
-First run: 13 STT + 13 × 3 LLM = **52 calls**. Subsequent runs: 39, since the
-transcripts are cached. Missing or unrecognised clips are reported *before* the
-first call.
+In `said` mode: 13 × 3 = **39 calls**, every run. In `audio` mode: 13 STT + 39
+on the first run, 39 after, since the transcripts are cached. Missing or
+unrecognised clips are reported *before* the first call — and only in `audio`
+mode, so `said` needs no recordings at all.
 
 `VOICE_LIMITER` allows 30 requests per 60s per IP, so a run trips its own
 guardrail around call 31. The bench backs off and retries on a 429 rather than

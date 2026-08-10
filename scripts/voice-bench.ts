@@ -11,10 +11,13 @@ import { readFile, readdir, writeFile } from 'node:fs/promises'
 //
 //   1. Each clip is transcribed ONCE with `?stt=whisper&llm=off` and the
 //      transcript is cached next to the audio. Nothing here re-runs unless the
-//      recording changes.
-//   2. Every arm parses that same cached text. Identical input across arms, so
-//      a difference in the results is the model and not a coin flip in STT —
-//      and a prompt change costs only the parsing leg to re-measure.
+//      recording changes. SKIPPED entirely while `VOICE_BENCH_INPUT` resolves
+//      to `said`, which is the default until every fixture has a recording —
+//      the arms are then compared over each fixture's written line, and the
+//      banner says so, because that line is the easy half of the problem.
+//   2. Every arm parses that same text. Identical input across arms, so a
+//      difference in the results is the model and not a coin flip in STT — and
+//      a prompt change costs only the parsing leg to re-measure.
 //
 // STT provider choice is deliberately NOT an arm any more. Deepgram refuses
 // `keyterm` for `language=ru`, which leaves nova-3 running this app's second
@@ -192,29 +195,58 @@ const median = (xs: number[]) =>
 
 const fixtures = JSON.parse(await readFile('fixtures/voice/expected.json', 'utf8')) as Fixture[]
 
+const recorded = await readdir(AUDIO_DIR).catch(() => [] as string[])
+const clipFor = (clip: string) => recorded.find((f) => baseOf(f) === clip)
+
+/**
+ * Where the text the arms parse comes from.
+ *
+ * `said` uses each fixture's written line directly and skips STT entirely, so
+ * the arms can be compared before a single clip has been recorded. `audio`
+ * transcribes the recordings. `auto` picks `audio` once every fixture has one.
+ *
+ * **`said` is not what the models will actually be handed.** It is the sentence
+ * as intended — punctuated, correctly spelled, every word present — where a real
+ * transcript brings mishearings, dropped endings and its own number forms. An
+ * arm that reads `said` perfectly has only been shown to handle the easy half
+ * of the problem, so the mode is printed on the banner and again on every
+ * totals line, and the comparison is not settled until it is re-run on `audio`.
+ */
+type Input = 'said' | 'audio'
+const requested = process.env.VOICE_BENCH_INPUT ?? 'auto'
+const everyClipPresent = fixtures.every((f) => clipFor(f.clip))
+const INPUT: Input = requested === 'said' || requested === 'audio'
+  ? requested
+  : everyClipPresent ? 'audio' : 'said'
+
 // Preflight, BEFORE the first paid call. `expected.json` names clips by
 // basename only, so whatever container the recording device produced drops in
 // as `<clip>.<ext>` without editing the answer key. A missing or unreadable
 // clip discovered mid-run costs real money on every fixture before it and
 // teaches nothing, so every problem is collected and reported at once.
-const recorded = await readdir(AUDIO_DIR).catch(() => [] as string[])
-const clipFor = (clip: string) => recorded.find((f) => baseOf(f) === clip)
-const missing = fixtures.filter((f) => !clipFor(f.clip)).map((f) => f.clip)
-const unplayable = fixtures
-  .map((f) => clipFor(f.clip))
-  .filter((f): f is string => Boolean(f) && !(extOf(f!) in MIME))
-if (missing.length || unplayable.length) {
-  if (missing.length) console.error(`No recording in ${AUDIO_DIR}/ for: ${missing.join(', ')}`)
-  if (unplayable.length) console.error(`Unknown audio container: ${unplayable.join(', ')}`)
-  console.error(`Save each clip as <name>${Object.keys(MIME).join('|')} — see fixtures/voice/README.md.`)
-  process.exit(1)
+if (INPUT === 'audio') {
+  const missing = fixtures.filter((f) => !clipFor(f.clip)).map((f) => f.clip)
+  const unplayable = fixtures
+    .map((f) => clipFor(f.clip))
+    .filter((f): f is string => Boolean(f) && !(extOf(f!) in MIME))
+  if (missing.length || unplayable.length) {
+    if (missing.length) console.error(`No recording in ${AUDIO_DIR}/ for: ${missing.join(', ')}`)
+    if (unplayable.length) console.error(`Unknown audio container: ${unplayable.join(', ')}`)
+    console.error(`Save each clip as <name>${Object.keys(MIME).join('|')} — see fixtures/voice/README.md.`)
+    process.exit(1)
+  }
 }
 
 // Named up front: every call below bills real Workers AI, and `BASE` silently
 // defaulting to a host where `/api/voice` does not exist yet is the one way to
 // get a full run of identical failures.
-console.log(`${fixtures.length} clips × ${ARMS.length} arms → ${BASE}/api/voice`)
-console.log(`arms: ${ARMS.join(', ')}\n`)
+const calls = fixtures.length * ARMS.length + (INPUT === 'audio' ? fixtures.length : 0)
+console.log(`${fixtures.length} fixtures × ${ARMS.length} arms → ${BASE}/api/voice`)
+console.log(`arms:  ${ARMS.join(', ')}`)
+console.log(INPUT === 'said'
+  ? 'input: said — the written line, NOT a transcript. Re-run on recordings before trusting a result.'
+  : 'input: audio — whisper transcripts, cached per recording.')
+console.log(`up to ${calls} calls\n`)
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -266,60 +298,71 @@ interface Cached { file: string; size: number; transcript: string; sttMs: number
 const cache = JSON.parse(await readFile(CACHE, 'utf8').catch(() => '{}')) as Record<string, Cached>
 const force = process.env.VOICE_BENCH_RETRANSCRIBE === '1'
 
-console.log('=== transcripts (whisper) ===')
 const transcripts = new Map<string, string>()
-for (const fx of fixtures) {
-  const file = clipFor(fx.clip)!
-  const bytes = await readFile(`${AUDIO_DIR}/${file}`)
-  const hit = cache[fx.clip]
-  let entry: Cached
-  try {
-    if (!force && hit && hit.file === file && hit.size === bytes.length) {
-      entry = hit
-    } else {
-      const form = new FormData()
-      form.append('audio', new Blob([bytes], { type: MIME[extOf(file)] }), file)
-      form.append('context', JSON.stringify(fx.context))
-      // `llm=off` returns the transcript and skips the parsing leg — the point
-      // being to buy each clip's text exactly once.
-      const d = await post('?stt=whisper&llm=off', form)
-      entry = { file, size: bytes.length, transcript: d.transcript ?? '', sttMs: d.meta?.sttMs ?? 0 }
-      cache[fx.clip] = entry
-      // Written per clip, not once at the end: a run interrupted on clip 9
-      // must not throw away the eight transcripts already paid for.
-      await writeFile(CACHE, JSON.stringify(cache, null, 2))
+
+if (INPUT === 'said') {
+  // Skipped entirely — no STT calls, no cache, no WER. There is nothing to
+  // measure here: `said` compared against `said` is zero by construction, and
+  // printing a perfect score for a step that did not run is exactly the kind
+  // of number that gets quoted later.
+  for (const fx of fixtures) transcripts.set(fx.clip, fx.said)
+} else {
+  console.log('=== transcripts (whisper) ===')
+  for (const fx of fixtures) {
+    const file = clipFor(fx.clip)!
+    const bytes = await readFile(`${AUDIO_DIR}/${file}`)
+    const hit = cache[fx.clip]
+    let entry: Cached
+    try {
+      if (!force && hit && hit.file === file && hit.size === bytes.length) {
+        entry = hit
+      } else {
+        const form = new FormData()
+        form.append('audio', new Blob([bytes], { type: MIME[extOf(file)] }), file)
+        form.append('context', JSON.stringify(fx.context))
+        // `llm=off` returns the transcript and skips the parsing leg — the point
+        // being to buy each clip's text exactly once.
+        const d = await post('?stt=whisper&llm=off', form)
+        entry = { file, size: bytes.length, transcript: d.transcript ?? '', sttMs: d.meta?.sttMs ?? 0 }
+        cache[fx.clip] = entry
+        // Written per clip, not once at the end: a run interrupted on clip 9
+        // must not throw away the eight transcripts already paid for.
+        await writeFile(CACHE, JSON.stringify(cache, null, 2))
+      }
+    } catch (err) {
+      console.log(`${fx.clip}\tSTT FAIL\t${err instanceof Error ? err.message : String(err)}`)
+      continue
     }
-  } catch (err) {
-    console.log(`${fx.clip}\tSTT FAIL\t${err instanceof Error ? err.message : String(err)}`)
-    continue
+    // An empty transcript is NOT a clip that can be handed to the arms. Every
+    // arm would parse "" and return [], which is a false OK for ru-11 (whose
+    // expectation is an empty array) and a meaningless MISS for the rest.
+    if (!entry.transcript.trim()) {
+      console.log(`${fx.clip}\tEMPTY\tnothing transcribed — excluded from the arms`)
+      continue
+    }
+    transcripts.set(fx.clip, entry.transcript)
+    const e = wer(fx.said, entry.transcript)
+    console.log(`${fx.clip}\twer=${e.toFixed(2)}\t${entry.sttMs}ms${hit && !force ? ' (cached)' : ''}\t«${entry.transcript}»`)
+    // A transcript this wrong makes every arm's result meaningless for this clip
+    // — they are all parsing the same wrong words. Said out loud rather than
+    // left for someone to notice in the WER column.
+    if (e > 0.4) console.log(`  ↳ said:   «${fx.said}»`)
   }
-  // An empty transcript is NOT a clip that can be handed to the arms. Every
-  // arm would parse "" and return [], which is a false OK for ru-11 (whose
-  // expectation is an empty array) and a meaningless MISS for the rest.
-  if (!entry.transcript.trim()) {
-    console.log(`${fx.clip}\tEMPTY\tnothing transcribed — excluded from the arms`)
-    continue
-  }
-  transcripts.set(fx.clip, entry.transcript)
-  const e = wer(fx.said, entry.transcript)
-  console.log(`${fx.clip}\twer=${e.toFixed(2)}\t${entry.sttMs}ms${hit && !force ? ' (cached)' : ''}\t«${entry.transcript}»`)
-  // A transcript this wrong makes every arm's result meaningless for this clip
-  // — they are all parsing the same wrong words. Said out loud rather than
-  // left for someone to notice in the WER column.
-  if (e > 0.4) console.log(`  ↳ said:   «${fx.said}»`)
+
+  const heard = fixtures.filter((f) => transcripts.has(f.clip))
+  const wers = heard.map((f) => wer(f.said, transcripts.get(f.clip)!))
+  console.log(`\n${heard.length}/${fixtures.length} clips transcribed`
+    + `  median wer=${median(wers).toFixed(3)}  worst=${Math.max(...wers).toFixed(3)}\n`)
 }
 
-// Everything downstream is measured over the clips that actually produced
-// text, and says so — an arm scored out of 13 when only 9 were parseable
-// would read as a much worse model than it is.
+// Everything downstream is measured over the fixtures that actually have text,
+// and says so — an arm scored out of 13 when only 9 were parseable would read
+// as a much worse model than it is.
 const runnable = fixtures.filter((f) => transcripts.has(f.clip))
-const wers = runnable.map((f) => wer(f.said, transcripts.get(f.clip)!))
 if (runnable.length === 0) {
-  console.error('\nNo clip produced a transcript — nothing to compare. Check the base URL and the audio containers.')
+  console.error('\nNothing to compare. Check the base URL and the audio containers.')
   process.exit(1)
 }
-console.log(`\n${runnable.length}/${fixtures.length} clips transcribed`
-  + `  median wer=${median(wers).toFixed(3)}  worst=${Math.max(...wers).toFixed(3)}\n`)
 
 /* ------------------------------------------------------------------ *
  * Phase 2 — every arm parses the identical text
@@ -372,5 +415,5 @@ for (const [name, t] of totals) {
   // computed from calls that returned, so it states its own denominator rather
   // than implying it covers every clip.
   console.log(`${name}\tmatch=${t.hit}/${runnable.length}\tfail=${t.fail}/${runnable.length}\t`
-    + `median=${median(t.ms)}ms (n=${t.ms.length}/${runnable.length})`)
+    + `median=${median(t.ms)}ms (n=${t.ms.length}/${runnable.length})\tinput=${INPUT}`)
 }

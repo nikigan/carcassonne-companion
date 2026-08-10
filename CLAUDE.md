@@ -311,7 +311,10 @@ and Gemma's `ChatCompletionsInput` is defined as exactly that type), so an arm
 is a parameter set, not a code path; Qwen3 has its own legacy input type and is
 excluded. `?llm=off` transcribes and stops, and a `text=` form field replaces
 `audio` to skip STT entirely — together they let the bench buy each clip's
-transcript once and then vary only the parser. The STT arms are gone: Deepgram
+transcript once and then vary only the parser. `VOICE_BENCH_INPUT=said|audio`
+picks what the arms parse; it defaults to `said` (each fixture's written line,
+no STT calls at all) until every fixture has a recording, and a `said` run is
+labelled as such on every totals line because that line is not a transcript. The STT arms are gone: Deepgram
 refuses `keyterm` for `language=ru`, which settled that choice by refusal.
 A run trips `VOICE_LIMITER` (30/60s per IP), so the script backs off on 429.
 `commandsFrom` strips a leading `<think>` block and an outer ```json fence, so
