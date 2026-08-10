@@ -233,5 +233,24 @@
     "expect": [
       { "players": ["p2"], "kind": "acrobats", "count": 2 }
     ]
+  },
+  {
+    "clip": "ru-14",
+    "lang": "ru",
+    "guards": "A shared feature with DIFFERENT values per player — the third shape, after ru-01 (a count each) and ru-06 (shared, identical). One field, tied majority, so both farmers score it; but the pig is Nikita's alone, making it 4/city for him and 3/city for her. The prompt says `players` lists everyone who scores THAT command \"with the same values\", and separately that several refs mean one shared feature — this is exactly where those two halves come apart.",
+    "said": "У Никиты и Кристины поле с десятью городами, но у Никиты в поле была свинья",
+    "context": {
+      "lang": "ru",
+      "endgame": true,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p2"], "kind": "field", "cities": 10, "pig": true },
+      { "players": ["p1"], "kind": "field", "cities": 10 }
+    ]
   }
 ]

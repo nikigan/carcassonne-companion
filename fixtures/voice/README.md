@@ -1,6 +1,6 @@
 # Voice bench fixtures
 
-`expected.json` is the answer key for `npm run voice:bench`. Thirteen Russian
+`expected.json` is the answer key for `npm run voice:bench`. Fourteen Russian
 utterances, each one a **regression we actually hit** — the failures are named
 in each fixture's `guards` field, and printed beside a MISS so a red line says
 what broke rather than which clip number it was.
@@ -116,8 +116,11 @@ would read as the model failing the task.
 
 ### Cost and pacing
 
-In `said` mode: 13 × 3 = **39 calls**, every run. In `audio` mode: 13 STT + 39
-on the first run, 39 after, since the transcripts are cached. Missing or
+`VOICE_BENCH_ONLY=ru-14,ru-03` narrows a run to those fixtures — adding one case
+and wanting to know whether it passes should cost three calls, not forty-two.
+
+In `said` mode: 14 × 3 = **42 calls**, every run. In `audio` mode: 14 STT + 42
+on the first run, 42 after, since the transcripts are cached. Missing or
 unrecognised clips are reported *before* the first call — and only in `audio`
 mode, so `said` needs no recordings at all.
 
@@ -180,7 +183,7 @@ The table in `scripts/voice-bench.ts` covers only the forms these fixtures use,
 oblique cases included. A missing word compares as itself, so an incomplete
 table degrades to the old behaviour rather than a wrong one.
 
-## What the thirteen cover
+## What the fourteen cover
 
 | clip | guards |
 | --- | --- |
@@ -197,9 +200,15 @@ table degrades to the old behaviour rather than a wrong one.
 | ru-11 | table chatter stays empty — the counterweight to "prefer a best fit over nothing" |
 | ru-12 | a gated-off expansion's field is dropped, not smuggled elsewhere |
 | ru-13 | circus words do not all collapse onto the ringmaster |
+| ru-14 | a shared feature with *different* values per player — one field, one pig |
 
-ru-01 and ru-06 are a pair, as are ru-03 and ru-13: each guards the *opposite*
-failure of its partner, and only both being green means anything.
+ru-01, ru-06 and ru-14 are the three shapes a multi-player utterance can take,
+and the prompt has to tell them apart: a count each (two commands), one shared
+feature with identical values (one command, two refs), and one shared feature
+whose values differ per player (two commands again — the tied field pays both
+farmers, but only Nikita's pig turns 3/city into 4). ru-03 and ru-13 are a pair
+the same way: each guards the *opposite* failure of its partner, and only both
+being green means anything.
 
 There are no English fixtures yet. Russian is where the provider choice actually
 bites — Deepgram refuses `keyterm` for `language=ru`, so nova-3 runs the second

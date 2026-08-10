@@ -367,3 +367,31 @@ read the sentence more correctly than the answer key did. Reworded to «а у
 3. **Gemma-4-26b is not a candidate.** 4/13, two 504s, and its failures are
    degenerate rather than wrong — eight identical `cloister` rows for a road
    utterance, `message points: 100` for a circus one.
+
+## ru-14: a shared feature with different values per player (same session)
+
+«У Никиты и Кристины поле с десятью городами, но у Никиты в поле была свинья»
+→ TWO commands: Никита 10 cities + pig = 40, Кристина 10 cities = 30.
+
+The third shape a multi-player utterance can take, and the one the prompt does
+not currently distinguish:
+
+| | |
+| --- | --- |
+| ru-01 | a count each → two commands |
+| ru-06 | one shared feature, identical values → one command, two refs |
+| ru-14 | one shared feature, values DIFFER → two commands |
+
+The rule reads "`players` lists everyone who scores THAT command, with the same
+values. Use more than one ref only when a single feature is shared." Both halves
+are true; together they do not say what to do when a shared feature pays two
+players differently. `field` is not `singlePlayer`, so nothing structural stops
+one command with both refs — which would pay Кристина 40 or Никита 30.
+
+**Prompt deliberately NOT changed.** I expect this to fail, but a prediction
+about model behaviour is worth less than one run — this session has shown that
+repeatedly. ru-14 measures it first.
+
+`VOICE_BENCH_ONLY=ru-14` added so checking one case costs 3 calls, not 42.
+307 tests (the answer-key test picks the new fixture up automatically; only the
+defaulted-field allow-list needed the new `ru-14: field.pig` entry).

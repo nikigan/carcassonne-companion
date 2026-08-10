@@ -184,7 +184,19 @@ const wer = (said: string, heard: string): number => {
 const median = (xs: number[]) =>
   xs.length ? [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)] : 0
 
-const fixtures: Fixture[] = loadFixtures()
+// `VOICE_BENCH_ONLY=ru-14,ru-03` narrows the run to those fixtures. Adding one
+// case and wanting to know whether it passes should cost three calls, not
+// forty-two — and a full run is the thing most likely to be skipped precisely
+// when a quick answer would have been useful.
+const only = (process.env.VOICE_BENCH_ONLY ?? '').split(',').map((c) => c.trim()).filter(Boolean)
+const all: Fixture[] = loadFixtures()
+const unknown = only.filter((c) => !all.some((f) => f.clip === c))
+if (unknown.length) {
+  console.error(`No such fixture: ${unknown.join(', ')}`)
+  console.error(`Known: ${all.map((f) => f.clip).join(', ')}`)
+  process.exit(1)
+}
+const fixtures = only.length ? all.filter((f) => only.includes(f.clip)) : all
 
 const recorded = await readdir(AUDIO_DIR).catch(() => [] as string[])
 const clipFor = (clip: string) => recorded.find((f) => baseOf(f) === clip)

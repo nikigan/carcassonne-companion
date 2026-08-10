@@ -290,7 +290,7 @@ branch — the bench's default base is the deployed production Worker, where
 `/api/voice` does not exist.
 
 **Bench fixtures:** `fixtures/voice/expected.json` is the answer key —
-thirteen Russian utterances, one per regression this feature has actually hit,
+fourteen Russian utterances, one per regression this feature has actually hit,
 each carrying a `guards` line printed beside a MISS. `src/voice/fixtures.test.ts`
 validates every row against the real `normalizeCommands` on each `test:run`, so
 a typo in the key fails there rather than deep into a paid run. Recordings live

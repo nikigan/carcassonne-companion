@@ -122,6 +122,7 @@ describe('voice bench fixtures', () => {
       'ru-06: road.inn',      // «с трактиром»
       'ru-09: field.mode',    // «амбар»
       'ru-10: road.magic',    // «ведьма»
+      'ru-14: field.pig',     // «была свинья» — and only on Nikita's row
     ])
   })
 })
