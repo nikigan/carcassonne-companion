@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Player } from '../types'
+import type { ExpansionId } from '../expansions'
 import type { NormalizedCommand } from '../voice/normalize'
 import type { VoiceProposal } from '../useVoice'
-import { VOICE_KINDS } from '../voice/fields'
 import { amountOf } from '../voice/normalize'
+import { activeFields } from '../voice/schema'
 import { formatDescriptor, useI18n } from '../i18n'
 import { GOODS_EMOJI } from '../scoring'
 import { contrastText } from '../colors'
@@ -12,13 +13,22 @@ import { contrastText } from '../colors'
 interface Props {
   proposal: VoiceProposal
   players: Player[]
+  /** Which expansions are on in this game — the editors must show exactly the
+   *  fields the schema offered the model, never more. */
+  expansions: ExpansionId[]
   onApply: (rows: NormalizedCommand[]) => void
   onCancel: () => void
 }
 
-export function VoiceConfirmModal({ proposal, players, onApply, onCancel }: Props) {
+export function VoiceConfirmModal({ proposal, players, expansions, onApply, onCancel }: Props) {
   const { t, lang } = useI18n()
   const [rows, setRows] = useState<NormalizedCommand[]>(proposal.commands)
+
+  // Defend against a re-render with a fresh proposal without an unmount in
+  // between: today `useVoice` only ever mounts this modal once per proposal,
+  // but this card is the last gate before a spoken command changes a score —
+  // it must not rely on another module's state machine to stay in sync.
+  useEffect(() => setRows(proposal.commands), [proposal])
 
   const unsure = new Set(proposal.unsure.map((w) => w.toLowerCase()))
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? '?'
@@ -35,11 +45,12 @@ export function VoiceConfirmModal({ proposal, players, onApply, onCancel }: Prop
       return { ...row, desc, amount: amountOf(desc) }
     }))
 
-  // `VOICE_KINDS` is keyed by `VoiceKind`, which deliberately excludes the
-  // `gold`/`goodsBonus` descriptor kinds (those are reducer-only, never
-  // spoken — see fields.ts). A scoring row's `desc.kind` is still typed as
-  // the full `ScoreDescriptor['kind']` union, so indexing needs a narrowing
-  // guard here rather than a blind cast, to keep the lookup honest.
+  // `VOICE_KINDS` (and so `activeFields`) is keyed by `VoiceKind`, which
+  // deliberately excludes the `gold`/`goodsBonus` descriptor kinds (those are
+  // reducer-only, never spoken — see fields.ts). A scoring row's `desc.kind`
+  // is still typed as the full `ScoreDescriptor['kind']` union, so indexing
+  // needs a narrowing guard here rather than a blind cast, to keep the lookup
+  // honest.
   const editors = (row: NormalizedCommand, i: number) => {
     if (row.action !== 'score') return null
     const kind = row.desc.kind
@@ -48,9 +59,12 @@ export function VoiceConfirmModal({ proposal, players, onApply, onCancel }: Prop
     // indexing rather than casting past the gap.
     if (kind === 'gold' || kind === 'goodsBonus') return null
     const desc = row.desc as unknown as Record<string, string | number | boolean>
+    // Filtered by the SAME `activeFields` the schema (and so the model) was
+    // built from, so an expansion that is off here can never surface a chip
+    // that lets a player apply that expansion's scoring anyway.
     return (
       <div className="mt-1 flex flex-wrap items-center gap-1">
-        {VOICE_KINDS[kind].fields.map((f) => {
+        {activeFields(kind, expansions).map((f) => {
           const v = desc[f.key]
           if (f.type === 'int') {
             return (
@@ -135,9 +149,14 @@ export function VoiceConfirmModal({ proposal, players, onApply, onCancel }: Prop
                 {editors(row, i)}
               </div>
               {/* Tokens move a counter, so they show a delta where a scoring
-                  row shows +N. Showing "+0" would be a lie. */}
+                  row shows +N. Showing "+0" would be a lie. A manual entry's
+                  amount can go negative (down to -100), so the sign is
+                  conditional rather than a hard-coded "+" — same idiom as the
+                  score log in Scoreboard.tsx. */}
               {row.action === 'score' && (
-                <span className="tabular-nums text-lg font-bold">+{row.amount}</span>
+                <span className="tabular-nums text-lg font-bold">
+                  {row.amount > 0 ? '+' : ''}{row.amount}
+                </span>
               )}
               <button
                 type="button"
