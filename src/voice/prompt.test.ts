@@ -104,6 +104,20 @@ describe('buildSystemPrompt', () => {
     expect(p).toMatch(/A road's inn or a city's cathedral is the opposite/)
   })
 
+  /**
+   * The failure that survived the per-player rule. Told to split, GLM emitted
+   * the shared field for both players at 30 AND Никита's pig version at 40,
+   * paying him 70. `normalize.ts` cannot catch it — two field commands for one
+   * player are also what scoring two different fields looks like — so the
+   * prompt has to say what the format has always meant.
+   */
+  it('says a command is a complete score, not a top-up', () => {
+    const p = prose(ctx())
+    expect(p).toMatch(/Every command is a COMPLETE score, never an addition to another one/)
+    expect(p).toMatch(/scores a given feature in exactly ONE command/)
+    expect(p).toMatch(/never a shared command for everyone plus a personal top-up/)
+  })
+
   it('names every per-player field in play, and none that is gated off', () => {
     expect(prose(ctx())).not.toMatch(/belong to ONE player/)
     expect(prose(ctx({ expansions: ['tradersBuilders'] }))).toMatch(/- field\.pig belong to ONE/)

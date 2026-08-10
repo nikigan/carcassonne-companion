@@ -318,6 +318,15 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     '- A number may be spoken as a word ("четыре", "four"). Always emit it as an integer.',
     ...closedRule(ctx),
     '- One utterance may contain several commands. Emit one array entry per command.',
+    // What GLM did to ru-14 once it had been told to split: it emitted the
+    // shared field for BOTH players at 30, then Никита's pig version at 40 —
+    // paying him 70. A defensible reading of «но у Никиты была свинья» as an
+    // extra fact, and impossible for `normalize.ts` to catch, since two field
+    // commands for one player are also what scoring two different fields looks
+    // like. The format has always meant this; it had simply never been said.
+    '- Every command is a COMPLETE score, never an addition to another one. A player scores',
+    '  a given feature in exactly ONE command — never a shared command for everyone plus a',
+    '  personal top-up for whoever has a modifier.',
     // The old wording stopped at this line, and the model read it as licence to
     // fold two players' separate counts into one command with the counts added.
     // It is only true when the players share ONE feature and therefore score

@@ -448,3 +448,37 @@ that row as `missing-field`.
 
 Defaults now `20b-low,glm-flash` → 28 calls a run, 2 with `VOICE_BENCH_ONLY`.
 309 tests unchanged; verified the arm list live for free via `?llm=bogus`.
+
+### perPlayer fix verified, and the bug hiding behind it
+
+`VOICE_BENCH_ONLY=ru-14,ru-06,ru-01`, 6 calls:
+
+| | 20b-low | glm-flash |
+| --- | --- | --- |
+| ru-01 (count each) | OK | OK |
+| ru-06 (shared, identical) | OK | OK |
+| ru-14 (shared, differing) | **OK** | MISS |
+| | **3/3** | 2/3 |
+
+Production fixed, and the contrast cases the new rule could have broken both
+stayed green on both arms — which is the whole reason ru-01/ru-06/ru-14 are a
+set.
+
+GLM's remaining miss is a **different** bug, one command short of right:
+
+```
+got: id1+id2 field cities:10 pig:false = 30     ← shared base
+     id2     field cities:10 pig:true  = 40     ← Никита's pig version
+```
+
+Никита paid 70. It split, then treated the pig row as a TOP-UP on a shared
+base — a defensible reading of «но у Никиты была свинья» as an extra fact.
+
+`normalize.ts` cannot catch this: two field commands for one player are
+indistinguishable from scoring two different fields. So the prompt now states
+what the format always meant — "Every command is a COMPLETE score, never an
+addition to another one. A player scores a given feature in exactly ONE
+command — never a shared command for everyone plus a personal top-up." Static,
+not generated: it is a property of the command format, not of any kind.
+
+310 tests (was 309). Unverified — 2 calls on ru-14 settles it.

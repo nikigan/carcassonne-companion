@@ -268,7 +268,16 @@ handling correctly.
 `normalize.ts` is deliberately unchanged. It cannot repair this: one command
 carrying `pig: true` and two refs does not record whose pig it was, so splitting
 it would be a guess in exactly the case where guessing costs a player points.
-The bench's ru-14 is what checks it.
+
+**And a command is a whole score, not an increment.** Re-run, gpt-oss got ru-14
+right; GLM split it and then emitted *both* — the shared field for the two
+players at 30, and Никита's pig version at 40, paying him 70. A defensible
+reading of «но у Никиты была свинья» as an extra fact, and one `normalize.ts`
+also cannot catch, because two field commands for one player are exactly what
+scoring two different fields looks like. The rule the format had always implied
+is now written down: every command is a complete score, and a player scores a
+given feature in exactly one of them — never a shared command plus a personal
+top-up.
 
 ### The pig never rides the barn
 
