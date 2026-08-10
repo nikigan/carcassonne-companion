@@ -231,6 +231,39 @@ function singlePlayerRule(ctx: VoiceContext): string[] {
 }
 
 /**
+ * Which fields belong to a PLAYER rather than to the feature, and what that
+ * means for arity.
+ *
+ * The multi-player rule immediately above it says a shared feature is one
+ * command listing everyone. That is true when the feature pays them equally,
+ * and it says nothing at all about the case where it does not — so «У Никиты и
+ * Кристины поле с десятью городами, но у Никиты в поле была свинья» came back
+ * from BOTH good arms as a single field command naming both players with
+ * `pig: true`, paying Кристина 40 where she was owed 30. Two models failing the
+ * same way is a prompt that is ambiguous, not a model that is careless.
+ *
+ * The contrast is the load-bearing part, so it is stated rather than implied:
+ * an inn is ON the road and a cathedral IN the city, shared by everyone tied
+ * there; a pig and a barn are that player's own piece on a field others farm
+ * too. Generated from the `perPlayer` flag and gated by expansion, so a field
+ * that is off drops out of the sentence with it.
+ */
+function perPlayerRule(ctx: VoiceContext): string[] {
+  const owned = activeKinds(ctx.expansions).flatMap((kind) =>
+    activeFields(kind, ctx.expansions)
+      .filter((f) => f.perPlayer)
+      .map((f) => `${kind}.${f.key}`))
+  if (owned.length === 0) return []
+  return [
+    `- ${owned.join(', ')} belong to ONE player, not to the feature. Two players sharing `
+    + `that feature can therefore score DIFFERENT amounts — when they do, emit one command `
+    + `per player carrying only that player's own, never a single command naming both. `
+    + `(A road's inn or a city's cathedral is the opposite: part of the feature itself, so `
+    + `everyone tied on it scores the same.)`,
+  ]
+}
+
+/**
  * The system prompt. It carries what the schema cannot express: who the
  * players are, which fields belong to which kind, how to read the endgame
  * default, and the arity rules. Which kinds exist and which players may be
@@ -289,8 +322,14 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     // fold two players' separate counts into one command with the counts added.
     // It is only true when the players share ONE feature and therefore score
     // identical values, so say that, and say what to do otherwise.
-    '- `players` lists everyone who scores THAT command, with the same values. Use more',
-    '  than one ref only when a single feature is shared — e.g. a road two players tie for.',
+    // "at the same values" is a TEST for whether one command is right, not a
+    // description of what one means — the earlier wording read as the latter,
+    // and a shared feature paying two players unequally went out as one
+    // command anyway.
+    '- `players` lists everyone who scores THAT command AT THE SAME VALUES. Several refs',
+    '  are correct only when one feature pays them all identically — e.g. a road two',
+    '  players tie for. Otherwise it is one command per player.',
+    ...perPlayerRule(ctx),
     ...singlePlayerRule(ctx),
     '- A command carries one token type only. "grain and cloth" is two commands.',
     ctx.endgame

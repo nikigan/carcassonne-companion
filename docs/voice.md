@@ -243,31 +243,32 @@ becomes an unconditional magnitude for all three kinds — non-nullable in the
 strict schema, so the model can never answer it with null. A `garden` keeps no
 completion at all: it is always taken at its current size.
 
-### A per-player count is one command per player
+### A modifier can belong to a player, not to the feature
 
-`players` may hold several refs because a shared feature genuinely pays every
-owner the same points — a road two players tie for is one command naming both.
-The prompt said exactly that and nothing more, so when the model met a count
-that was **not** shared it applied the same rule and added the numbers up. Live
-example: «Мы закрыли цирк, там выпала обезьяна, у розового три человека рядом, у
-зелёного два» came back as ONE circus command, `meeples: 5`, both players named
-— scoring each of them 15 where the answer is 9 and 6.
+`players` on one command means "everyone who scores this, at these values", and
+the rule saying so covered a feature that pays everyone equally. It said nothing
+about one that does not — and that gap cost points in the direction that matters:
 
-The fix is structural first. `VoiceKindSpec` gained `singlePlayer`, set on the
-kinds whose magnitude counts *that* player's own figures (`circus.meeples`,
-`acrobats.count`) or whose figure has a single owner outright (`ringmaster`,
-`fairy`). The schema emits `maxItems: 1` for those — supported under strict
-mode, checked against the Structured Outputs keyword list — so the merge is a
-decoding constraint rather than another line of prose. The prompt still spells
-out the intended repair, because a cap alone tells the model what it may not do,
-not what to do instead: emit one command per player with that player's number,
-never the sum. `normalize.ts` rejects a multi-player command for those kinds
-(`too-many-players`) rather than splitting it — the one number it holds is
-already the wrong one for both players.
+> «У Никиты и Кристины поле с десятью городами, но у Никиты в поле была свинья»
 
-Kinds that stay open-ended: road, city, cloister, garden, abbey, field, castle,
-message, manual and token. All of those either describe one shared feature or
-hand out an identical amount, so several refs on one command is right.
+**Both** good arms returned a single field command naming both players with
+`pig: true`, paying each of them 40. Кристина was owed 30. Two independent
+models failing identically is an ambiguous prompt, not a careless model.
+
+The distinction the rule was missing: an inn is ON the road, a cathedral is IN
+the city, the witch stands on the thing being scored — those belong to the
+feature, so everyone tied there scores the same. A pig and a barn are that
+player's own piece on a field two players can farm at once. `VoiceField` now
+carries `perPlayer`, set on `field.pig` and `field.mode`, and `prompt.ts`
+generates the rule from it — gated by expansion, so a field that is off drops
+out of the sentence with it. The contrast is stated rather than implied, because
+a rule about pigs alone leaves the model no place to put the inn it was already
+handling correctly.
+
+`normalize.ts` is deliberately unchanged. It cannot repair this: one command
+carrying `pig: true` and two refs does not record whose pig it was, so splitting
+it would be a guess in exactly the case where guessing costs a player points.
+The bench's ru-14 is what checks it.
 
 ### The pig never rides the barn
 

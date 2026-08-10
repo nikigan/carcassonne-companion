@@ -38,6 +38,28 @@ interface FieldBase {
    * a constant.
    */
   default?: string | number | boolean
+  /**
+   * This field describes ONE PLAYER, not the feature.
+   *
+   * Most modifiers belong to the feature and are therefore shared by everyone
+   * scoring it: an inn is on the road, a cathedral is in the city, the witch
+   * stands on the thing being scored. Two players tied on that feature score
+   * identically, and one command naming both is right.
+   *
+   * A pig and a barn are not like that. They are that player's own piece on a
+   * field two players can farm at once, so the same feature pays them
+   * DIFFERENT amounts — which makes it two commands, each carrying only its
+   * own player's modifiers.
+   *
+   * Live failure this came from: «У Никиты и Кристины поле с десятью городами,
+   * но у Никиты в поле была свинья» produced ONE field command naming both
+   * players with `pig: true`, paying each of them 40 where Кристина was owed
+   * 30. Both of the good arms failed it the same way, so the prompt was
+   * ambiguous rather than the model careless: the multi-player rule said a
+   * shared feature is one command, and said nothing about a shared feature
+   * that pays unequally. `prompt.ts` generates the distinction from this flag.
+   */
+  perPlayer?: true
 }
 
 export type VoiceField =
@@ -129,10 +151,13 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
       // default: a farmer's field with an unstated city count is unscoreable,
       // not a field touching zero cities.
       { key: 'cities', type: 'int', min: 0, max: 30 },
-      { key: 'pig', type: 'bool', requires: 'tradersBuilders', default: false },
+      { key: 'pig', type: 'bool', requires: 'tradersBuilders', default: false, perPlayer: true },
       { key: 'castles', type: 'int', min: 0, max: 10, requires: 'bridgesCastlesBazaars', default: 0 },
       {
+        // A barn is one player's piece; the farmer beside it scores reduced.
+        // Same field, different amounts.
         key: 'mode', type: 'enum', requires: 'abbeyMayor', default: 'farmer',
+        perPlayer: true,
         options: [{ value: 'farmer' }, { value: 'barn' }, { value: 'barnCut' }],
       },
     ],

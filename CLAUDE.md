@@ -137,7 +137,9 @@ first paint (fixes the refresh flash) — **keep its hexes in sync** with
 6. If it adds a `Player`/`ScoreEntry` field, add a **migration** in
    `storage.ts` so old saves don't break.
 7. `src/voice/fields.ts`: add a `VOICE_KINDS` entry for the new kind (or new
-   fields on an existing one) — it's a `Record<VoiceKind, VoiceKindSpec>`,
+   fields on an existing one) — mark a modifier `perPlayer` if it belongs to a
+   player rather than to the feature (a pig, a barn), since that decides whether
+   two players sharing the feature are one command or two — it's a `Record<VoiceKind, VoiceKindSpec>`,
    exhaustive and type-checked by `npm run build`, so skipping this step is a
    build failure, not a runtime gap. `src/voice/terms.ts`: add the spoken
    vocabulary (synonyms a player might actually say) for the new kind/fields

@@ -84,8 +84,31 @@ describe('buildSystemPrompt', () => {
   // per-player count: «у розового три человека рядом, у зелёного два» came
   // back as one circus command with meeples: 5.
   it('says a multi-player command means one shared feature, same values', () => {
-    expect(buildSystemPrompt(ctx())).toMatch(/scores THAT command, with the same values/)
-    expect(buildSystemPrompt(ctx())).toMatch(/only when a single feature is shared/)
+    expect(prose(ctx())).toMatch(/scores THAT command AT THE SAME VALUES/)
+    expect(prose(ctx())).toMatch(/only when one feature pays them all identically/)
+  })
+
+  /**
+   * The rule above covers a feature that pays everyone equally and says nothing
+   * about one that does not, so «У Никиты и Кристины поле с десятью городами,
+   * но у Никиты в поле была свинья» came back from BOTH good arms as one field
+   * command naming both players with `pig: true` — paying Кристина 40 where she
+   * was owed 30. Two models failing identically is an ambiguous prompt.
+   */
+  it('separates a modifier owned by a player from one owned by the feature', () => {
+    const p = prose(ctx({ expansions: ['tradersBuilders'] }))
+    expect(p).toMatch(/field\.pig belong to ONE player, not to the feature/)
+    expect(p).toMatch(/emit one command per player carrying only that player's own/)
+    // The contrast is what makes it usable: without it the model has a rule
+    // about pigs and no way to place the inn it already handles correctly.
+    expect(p).toMatch(/A road's inn or a city's cathedral is the opposite/)
+  })
+
+  it('names every per-player field in play, and none that is gated off', () => {
+    expect(prose(ctx())).not.toMatch(/belong to ONE player/)
+    expect(prose(ctx({ expansions: ['tradersBuilders'] }))).toMatch(/- field\.pig belong to ONE/)
+    expect(prose(ctx({ expansions: ['tradersBuilders', 'abbeyMayor'] })))
+      .toMatch(/- field\.pig, field\.mode belong to ONE/)
   })
 
   it('tells the model to split a per-player count rather than add it up', () => {

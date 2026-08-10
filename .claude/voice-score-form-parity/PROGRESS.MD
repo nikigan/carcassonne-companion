@@ -395,3 +395,34 @@ repeatedly. ru-14 measures it first.
 `VOICE_BENCH_ONLY=ru-14` added so checking one case costs 3 calls, not 42.
 307 tests (the answer-key test picks the new fixture up automatically; only the
 defaulted-field allow-list needed the new `ru-14: field.pig` entry).
+
+### ru-14 measured, and fixed
+
+All three arms MISS, and the two good ones failed **identically**:
+
+```
+want: id2 field cities:10 pig:true  = 40
+      id1 field cities:10           = 30
+got:  id1+id2 field cities:10 pig:true = 40      (20b-low AND glm-flash)
+```
+
+Кристина paid 40 for a pig she does not have. Two independent models failing
+the same way is an ambiguous prompt, not a careless model — so the fix is
+structural, not a nudge.
+
+- `fields.ts`: `VoiceField.perPlayer`, set on `field.pig` and `field.mode`. A
+  barn is one player's piece and the farmer beside it scores reduced, so `mode`
+  is per-player for the same reason the pig is.
+- `prompt.ts`: `perPlayerRule(ctx)` generated from the flag and gated by
+  expansion. States the CONTRAST explicitly — an inn is on the road and a
+  cathedral in the city, shared by everyone tied there — because a rule about
+  pigs alone leaves the model nowhere to put the modifiers it already handles.
+- The multi-player rule reworded from a description into a test: "everyone who
+  scores THAT command AT THE SAME VALUES … Otherwise it is one command per
+  player."
+- `normalize.ts` deliberately untouched: one command with `pig: true` and two
+  refs does not record whose pig it was, so splitting it would guess in exactly
+  the case where guessing costs points.
+
+Prompt 5566 chars for a 5-expansion Russian context. 309 tests (was 307).
+**Fix unverified** — `VOICE_BENCH_ONLY=ru-14` re-checks it for 3 calls.
