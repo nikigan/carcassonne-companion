@@ -454,6 +454,26 @@ open. Concretely:
   fetch(url)).body`.
 - **Resolved (as not-a-problem): `language: 'ru'`.** Nova-3 supports Russian
   and accepts the plain `ru` code; `multi` is only needed for code-switching.
+- **Resolved, and it cost a feature: Nova-3 gets NO vocabulary biasing.**
+  `keyterm` is gone from the Nova-3 call entirely. Three findings forced it:
+  a live `AiError: 8007: The selected Nova-3 model does not support keyterm
+  prompting` for `language: 'ru'` (language selects the model, and Russian's
+  has no keyterm support); Deepgram's legacy `keywords` parameter covers
+  Nova-2 and earlier only, explicitly not Nova-3; and the binding types
+  `keyterm?: string`, so a *list* of terms is not expressible regardless —
+  Deepgram takes multiple keyterms by repeating the query parameter, and a
+  space is its syntax for one multi-word phrase, so the old `' '`-join was
+  sending all ~46 terms as a single literal phrase. Deepgram accepts a bad
+  delimiter silently, which is why this went unnoticed until the 8007.
+
+  **This changes the provider trade-off.** `vocab.terms` now has no consumer:
+  Nova-3 is blind to player names and Carcassonne rule terms, while Whisper
+  still receives the same vocabulary through `initial_prompt`. Since biasing
+  toward arbitrary proper nouns is the vocabulary layer's entire purpose,
+  that is a live argument for flipping the `VOICE_STT` default to Whisper —
+  but the two have never been compared on real clips, and Nova-3 retains
+  `numerals`, `smart_format` and per-word confidence (which drives the
+  confirmation card's underlining). Undecided, deliberately.
 
 - **No audio clips exist.** `fixtures/voice/expected.json` is a template, not
   a recorded dataset (see `fixtures/voice/README.md`) — its three entries are
@@ -464,18 +484,6 @@ open. Concretely:
 - **Three values in `src/server/voice.ts` are explicit, labeled guesses, not
   measurements** — the three blocking spikes the design called out were
   skipped:
-  - `KEYTERM_DELIMITER = ' '` — **now known to be wrong, and still
-    unfixed.** Deepgram's API expects `keyterm` repeated once per term
-    (`?keyterm=A&keyterm=B`); a space is its syntax for a single *multi-word
-    phrase*, so the whole vocabulary currently goes over as one literal
-    keyterm. The binding types `keyterm` as a single `string`, so repeating
-    the parameter isn't expressible through it at all. Deepgram's docs are
-    explicit that a wrong delimiter is silently accepted rather than
-    rejected, so this degrades quality without ever erroring — which is
-    exactly why it survived the first live call. The documented fallback is
-    the legacy comma-separated `keywords` parameter; taking it means Nova-3
-    loses its keyterm-prompting edge over Whisper and the provider choice
-    needs revisiting.
   - **iOS `audio/mp4`.** Safari's `MediaRecorder` can't emit Opus, so it's
     the only container iOS can produce; whether either STT model accepts it
     as-is is unverified — `audio.type` is passed straight through as

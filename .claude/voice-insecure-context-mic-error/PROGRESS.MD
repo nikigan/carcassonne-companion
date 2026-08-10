@@ -50,10 +50,17 @@ the code.
       rather than mistyped. Both providers now pass `audio.stream()`.
 - [x] Ruled out with docs: `language: 'ru'` (Nova-3 supports it), `audio/mp4`
       (Deepgram lists M4A/AAC), timeout (502 not 504 ⇒ signal not aborted).
-- [ ] **Open, known-wrong:** `KEYTERM_DELIMITER = ' '` sends the whole
-      vocabulary as ONE multi-word keyterm. Deepgram wants the param repeated
-      per term, which the binding's `keyterm?: string` cannot express. Silent
-      quality loss, never errors. Fallback is the legacy `keywords` param.
+- [x] **Closed:** keyterm removed from the Nova-3 call. Live `AiError: 8007:
+      The selected Nova-3 model does not support keyterm prompting` for
+      `language: ru`; `keywords` is Nova-2-and-earlier only; and
+      `keyterm?: string` can't express a list anyway (Deepgram repeats the
+      param; a space means one multi-word phrase). Nova-3 therefore gets no
+      vocabulary biasing at all.
+- [ ] **DECISION OPEN for the user:** flip `VOICE_STT` to Whisper? Whisper
+      still gets the vocabulary via `initial_prompt`; Nova-3 no longer gets
+      any. Against: Nova-3 keeps `numerals`, `smart_format`, and the per-word
+      confidence that drives the confirm card's underlining. Unmeasured —
+      the bench has no clips.
 - [ ] **Open:** iOS `audio/mp4` path still unexercised — the first live calls
       came from a browser sending `audio/webm;codecs=opus`.
 - [ ] **Open:** Qwen3 `<think>` leakage past `response_format`.

@@ -24,15 +24,31 @@ const UPSTREAM_TIMEOUT_MS = 10_000
  *  `choices[0].message.content` has not been measured. If it leaks one, swap
  *  for `@cf/openai/gpt-oss-20b`. */
 const LLM_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8'
-/** UNVERIFIED: the Task 1 spike that was meant to measure this was deferred.
- *  The Workers AI binding types Deepgram's `keyterm` as a single string,
- *  while Deepgram's own HTTP API repeats the `keyterm` query parameter once
- *  per term. Which delimiter (if any) carries a list of terms through this
- *  binding is unknown — this is a placeholder guess. If no delimiter works,
- *  fall back to the legacy `keywords` param instead (comma-separated,
- *  `term:weight` syntax); in that case Nova-3 loses its keyterm-prompting
- *  edge over Whisper entirely. */
-const KEYTERM_DELIMITER = ' '
+/*
+ * NO KEYTERM. Nova-3 gets no vocabulary biasing, and cannot be given any
+ * through this binding. Three independent findings, all now settled:
+ *
+ * 1. Live, with `language: 'ru'`: `AiError: 8007: Bad Request: The selected
+ *    Nova-3 model does not support keyterm prompting.` Language selects the
+ *    underlying model, and the one Russian routes to has no keyterm support.
+ * 2. The documented alternative doesn't apply: Deepgram's legacy `keywords`
+ *    parameter covers Nova-2 and earlier only, explicitly not Nova-3.
+ * 3. Even where keyterm IS accepted, a list of terms cannot be expressed
+ *    here. Deepgram takes multiple keyterms by repeating the query parameter
+ *    (`?keyterm=A&keyterm=B`); a space is its syntax for a single multi-word
+ *    PHRASE. The binding types `keyterm?: string`, so at most one keyterm is
+ *    representable — and the previous ' '-join sent all ~46 terms as one
+ *    literal phrase. Deepgram accepts a bad delimiter silently rather than
+ *    erroring, which is exactly why this survived unnoticed until (1) forced
+ *    the issue.
+ *
+ * Consequence worth knowing: `vocab.terms` now has no consumer on the Nova-3
+ * path, so Nova-3 is strictly blind to player names and Carcassonne terms,
+ * while Whisper still gets the same vocabulary via `initial_prompt`. That is
+ * a real argument for Whisper as the default (`VOICE_STT`), but the two have
+ * never been compared on real clips — see "What's unverified" in
+ * docs/voice.md.
+ */
 
 /** Words the model was unsure of, so the card can flag them. Nova-3 reports
  *  per-word confidence; Whisper does not, and returns an empty list. */
@@ -82,20 +98,16 @@ const streamOf = (audio: Blob) => audio.stream()
 
 const nova3: SttProvider = {
   id: 'nova-3',
-  async transcribe(env, audio, ctx, vocab, signal) {
-    const keyterm = vocab.terms.join(KEYTERM_DELIMITER)
+  // `_vocab`: Nova-3 has no channel for it — see the NO KEYTERM note above.
+  // Kept in the signature because `SttProvider` is the shared contract and
+  // Whisper does use it.
+  async transcribe(env, audio, ctx, _vocab, signal) {
     const r = await env.AI.run('@cf/deepgram/nova-3', {
       audio: { body: streamOf(audio), contentType: audio.type },
       language: ctx.lang,
       // Turns "шесть" into 6 so the LLM never has to parse spelled-out numbers.
       numerals: true,
       smart_format: true,
-      // Omitted entirely when empty rather than sent as '': `?vocab=off` is
-      // meant to reproduce "the vocabulary layer isn't here at all", and an
-      // empty string is still a value the provider has to interpret. Keeping
-      // the key absent also makes that flag a clean bisect when deciding
-      // whether the vocabulary is what a failure is about.
-      ...(keyterm ? { keyterm } : {}),
     }, { signal })
     const alt = r?.results?.channels?.[0]?.alternatives?.[0]
     return {
@@ -179,7 +191,7 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
       bytes: audio.size,
       lang: ctx.lang,
       terms: vocab.terms.length,
-      keytermChars: vocab.terms.join(KEYTERM_DELIMITER).length,
+      promptChars: vocab.prompt.length,
       aborted: sttSignal.aborted,
       error: describeError(e),
     }))
