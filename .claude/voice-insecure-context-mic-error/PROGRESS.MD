@@ -56,7 +56,21 @@ the code.
       `keyterm?: string` can't express a list anyway (Deepgram repeats the
       param; a space means one multi-word phrase). Nova-3 therefore gets no
       vocabulary biasing at all.
-- [ ] **DECISION OPEN for the user:** flip `VOICE_STT` to Whisper? Whisper
+- [x] **Decided: `VOICE_STT` → `whisper`, LLM → `@cf/openai/gpt-oss-20b`**
+      with `reasoning_effort: 'low'`. Qwen3 took 9701ms vs a 10000ms timeout.
+      The swap forced a real fix: gpt-oss is OpenAI-compatible, so
+      `json_schema` is an envelope `{ name, schema }`, not the bare schema
+      the legacy Workers AI JSON mode took — verified by reverting and
+      watching `tsc` fail with TS2769.
+- [x] **Answered: Cloudflare's binding DOES accept an array for `keyterm`**
+      despite typing it `string` — the live failure was 8007 (Deepgram's
+      keyterm refusal) and not 5006 (CF schema validation), so the array
+      reached Deepgram intact. Only `language=ru` refuses it.
+- [x] **Fixed: model emitted `count: 4` instead of `tiles: 4`.** The flat
+      schema makes every kind's fields legal on every command, so the
+      field-to-kind mapping is now stated in the prompt, generated from the
+      same activeKinds/activeFields the schema uses.
+- [ ] Superseded decision note (kept for history): flip `VOICE_STT` to Whisper? Whisper
       still gets the vocabulary via `initial_prompt`; Nova-3 no longer gets
       any. Against: Nova-3 keeps `numerals`, `smart_format`, and the per-word
       confidence that drives the confirm card's underlining. Unmeasured —

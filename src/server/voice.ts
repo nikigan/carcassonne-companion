@@ -18,12 +18,14 @@ const MAX_AUDIO_BYTES = 1_000_000
  *  confirmed against a live call whether it actually cancels the upstream
  *  HTTP request server-side, or only makes the binding stop waiting on it. */
 const UPSTREAM_TIMEOUT_MS = 10_000
-/** UNVERIFIED: the Task 1 spike that was meant to measure this was deferred.
- *  `@cf/qwen/qwen3-30b-a3b-fp8` is a reasoning model, and whether
- *  `response_format` fully suppresses a `<think>` block before it reaches
- *  `choices[0].message.content` has not been measured. If it leaks one, swap
- *  for `@cf/openai/gpt-oss-20b`. */
-const LLM_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8'
+/** Swapped from `@cf/qwen/qwen3-30b-a3b-fp8`, which took 9701ms on a live
+ *  one-command utterance — 299ms inside UPSTREAM_TIMEOUT_MS, i.e. a coin flip
+ *  away from a 504 on every request. Both are reasoning models, but gpt-oss
+ *  is OpenAI-compatible: it exposes `reasoning_effort`, so the thinking that
+ *  cost Qwen those seconds can be turned down, and it keeps its reasoning out
+ *  of `choices[0].message.content` rather than risking the `<think>` leak
+ *  Qwen was flagged for. */
+const LLM_MODEL = '@cf/openai/gpt-oss-20b'
 /*
  * KEYTERM, as https://developers.deepgram.com/docs/keyterm describes it:
  * "To boost multiple separate keyterms, repeat the `keyterm` parameter so
@@ -254,7 +256,25 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
         { role: 'system', content: buildSystemPrompt(ctx) },
         { role: 'user', content: transcript },
       ],
-      response_format: { type: 'json_schema', json_schema: buildResponseSchema(ctx) },
+      // gpt-oss is OpenAI-compatible, so `json_schema` is an ENVELOPE
+      // ({ name, schema }) — not the bare schema that the legacy Workers AI
+      // JSON mode (and Qwen) accepted directly. `strict` is deliberately left
+      // off: it would demand `additionalProperties: false` plus every
+      // property in `required`, which the flat schema cannot satisfy — its
+      // whole point is that each kind uses a different subset of one shared
+      // property set.
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'carcassonne_commands',
+          schema: buildResponseSchema(ctx) as Record<string, unknown>,
+        },
+      },
+      // The lever the swap was for. gpt-oss reasons before answering and
+      // defaults to medium; this task is extraction, not deduction, so the
+      // cheapest setting is the right one and it is what buys back the
+      // headroom under UPSTREAM_TIMEOUT_MS.
+      reasoning_effort: 'low',
     }, { signal: llmSignal })
     gotReply = true
     // The generated output type is a union — chat completion, text

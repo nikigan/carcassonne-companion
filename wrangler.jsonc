@@ -40,7 +40,15 @@
 
   // Which STT provider /api/voice uses by default. Overridable per request
   // with ?stt= so the bench can force either.
-  "vars": { "VOICE_STT": "nova3" },
+  //
+  // Whisper, not nova3: Deepgram refuses `keyterm` for language=ru (its own
+  // 8007), so Nova-3 gets no vocabulary biasing at all on this app's second
+  // language, while Whisper takes the same vocabulary via `initial_prompt`.
+  // Two knowing trade-offs come with it — Whisper reports no per-word
+  // confidence, so the confirmation card's "unsure" underlining goes dark,
+  // and it has no `numerals` equivalent, so the LLM now has to read
+  // spelled-out numbers ("четыре") rather than being handed a digit.
+  "vars": { "VOICE_STT": "whisper" },
 
   // Custom domain on the gankin.xyz zone. Wrangler auto-provisions the DNS record
   // and TLS certificate on first deploy.

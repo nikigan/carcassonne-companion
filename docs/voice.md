@@ -36,7 +36,7 @@ VoiceButton (press & hold)
   │      src/server/voice.ts:
   │        1. rate limit by client IP
   │        2. SttProvider.transcribe(audio, vocabulary)  ← vocabulary from context
-  │        3. AI.run(qwen3-30b, { response_format: schema })  ← schema from context
+  │        3. AI.run(gpt-oss-20b, { response_format: schema })  ← schema from context
   │      ◄── { transcript, unsure, commands[], meta }
   │
   ├─► normalizeCommands(raw, state)   PURE — resolves refs, validates,
@@ -515,10 +515,11 @@ open. Concretely:
     from a browser sending `audio/webm;codecs=opus`, so they did **not**
     exercise this path. Deepgram's docs do list M4A/AAC among supported
     formats, which is encouraging but not a measurement.
-  - **Qwen3 `<think>` leakage.** `@cf/qwen/qwen3-30b-a3b-fp8` is a reasoning
-    model; whether `response_format` fully suppresses a `<think>` block
-    before it reaches `choices[0].message.content` has not been measured.
-    The documented fallback is `@cf/openai/gpt-oss-20b`.
+  - **LLM latency.** The Qwen3 model this replaced took **9701ms** on a
+    live one-command utterance — 299ms inside `UPSTREAM_TIMEOUT_MS`, i.e. a
+    coin flip from a 504 on every request. `@cf/openai/gpt-oss-20b` with
+    `reasoning_effort: 'low'` replaced it for that reason, but its latency
+    has not itself been measured yet, and it is also a reasoning model.
   - Related but separate: whether `AiOptions.signal` actually cancels the
     upstream HTTP request server-side, or merely stops the binding from
     waiting on it, is also unconfirmed against a live call — the type

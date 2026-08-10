@@ -235,10 +235,19 @@ normalize}.ts`, `src/server/voice.ts` (the `/api/voice` handler, routed in
 `scripts/voice-bench.ts` (a manual, non-CI provider comparison; see below).
 
 **Models**, via the Workers AI `AI` binding (`wrangler.jsonc`): STT defaults
-to `@cf/deepgram/nova-3` (`VOICE_STT` var, overridable per-request with
-`?stt=nova3|whisper`), with `@cf/openai/whisper-large-v3-turbo` as the other
-provider; command extraction is `@cf/qwen/qwen3-30b-a3b-fp8` with
-`response_format: { type: 'json_schema', ... }`. **Rate-limit guardrail:** a
+to `@cf/openai/whisper-large-v3-turbo` (`VOICE_STT` var, overridable
+per-request with `?stt=nova3|whisper`), with `@cf/deepgram/nova-3` as the
+other provider; command extraction is `@cf/openai/gpt-oss-20b` with
+`reasoning_effort: 'low'` and `response_format: { type: 'json_schema',
+json_schema: { name, schema } }` — note the OpenAI-style **envelope**, not the
+bare schema the legacy Workers AI JSON mode takes; passing the bare schema to
+gpt-oss is a type error, not a runtime surprise. Whisper is the default
+because Deepgram refuses `keyterm` for `language=ru`, leaving Nova-3 with no
+vocabulary biasing on this app's second language, while Whisper takes the
+vocabulary via `initial_prompt`. The costs of that choice: Whisper reports no
+per-word confidence (the confirmation card's "unsure" underlining goes dark)
+and has no `numerals` equivalent (the LLM must read "четыре" rather than being
+handed `4`). **Rate-limit guardrail:** a
 Rate Limiting binding (`VOICE_LIMITER`, 30 requests/60s per
 `CF-Connecting-IP`, permissive by design and so per-colo and eventually
 consistent — a cost guardrail against a stray script, not a security
