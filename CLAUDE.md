@@ -29,7 +29,9 @@ npm run test:run # vitest run (one-shot); `npm test` for watch mode
 No linter is configured. **The gate before committing is `npm run build`
 (strict type-check + build) AND `npm run test:run` green** — keep both passing.
 Pure/game logic is covered by **Vitest** (`src/**/*.test.ts` — e.g. `reducer`,
-`roomSync`, `protocol`, `messageTrigger`, `standings`, `crypto`, `roster`).
+`roomSync`, `protocol`, `messageTrigger`, `standings`, `crypto`, `roster`,
+and the voice modules `voice/fields`, `voice/context`, `voice/vocabulary`,
+`voice/schema`, `voice/prompt`, `voice/normalize`).
 There is no DOM/component test setup, so hooks/components are verified by
 running the app.
 
@@ -192,6 +194,65 @@ when no club is active.
 
 Design spec: `docs/superpowers/specs/2026-07-11-game-history-club-design.md`.
 Architecture notes: [`docs/clubs.md`](docs/clubs.md).
+
+## Voice assistant
+
+Implemented in code (2026-08-10) on `nikigan/voice-assistant` — **not yet
+deployed**; `/api/voice` has never served a live request (see `docs/voice.md`
+for the full unverified list before relying on this at a real table). It is
+entirely **optional**: a press-and-hold mic button (`VoiceButton`) only
+renders once `state.started && !state.finishedAt`, is disabled offline, and
+its absence changes nothing about solo or room play.
+
+Speak a scoring event or a token award ("красный закрыл дорогу на 6 клеток",
+"Насте бочка вина") and the button POSTs the clip plus a `VoiceContext`
+(players, colors, active expansions, language, endgame flag) to
+`/api/voice`. The Worker (`src/server/voice.ts`) transcribes it with an STT
+model, then runs an LLM constrained to a JSON Schema generated **from that
+same context** — so an invented player or a disabled expansion's scoring
+kind is structurally absent from the schema, not merely discouraged in the
+prompt. The pure, shared `src/voice/` core (`fields.ts`'s `VOICE_KINDS` table
+drives the schema, the validation in `normalize.ts`, and the confirmation
+card's editors, all from one place) turns the raw reply into vetted rows —
+`normalize.ts` computes every point total itself via `scoring.ts`, since the
+**LLM never computes points** — shown on an editable `VoiceConfirmModal`
+before anything is dispatched through the existing `addScore`/
+`recordTokens`. `src/lang.ts` holds just the `Lang` type, split out of
+`i18n.ts` because a type-only import still pulls the whole target file into
+`tsc`'s program, and `i18n.ts` imports React — which the Worker's DOM-free
+build must never see.
+
+Key files: `src/voice/{fields,context,terms,vocabulary,schema,prompt,
+normalize}.ts`, `src/server/voice.ts` (the `/api/voice` handler, routed in
+`src/server/index.ts`), `src/useVoice.ts` (mic + request state machine),
+`src/components/{VoiceButton,VoiceConfirmModal}.tsx`, `src/lang.ts`, and
+`scripts/voice-bench.ts` (a manual, non-CI provider comparison; see below).
+
+**Models**, via the Workers AI `AI` binding (`wrangler.jsonc`): STT defaults
+to `@cf/deepgram/nova-3` (`VOICE_STT` var, overridable per-request with
+`?stt=nova3|whisper`), with `@cf/openai/whisper-large-v3-turbo` as the other
+provider; command extraction is `@cf/qwen/qwen3-30b-a3b-fp8` with
+`response_format: { type: 'json_schema', ... }`. **Rate-limit guardrail:** a
+Rate Limiting binding (`VOICE_LIMITER`, 30 requests/60s per
+`CF-Connecting-IP`, permissive and eventually consistent — a cost guardrail
+against a stray script, not a security boundary) protects the open
+`/api/voice` endpoint, since every call spends real Workers AI GPU time.
+
+**Gotcha: Workers AI has no local emulation.** `env.AI.run` always hits the
+real account — `npm run dev`/`wrangler dev` and `npm run voice:bench` bill
+real neurons, and there is no offline dev loop for this feature the way
+there is for everything else in this repo.
+
+**Still unverified** (see `docs/voice.md` for the full list): no audio clips
+have been recorded for `scripts/voice-bench.ts` (`fixtures/voice/` is a
+template only), and three values in `src/server/voice.ts` are explicit,
+labeled guesses rather than measurements — the Deepgram `keyterm` delimiter,
+whether either STT model accepts iOS Safari's `audio/mp4` output, and
+whether the Qwen3 reasoning model leaks a `<think>` block past
+`response_format`.
+
+Design spec: `docs/superpowers/specs/2026-08-10-voice-assistant-design.md`.
+Architecture notes: [`docs/voice.md`](docs/voice.md).
 
 ## PWA
 

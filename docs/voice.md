@@ -1,0 +1,429 @@
+# Voice assistant
+
+> **Implemented in code, 2026-08-10 — not yet deployed, not yet exercised
+> against a live account.** See the design spec at
+> `docs/superpowers/specs/2026-08-10-voice-assistant-design.md` for the full
+> rationale and the plan at
+> `docs/superpowers/plans/2026-08-10-voice-assistant.md` for how it was built.
+> The implementation diverged from the plan's own reference code in a few
+> places — real defects the review process caught while executing it. Where
+> code and plan disagree, this note describes what the code does, and calls
+> out the divergence. The honest status of what has and hasn't been run is in
+> *What's unverified* at the end — read it before trusting this feature at a
+> real table.
+
+Say what just happened at the table — "розовый закрыл город на 6 клеток со
+щитом", "красный и зелёный закрыли дорогу на 8 клеток с таверной", "Насте
+бочка вина" — and a press-and-hold mic button turns it into a pre-filled,
+editable confirmation card that, on one tap, applies it. Voice covers exactly
+the two things that happen dozens of times a game: **scoring a feature** and
+**handing a player trade goods or gold ingots**. The chain ends at the
+existing `game.addScore(...)` / `game.recordTokens(...)` actions, so the
+reducer, the room protocol and the club API do not change — voice works in
+solo play and in rooms on day one, and its absence changes nothing about
+either.
+
+It is entirely **optional**: the mic button (`VoiceButton`) only renders once
+`state.started && !state.finishedAt`, is disabled with a localized hint when
+offline, and a denied mic permission surfaces a hint rather than a dead
+button. Nothing about scoring, rooms or clubs depends on it.
+
+```
+VoiceButton (press & hold)
+  │  MediaRecorder → Blob
+  │
+  ├─► POST /api/voice   multipart: audio + context
+  │      src/server/voice.ts:
+  │        1. rate limit by client IP
+  │        2. SttProvider.transcribe(audio, vocabulary)  ← vocabulary from context
+  │        3. AI.run(qwen3-30b, { response_format: schema })  ← schema from context
+  │      ◄── { transcript, unsure, commands[], meta }
+  │
+  ├─► normalizeCommands(raw, state)   PURE — resolves refs, validates,
+  │                                    computes points via scoring.ts
+  ├─► VoiceConfirmModal — one card, N editable rows
+  └─► Apply → game.addScore(…) / game.recordTokens(…)   ← existing dispatch
+```
+
+## `src/voice/` — a pure core shared by client and Worker
+
+`src/voice/` sits alongside `src/game/`, which already shares `reducer.ts`
+verbatim between the React client and the Worker (see `docs/multiplayer.md`).
+Voice repeats that shape, but the split across the client/Worker boundary is
+per-module rather than one shared function:
+
+- `fields.ts` (`VOICE_KINDS`) is the one table every other module reads. It is
+  imported by both sides: the client's `normalize.ts` and
+  `VoiceConfirmModal`'s editors, and the Worker's `schema.ts`.
+- `context.ts`'s `buildVoiceContext` runs client-side, building the
+  `VoiceContext` payload that travels over the wire; the `VoiceContext` type
+  itself is what `src/server/voice.ts` deserializes the posted JSON into.
+- `schema.ts`'s `activeKinds`/`activeFields` are consulted by the Worker to
+  build the JSON Schema the model is constrained to, **and** by the client
+  (`normalize.ts`, `VoiceConfirmModal`) to decide which fields are legal to
+  read back and edit. Same functions, same `VOICE_KINDS` input, so what the
+  model was allowed to say and what the confirmation card lets you edit can
+  never drift apart — there is only one gating computation, not two
+  hand-maintained copies of it.
+- `terms.ts`, `vocabulary.ts` and `prompt.ts` are only ever *called* from the
+  Worker (building the STT vocabulary and the LLM system prompt), but are kept
+  free of any Worker- or DOM-specific API so they stay plain, Vitest-testable
+  functions — no live STT/LLM call needed to verify them.
+- `normalize.ts` runs entirely client-side, turning the model's raw JSON into
+  vetted commands.
+
+None of it imports React, `fetch`, or a Worker global. That is not
+incidental tidiness: a type-only import still drags its whole source file
+into `tsc`'s program (see *Why `Lang` moved out of `i18n.ts`* below), so
+anything reachable from `src/server/voice.ts` has to be safe to type-check in
+a DOM-free build, and anything reachable from `src/useVoice.ts` has to be safe
+to bundle into the React client. Keeping `src/voice/` pure and dependency-free
+is what makes it importable from both without either side pulling in the
+other's globals.
+
+## `VOICE_KINDS` — one table, three jobs
+
+`src/voice/fields.ts` declares, per intent (`VoiceKind` — every
+`ScoreDescriptor` kind except the reducer-only `gold`/`goodsBonus` payouts,
+plus a synthetic `token` kind for handing out trade goods and gold ingots),
+the fields it carries. This single table drives:
+
+1. the **JSON Schema** properties and enums handed to the LLM
+   (`schema.ts`'s `buildResponseSchema`),
+2. the **validation** in `normalize.ts`,
+3. the **inline editors** on each row of the confirmation card
+   (`VoiceConfirmModal`'s steppers/toggles/chips).
+
+Adding a future expansion to voice is one entry here plus its vocabulary
+terms — mirroring how `EXPANSIONS` already drives the scoring picker and its
+gating.
+
+### Why `default` lives on the field, not on a name
+
+Each `VoiceField` may carry a `default` — the value to use when the speaker
+didn't say that field, whether because they left it out or because the field
+is gated off by an inactive expansion. **A field with no `default` is the
+command's magnitude** (or one of them — `circus` has two: which animal, and
+how many meeples). Omitting a magnitude means the model does not know what
+was scored, and `normalize.ts` rejects the whole command (`missing-field`)
+rather than inventing a score.
+
+The plan's original reference code instead kept optionality in a single flat
+object keyed by field *name* — `{ pennants: 0, surrounding: 0, cities: 0,
+castles: 0, meeples: 1, count: 1, bonus: 3, … }` — consulted whenever a field
+was missing. That shape cannot express this design at all: `surrounding` is
+the entire magnitude of `scoreCloister` wherever it appears (`cloister`,
+`garden`, `abbey`); `count` is the entire magnitude of both `acrobats` (how
+many acrobats) and `token` (how many units of a good); `meeples` is `circus`'s
+magnitude; `bonus` picks between two *legal* fairy values with no correct
+default between them. A name-keyed map handed all four of these a synthetic
+default anyway (`0`, `1`, `1`, `3`), so a command that omitted the number
+stopped being incomplete and started being a plausible, silently wrong score.
+The review process caught this in execution, not in design — see
+`.claude/voice-assistant/PROGRESS.md` for the incident. The fix was to move
+`default` onto the field's own entry inside its *kind's* array, so whether a
+given `(kind, field)` pair has a legitimate default is declared once, next to
+that field, and a global table with one slot per name never has the chance to
+paper over two different fields that happen to share a name. `completed` is
+the one field exempt from this: it's never given a `default` in the table
+because its fallback isn't a constant, it's `!state.endgame`, applied directly
+in `normalize.ts`.
+
+`normalize.test.ts` enforces the invariant exhaustively: every field with no
+`default` is systematically tried as "missing" for every kind that carries it
+and asserted to be rejected as `missing-field`.
+
+## Voice context and the response schema
+
+`buildVoiceContext(state, lang)` (`context.ts`) builds the slice of
+`GameState` the rest of the pipeline needs: `lang`, `endgame`, the active
+`expansions` (filtered through the `EXPANSIONS` registry, so byte-stable
+ordering across requests), and each player as a `{ ref, name, color }` —
+`ref` a short synthetic handle (`p1`…`pN`), never the real `uid`, so nothing
+local leaks into the request and so the schema's player enum can be plain
+strings. `activeExpansions` is exported and reused directly by
+`normalize.ts`, so the gating a command is checked against can never drift
+from the gating the model was given the same request.
+
+`buildResponseSchema(ctx)` (`schema.ts`) generates the JSON Schema **per
+request**, from that context:
+
+- `players` is a `string` array whose `items.enum` is the *actual* roster
+  refs for this game — an invented player is not merely discouraged, it is
+  not a legal value under constrained decoding.
+- `kind`'s enum is `activeKinds(ctx.expansions)` — a kind whose expansion is
+  off, or whose only enum field has every option gated off (`token` with
+  neither Traders & Builders nor Gold Mines active), is absent from the enum
+  entirely, and its fields absent from `properties`. A disabled expansion's
+  scoring vocabulary is structurally unavailable to the model, not just
+  unmentioned in the prompt.
+
+The command object is deliberately **flat** — one shape with the union of
+every active field, not a nested `oneOf`/`anyOf` per kind — because small
+models under constrained decoding handle a flat schema far more reliably.
+`normalize.ts` narrows it back to a real `ScoreDescriptor`. A couple of checks
+don't fit in JSON Schema and live in `normalize.ts` instead: `pennants >
+tiles` is a cross-field rule no schema here expresses, and the schema does not
+set `additionalProperties: false`, so `normalize.ts` (not the schema) is what
+actually limits a row to the fields `activeFields` says belong to its kind.
+
+`buildSystemPrompt(ctx)` (`prompt.ts`) carries only what the schema cannot:
+the roster (`ref = name (color)`), the endgame-dependent default for
+`completed`, and two arity rules in prose — one utterance may yield several
+commands, and a feature scored by several players at once is *one* command
+listing all of them, not several. Every structural constraint — which kinds
+exist, which fields they take, which players may be named — lives in the
+schema, where it's a guarantee, not a request the model can ignore.
+
+## Vocabulary — two shapes, two budgets
+
+`terms.ts` holds the spoken-term tables (`KIND_TERMS`, `FIELD_TERMS`,
+`TOKEN_TERMS`, `COLOR_TERMS`), deliberately **separate** from the display
+strings in `i18n.ts`: the UI needs exactly one canonical label per concept,
+speech needs every synonym a player might actually say ("трактир" and
+"таверна", "щит" and "герб"). Reusing the display strings would quietly
+narrow what the models can hear. `terms.ts` also stays free of value imports
+from `i18n.ts` for the same DOM-free-Worker reason as `Lang` below.
+
+`vocabulary.ts`'s `buildVocabulary(ctx)` walks the same content — player
+names, then gated expansion/field/token nouns, then color words in play, then
+base-game nouns — into two different shapes, because the two STT providers'
+vocabulary mechanisms consume text differently and have different budgets:
+
+| Provider | Mechanism | Budget | On overflow |
+|---|---|---|---|
+| Deepgram Nova-3 | `keyterm` (real term boost) | 500 tokens | drops from the **tail** |
+| Whisper | `initial_prompt` (soft decoder conditioning) | 224 tokens | keeps only the **trailing** 224 — silently |
+
+`orderedTerms` emits content in **descending** priority (player names first,
+base-game nouns last — the models already have strong priors for "дорога" and
+"город", so those are the cheapest thing to lose). `buildVocabulary` uses that
+list two ways:
+
+- `terms` (Deepgram) keeps the list as-is and stops appending once the next
+  term would exceed 500 estimated tokens — so it naturally keeps the head and
+  drops the lowest-priority tail.
+- `prompt` (Whisper) **reverses** the list to ascending priority, joins it
+  into one sentence, and trims from the *front* until the sentence fits in
+  224 tokens — because Whisper discards whatever came first on overflow. Emit
+  ascending, trim from the front, and the highest-priority terms are always
+  the ones nearest the end that survive.
+
+Both directions are exercised in `vocabulary.test.ts`; getting the Whisper
+direction backwards would silently discard exactly the names and nouns that
+matter most, while looking correct in every case that never overflows the
+budget. `estimateTokens` has no real tokenizer to call at the edge, so it
+approximates (2.5 chars/token for Cyrillic, 4 for Latin) and deliberately
+over-counts so the cap is never breached in practice even though the estimate
+is inexact.
+
+## Normalization — the safety net (`src/voice/normalize.ts`)
+
+`normalizeCommands(raw, state)` is pure, total, and never throws — it treats
+every model output as hostile, because it is fed one. For each raw command it:
+
+- rejects anything that isn't a plain object, or whose `kind` isn't one of
+  `activeKinds(expansions)` (`bad-shape`) — defense in depth; the schema
+  should already prevent this;
+- requires a non-empty `players` array and maps every ref back to a real
+  player id via `playerRefs(state)`, rejecting on any unknown ref
+  (`unknown-player`) or an empty array (`no-player`); a ref repeated within
+  one command (`['p1', 'p1']`) is deduped to score that player once — the
+  same precedent as `copyEntry`'s target-id dedup elsewhere in the app;
+- for each field `activeFields` says belongs to this kind: uses the supplied
+  value if it type/range/enum-checks, defaults `completed` from
+  `!state.endgame`, defaults everything else from the field's own `default`,
+  or rejects as `missing-field` if there is none (see above);
+- for a `token`-effect kind, builds a `TokenDelta` and dispatches no amount —
+  tokens move a counter, they never score;
+- for a scoring kind, computes `amount` via `amountOf(desc)` — which calls
+  straight into `scoring.ts` (`scoreRoad`, `scoreCity`, `scoreCloister`,
+  `scoreField`, `scoreCastle`, `scoreMessage`, `scoreCircus`, `scoreAcrobats`,
+  `scoreRingmaster`, `applyMagic`, the fairy bonus constants) — **the LLM
+  never computes points.** It names what happened; `scoring.ts` stays the
+  single source of truth for what that's worth, exactly as it is for every
+  other scoring path in the app (`ScoreModal`, the reducer, the room sync).
+  Two belt-and-braces checks close the loop: a non-finite `amount` is
+  rejected (`bad-shape`) and a zero `amount` is rejected (`out-of-range`),
+  since `addScore` silently no-ops on zero and an accepted zero row would
+  look applied while doing nothing.
+
+`amountOf` is exported on its own so `VoiceConfirmModal` can rescore an edited
+row through the *exact same path* — a row can never show a stale total after
+an inline edit.
+
+This is where the historical bug lived: before the field-spec `default` fix
+above, a fully schema-compliant response that omitted a magnitude flowed
+through as `undefined` into e.g. `scoreRoad`, produced `NaN`, and sailed past
+the only guard that existed at the time (`amount === 0`, which `NaN` never
+satisfies) straight into the score log. `RejectReason` gained `missing-field`
+as a result — a fifth reason beyond the plan's original four
+(`unknown-player`, `no-player`, `bad-shape`, `out-of-range`), specifically so
+a command that's well-formed but missing its magnitude is distinguishable
+from one that's malformed.
+
+## The Worker endpoint (`src/server/voice.ts`)
+
+`POST /api/voice`, routed in `src/server/index.ts` ahead of the static-asset
+fallback, alongside `/api/room/<code>` and `/api/club/<code>`.
+
+1. **Rate limit** by `CF-Connecting-IP` via the `VOICE_LIMITER` Rate Limiting
+   binding (30 requests / 60s) — permissive and eventually consistent by
+   design, a cost guardrail against a stray script rather than a security
+   boundary, since every call spends real Workers AI GPU time.
+2. Parse the `multipart/form-data` body (`audio` blob + `context` JSON
+   string); reject a body missing either, an empty `players` array, or audio
+   over **1 MB** (`MAX_AUDIO_BYTES`) — the client caps recording at 15s
+   client-side, but the client isn't trusted, so size is re-checked
+   server-side.
+3. **Transcribe.** `SttProvider` picks `nova3` or `whisperTurbo` by the
+   `VOICE_STT` var, overridable per-request with `?stt=nova3|whisper` (the
+   bench uses this to force either arm). `?vocab=off` is a bench-only escape
+   hatch that hands the provider an empty `{ terms: [], prompt: '' }` instead
+   of skipping the call — the only way to measure whether the vocabulary
+   layer changes anything without also changing which code path runs.
+4. **Extract commands.** `env.AI.run(LLM_MODEL, { messages, response_format:
+   { type: 'json_schema', json_schema: buildResponseSchema(ctx) } })`, then
+   pull JSON out of `choices[0].message.content` (an OpenAI-style chat
+   completion, since Workers AI's generated return type for this model is a
+   union of several shapes and this is the one that applies to a `messages`
+   input with no streaming).
+5. Return `{ transcript, unsure, commands, meta: { stt, sttMs, llmMs } }`,
+   unvalidated — validation is `normalizeCommands`'s job, on the client.
+
+Each leg (STT, LLM) gets its **own** `AbortSignal.timeout(10_000)` — a
+deliberate fix over the plan's original code, whose single shared clock would
+have made the LLM's effective budget depend on how much of it STT had already
+spent, and whose abort signal was only used to lose a `Promise.race` rather
+than being passed into `env.AI.run` at all, so a timed-out call kept running
+and billing regardless.
+
+Status codes: `400` bad request, `413` audio too large, `429` rate limited,
+`502` STT/LLM call failed (or the LLM's reply didn't parse as the expected
+shape), `504` a leg's 10s budget was exceeded.
+
+## Client hook and components
+
+`src/useVoice.ts` owns microphone permission, recording, and the
+`/api/voice` round trip; it is **not** composed into `useGame` — it produces a
+proposal, not game state, and `App.tsx` wires the accepted rows to
+`game.addScore`/`game.recordTokens`. It's a small state machine (`idle →
+recording → uploading → thinking → confirming → idle`, with `error` reachable
+from anywhere) built around a `generation` counter bumped on every
+start/cancel/dismiss/unmount, so a late or out-of-order response from a
+superseded request is provably inert rather than resurrecting a dismissed
+proposal.
+
+`VoiceButton` is a press-and-hold control: releasing outside the button
+cancels. The inside/outside decision is made from live pointer position on
+every `pointermove`, captured via `setPointerCapture`, and gated on the
+button's own press-active ref rather than on `status` — `status` is still
+`'idle'` for the whole `getUserMedia` permission round-trip, so gating on it
+would miss a drag-off-and-release that happens while the permission prompt is
+still open.
+
+`VoiceConfirmModal` shows the verbatim transcript (words below 0.6 confidence
+underlined — Nova-3 reports per-word confidence, Whisper returns none), one
+row per command, and inline editors built from `activeFields(kind,
+expansions)` — the *same* function the schema was built from, so an
+expansion that's off can never surface an editor chip that scores as though
+it were on. Editing a value calls `amountOf` again to rescore the row live.
+Apply dispatches each surviving row through the existing actions; nothing is
+committed before that tap.
+
+## Why `Lang` lives in `src/lang.ts`
+
+`src/lang.ts` exports nothing but `export type Lang = 'en' | 'ru'`. It exists
+because a **type-only import still pulls the whole target file into `tsc`'s
+type-check program** — `import type { Lang } from '../i18n'` is erased from
+the bundle at runtime, but `tsc -b`'s program still has to load and check
+`i18n.ts` to resolve the type, and `i18n.ts` imports React and assumes DOM
+globals exist. `src/server/voice.ts` needs `Lang` (via `VoiceContext`) and is
+part of the Worker's DOM-free build, so that one type-only import was enough
+to drag React and DOM types into a build that must never see them. `i18n.ts`
+now imports `Lang` from `src/lang.ts` and re-exports it, so every existing
+call site is unaffected. This was caught in review, not in design — see
+`.claude/voice-assistant/PROGRESS.md`.
+
+## The provider bench (`scripts/voice-bench.ts`)
+
+Not part of `test:run` — it costs real money per run and needs the network.
+`npm run voice:bench` hits a deployed Worker with each fixture clip **three**
+ways:
+
+| Arm | Query |
+|---|---|
+| `nova-3 +vocab` | `?stt=nova3` |
+| `nova-3 -vocab` | `?stt=nova3&vocab=off` |
+| `whisper +vocab` | `?stt=whisper` |
+
+For each response it checks structural correctness (`matches`, order-
+insensitive on **two** axes — which order several commands come back in, and
+which order several players are named *within* one command — so a
+semantically identical reorder is never scored as wrong), word error rate
+against the fixture's `said` text (normalized for case/punctuation before
+comparing, so Nova-3's `smart_format` punctuation doesn't get charged as a
+transcription error Whisper wasn't exposed to), and latency (`sttMs +
+llmMs`).
+
+**The `-vocab` arm is not a completeness check — it's there to let the bench
+disprove the vocabulary layer.** If `nova-3 +vocab` and `nova-3 -vocab` score
+the same on the Russian fixtures, `terms.ts` and `vocabulary.ts` are
+unjustified complexity riding along for no measured benefit, and the design's
+own *Risks* section says as much: they should be deleted, not quietly kept
+"just in case." The bench exists to make that call with evidence rather than
+assumption — including the possibility of a null result.
+
+Two real bugs were found in the plan's own reference bench code during
+review (not merely inherited assumptions, but bugs that would have biased the
+comparison): the original `matches()` was not order-insensitive within a
+command's `players` list (a false negative on a correct reorder), and the
+original `wer()` didn't strip case or punctuation, which would have
+systematically inflated Nova-3's measured error rate relative to Whisper —
+rigging the very comparison the bench exists to make, against the provider
+the design actually recommends.
+
+## What's unverified
+
+This feature has **not been deployed**, and `/api/voice` has never served a
+request. Concretely:
+
+- **No audio clips exist.** `fixtures/voice/expected.json` is a template, not
+  a recorded dataset (see `fixtures/voice/README.md`) — its three entries are
+  illustrative shapes only, `fixtures/audio/` does not exist in this
+  checkout, and `npm run voice:bench` cannot run as committed. Recording ~20
+  real clips, on both an iPhone and an Android/Chrome device with real table
+  chatter, was deferred by the human running the plan.
+- **Three values in `src/server/voice.ts` are explicit, labeled guesses, not
+  measurements** — the three blocking spikes the design called out were
+  skipped:
+  - `KEYTERM_DELIMITER = ' '` — the Workers AI binding types `keyterm` as a
+    single string, while Deepgram's own HTTP API repeats the parameter once
+    per term. Which delimiter (if any) actually carries a list of terms
+    through the binding is unknown. If none does, Nova-3 loses its whole
+    advantage over Whisper and the provider choice collapses.
+  - **iOS `audio/mp4`.** Safari's `MediaRecorder` can't emit Opus, so it's
+    the only container iOS can produce; whether either STT model accepts it
+    as-is is unverified — `audio.type` is passed straight through as
+    `contentType` with no client-side transcoding.
+  - **Qwen3 `<think>` leakage.** `@cf/qwen/qwen3-30b-a3b-fp8` is a reasoning
+    model; whether `response_format` fully suppresses a `<think>` block
+    before it reaches `choices[0].message.content` has not been measured.
+    The documented fallback is `@cf/openai/gpt-oss-20b`.
+  - Related but separate: whether `AiOptions.signal` actually cancels the
+    upstream HTTP request server-side, or merely stops the binding from
+    waiting on it, is also unconfirmed against a live call — the type
+    declares support for it, and it is now wired through, but the effect at
+    the moment a timeout fires has not been observed.
+- **Nothing has been run end-to-end.** No manual pass on a phone, no
+  two-provider comparison, no confirmation that the confirmation card looks
+  right for a real transcript. Everything in `src/voice/` is Vitest-covered
+  and everything in `useVoice`/`VoiceButton`/`VoiceConfirmModal` is, per this
+  repo's existing convention for hooks and components, unverified by any
+  automated test — but unlike the rest of the app, it also hasn't yet had the
+  manual pass that convention normally substitutes.
+
+A doc that read as though this were battle-tested would be lying. Treat
+everything above this section as an accurate description of what the code
+does; treat this section as the list of what "does" has not yet been checked
+against reality.
