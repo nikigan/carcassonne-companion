@@ -123,4 +123,115 @@ describe('normalizeCommands', () => {
     expect(r.commands).toHaveLength(1)
     expect(r.rejected).toHaveLength(1)
   })
+
+  it('dedupes a repeated player ref, preserving first-seen order', () => {
+    const r = run([{ players: ['p1', 'p1'], kind: 'road', tiles: 4, completed: true }])
+    expect(r.commands[0]).toMatchObject({ playerIds: ['a'], amount: 4 })
+
+    const r2 = run([{ players: ['p2', 'p1', 'p2'], kind: 'road', tiles: 4, completed: true }])
+    expect(r2.commands[0]).toMatchObject({ playerIds: ['b', 'a'] })
+  })
+
+  it.each([
+    ['road missing tiles', { players: ['p1'], kind: 'road', completed: true }, {}],
+    ['castle missing value', { players: ['p1'], kind: 'castle' }, { bridgesCastlesBazaars: true }],
+    ['message missing points', { players: ['p1'], kind: 'message' }, { messages: true }],
+    ['circus missing animal', { players: ['p1'], kind: 'circus', meeples: 2 }, { circus: true }],
+    ['manual missing amount', { players: ['p1'], kind: 'manual' }, {}],
+  ])('rejects %s as bad-shape, never scoring NaN', (_label, cmd, expansionsOn) => {
+    const state = game({ expansions: { ...BASE_ONLY, ...expansionsOn } })
+    const r = run([cmd], state)
+    expect(r.commands).toEqual([])
+    expect(r.rejected[0].reason).toBe('bad-shape')
+  })
+
+  it('never returns a non-finite amount, even from a batch mixing missing-field commands', () => {
+    const state = game({ expansions: { ...BASE_ONLY, bridgesCastlesBazaars: true, messages: true, circus: true } })
+    const r = run([
+      { players: ['p1'], kind: 'road', completed: true },
+      { players: ['p1'], kind: 'castle' },
+      { players: ['p1'], kind: 'message' },
+      { players: ['p1'], kind: 'circus', meeples: 2 },
+      { players: ['p1'], kind: 'manual' },
+      { players: ['p1'], kind: 'manual', amount: 7 },
+    ], state)
+    expect(r.commands).toHaveLength(1)
+    expect(r.rejected).toHaveLength(5)
+    for (const c of r.commands) {
+      if (c.action === 'score') expect(Number.isFinite(c.amount)).toBe(true)
+    }
+  })
+
+  it('applies the mage to a road: +1 point per tile on top of the base score', () => {
+    const state = game({ expansions: { ...BASE_ONLY, mageWitch: true } })
+    const r = run([{ players: ['p1'], kind: 'road', tiles: 5, completed: true, magic: 'mage' }], state)
+    // scoreRoad(5, true, false) = 5; applyMagic(5, 5, 'mage') = 5 + 5 = 10.
+    expect(r.commands[0]).toMatchObject({ amount: 10 })
+  })
+
+  it('applies the witch to a road: halves the base score, rounded up', () => {
+    const state = game({ expansions: { ...BASE_ONLY, mageWitch: true } })
+    const r = run([{ players: ['p1'], kind: 'road', tiles: 5, completed: true, magic: 'witch' }], state)
+    // scoreRoad(5, true, false) = 5; applyMagic(5, 5, 'witch') = ceil(5 / 2) = 3.
+    expect(r.commands[0]).toMatchObject({ amount: 3 })
+  })
+
+  it('scores the fairy turn bonus and feature bonus by their literal point values', () => {
+    const state = game({ expansions: { ...BASE_ONLY, princessDragon: true } })
+    // FAIRY_TURN_BONUS is 1, FAIRY_FEATURE_BONUS is 3 — pinned as literals so a
+    // change to either constant is caught here, not just in scoring.test.ts.
+    expect(run([{ players: ['p1'], kind: 'fairy', bonus: 1 }], state).commands[0])
+      .toMatchObject({ amount: 1 })
+    expect(run([{ players: ['p1'], kind: 'fairy', bonus: 3 }], state).commands[0])
+      .toMatchObject({ amount: 3 })
+  })
+
+  it('scores a castle: the flat value of the triggering feature', () => {
+    const state = game({ expansions: { ...BASE_ONLY, bridgesCastlesBazaars: true } })
+    const r = run([{ players: ['p1'], kind: 'castle', value: 9 }], state)
+    // scoreCastle(9) = clamp(9) = 9.
+    expect(r.commands[0]).toMatchObject({ amount: 9 })
+  })
+
+  it('scores a message: the points entered directly', () => {
+    const state = game({ expansions: { ...BASE_ONLY, messages: true } })
+    const r = run([{ players: ['p1'], kind: 'message', points: 15 }], state)
+    // scoreMessage(15) = clamp(15) = 15.
+    expect(r.commands[0]).toMatchObject({ amount: 15 })
+  })
+
+  it('scores a circus animal: its Big Top value times the nearby meeples', () => {
+    const state = game({ expansions: { ...BASE_ONLY, circus: true } })
+    const r = run([{ players: ['p1'], kind: 'circus', animal: 'tiger', meeples: 3 }], state)
+    // ANIMAL_VALUE.tiger = 6; scoreCircus('tiger', 3) = 6 * 3 = 18.
+    expect(r.commands[0]).toMatchObject({ amount: 18 })
+  })
+
+  it('scores acrobats: 5 points each', () => {
+    const state = game({ expansions: { ...BASE_ONLY, circus: true } })
+    const r = run([{ players: ['p1'], kind: 'acrobats', count: 4 }], state)
+    // ACROBAT_POINTS = 5; scoreAcrobats(4) = 4 * 5 = 20.
+    expect(r.commands[0]).toMatchObject({ amount: 20 })
+  })
+
+  it('scores the ringmaster: 2 points per adjacent circus/acrobat tile', () => {
+    const state = game({ expansions: { ...BASE_ONLY, circus: true } })
+    const r = run([{ players: ['p1'], kind: 'ringmaster', tiles: 5 }], state)
+    // RINGMASTER_PER_TILE = 2; scoreRingmaster(5) = 5 * 2 = 10.
+    expect(r.commands[0]).toMatchObject({ amount: 10 })
+  })
+
+  it("scores a garden like a monastery, always at the incomplete rate", () => {
+    const state = game({ expansions: { ...BASE_ONLY, abbot: true } })
+    const r = run([{ players: ['p1'], kind: 'garden', surrounding: 4 }], state)
+    // scoreCloister(4, false) = 1 + min(8, 4) = 5.
+    expect(r.commands[0]).toMatchObject({ amount: 5 })
+  })
+
+  it('scores a completed abbey like a completed monastery: a flat 9', () => {
+    const state = game({ expansions: { ...BASE_ONLY, abbeyMayor: true } })
+    const r = run([{ players: ['p1'], kind: 'abbey', surrounding: 2, completed: true }], state)
+    // scoreCloister(2, true) = 9 (completed monasteries always score 9).
+    expect(r.commands[0]).toMatchObject({ amount: 9 })
+  })
 })
