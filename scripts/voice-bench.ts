@@ -6,7 +6,9 @@ import { normalizeCommands, type NormalizedCommand } from '../src/voice/normaliz
 // commands — over the fixtures in `fixtures/voice/expected.json`.
 //
 //   npm run dev                                                # terminal 1
-//   VOICE_BENCH_URL=http://localhost:5173 npm run voice:bench  # terminal 2
+//   VOICE_BENCH_URL=http://localhost:5173 \
+//     VOICE_BENCH_CLUB=TEST-CLUB VOICE_BENCH_TOKEN=<token> \
+//     npm run voice:bench                                      # terminal 2
 //
 // Two phases, because STT and parsing are separate questions and mixing them
 // makes both answers worse:
@@ -33,6 +35,24 @@ import { normalizeCommands, type NormalizedCommand } from '../src/voice/normaliz
 // production Worker, and it will 404 until the branch ships. Deliberately not
 // wired into `test:run`.
 const BASE = process.env.VOICE_BENCH_URL ?? 'https://carcassonne.gankin.xyz'
+
+// /api/voice is gated on a club entitlement, so the bench needs a credential
+// like any other caller. Checked here rather than at the first request: an
+// unauthenticated run would report fourteen misses and read as a model
+// regression, which is the most expensive way to learn you forgot an env var.
+const CLUB = (process.env.VOICE_BENCH_CLUB ?? '').trim().toUpperCase()
+const TOKEN = (process.env.VOICE_BENCH_TOKEN ?? '').trim()
+if (!CLUB || !TOKEN) {
+  console.error(
+    'VOICE_BENCH_CLUB and VOICE_BENCH_TOKEN are required.\n\n' +
+    '  VOICE_BENCH_CLUB   a club code listed in the VOICE_CLUBS secret\n' +
+    '                     (.dev.vars for a local run)\n' +
+    "  VOICE_BENCH_TOKEN  that club's write token — read it in the app's\n" +
+    "                     devtools with:\n" +
+    "                       JSON.parse(localStorage['carcassonne-companion:club']).token\n",
+  )
+  process.exit(1)
+}
 
 // Arm keys, resolved server-side by `LLM_ARMS` in `src/server/voice.ts` — an
 // allow-list there, so a typo comes back as a 400 listing the real ones rather
@@ -272,7 +292,13 @@ const RETRY_MS = [2_000, 5_000, 10_000, 20_000, 40_000]
 
 const post = async (query: string, body: FormData) => {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${BASE}/api/voice${query}`, { method: 'POST', body })
+    const url = new URL(`${BASE}/api/voice${query}`)
+    url.searchParams.set('club', CLUB)
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body,
+    })
     const d = await res.json().catch(() => ({})) as {
       error?: string
       transcript?: string

@@ -64,11 +64,26 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   not run — they need a browser and, for the last one, spend real Workers AI
   neurons; deferred to a manual pass.
 
+- Task 7: `scripts/voice-bench.ts` now requires `VOICE_BENCH_CLUB`/
+  `VOICE_BENCH_TOKEN`, checked at module level right after `BASE` — before any
+  request, so a missing credential prints usage and exits 1 rather than
+  running fourteen fixtures to a wall of misses. `post()` builds the request
+  URL with `new URL(...)` + `searchParams.set('club', CLUB)` (correct whether
+  or not `query` already has a leading `?`) and attaches `Authorization:
+  Bearer <TOKEN>` to every call. Header usage example updated to show both
+  vars. Verified live: the no-credential guard fired (usage message, exit 1,
+  no requests); a pinned dev server on port 5199 plus a fresh `TEST-CLUB`
+  token took a single `VOICE_BENCH_ONLY=ru-01 VOICE_BENCH_ARMS=20b-low
+  VOICE_BENCH_INPUT=said` run to `match=1/1` — one paid call instead of the
+  brief's full 28. The full bench run (Step 5 as written) was deliberately
+  skipped: the server does not enforce the credential until Task 8, so a
+  green full run now would only prove "the bench still works," not that
+  auth is honored — and it would need repeating after Task 8 anyway.
+
 ## Next
-- Task 7: bench script exercises `?club=`/`Authorization` against the real
-  endpoint.
 - Task 8: wire `authorizeVoice` into `/api/voice` so it actually refuses —
-  this is also what will exercise Task 6's wire format for real.
+  this is also what will exercise Task 6's wire format for real, and is what
+  finally proves Task 7's credential is accepted, not just sent.
 
 ## Notes
 - `VOICE_CLUBS` must be set in production with `npx wrangler secret put VOICE_CLUBS`
