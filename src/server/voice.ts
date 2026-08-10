@@ -31,31 +31,40 @@ const MAX_TEXT_CHARS = 1_000
  * Every model here takes the SAME request shape, which is what keeps an arm a
  * set of parameters rather than a second code path. Checked against the
  * generated `worker-configuration.d.ts`, not assumed: gpt-oss declares
- * `XOR<ResponsesInput, ChatCompletionsMessagesInput>` and GLM and Gemma declare
+ * `XOR<ResponsesInput, ChatCompletionsMessagesInput>` and GLM declares
  * `ChatCompletionsInput`, which that file defines as *exactly*
- * `ChatCompletionsMessagesInput`. So all four accept `response_format`,
+ * `ChatCompletionsMessagesInput`. So both accept `response_format`,
  * `temperature`, `reasoning_effort` and `chat_template_kwargs` from one common
- * options type. `@cf/qwen/qwen3-30b-a3b-fp8` does NOT — it has its own legacy
- * input type — which is the second reason it is absent; the first is 9701ms
- * live, 299ms inside UPSTREAM_TIMEOUT_MS.
+ * options type.
+ *
+ * Two models have been tried and dropped, and neither should come back without
+ * a reason:
+ *   - `@cf/qwen/qwen3-30b-a3b-fp8`: 9701ms live, 299ms inside
+ *     UPSTREAM_TIMEOUT_MS, and it has its own legacy input type.
+ *   - `@cf/google/gemma-4-26b-a4b-it`: benched at 4/14 with two 504s, and its
+ *     failures were degenerate rather than merely wrong — eight identical
+ *     `cloister` rows for a road utterance, `message points: 100` for a circus
+ *     one. It took the same request shape fine; it just could not do the task.
  *
  * The reasoning switches are per-family and mutually irrelevant, so each is
  * sent only when the arm sets it:
  *   - `reasoning_effort` is gpt-oss's ("low" | "medium" | "high" | null).
- *   - `chat_template_kwargs.enable_thinking` covers GLM and Gemma alike. The
- *     generated types document it as "Whether to enable reasoning, enabled by
- *     default" — so turning it off is an explicit `false`, never an omission,
- *     and both of those arms would otherwise be reasoning without saying so.
+ *   - `chat_template_kwargs.enable_thinking` is GLM's. The generated types
+ *     document it as "Whether to enable reasoning, enabled by default" — so
+ *     turning it off is an explicit `false`, never an omission, or the arm
+ *     would be reasoning without saying so.
  *
- * Turning thinking off on both is one hypothesis, not two: the prompt now
+ * Turning GLM's thinking off is the hypothesis under test: the prompt now
  * carries every kind's definition, every field's meaning and the spoken
  * vocabulary, so working out what «циркач» might be is no longer the model's
  * job. If a non-reasoning pass reads it correctly, the reasoning budget is
  * buying latency and nothing else.
  *
- * Whether GLM and Gemma honour `strict` is unknown and is exactly what the
- * bench answers — `normalize.ts` validates independently either way, and
- * `commandsFrom` still accepts a bare array.
+ * `strict` is NOT enforced, which the bench settled: gpt-oss returned
+ * `{kind: "circus", tiles: 4}`, and `tiles` is not a circus property in a
+ * per-kind `anyOf` with `additionalProperties: false` — structurally impossible
+ * under real constrained decoding. The schema is a strong hint; `normalize.ts`
+ * is what actually holds the line, and it rejected that row as `missing-field`.
  *
  * `DEFAULT_ARM` is production. Changing it changes what the app does, not just
  * what the bench measures.
@@ -65,7 +74,6 @@ interface LlmArm {
     | '@cf/openai/gpt-oss-20b'
     | '@cf/openai/gpt-oss-120b'
     | '@cf/zai-org/glm-4.7-flash'
-    | '@cf/google/gemma-4-26b-a4b-it'
   reasoning_effort?: 'low' | 'medium' | 'high'
   enable_thinking?: boolean
   /** Left unset on the production arm, so it keeps whatever the model
@@ -82,8 +90,6 @@ const LLM_ARMS: Record<string, LlmArm> = {
   '120b-medium': { model: '@cf/openai/gpt-oss-120b', reasoning_effort: 'medium' },
   'glm-flash': { model: '@cf/zai-org/glm-4.7-flash', enable_thinking: false },
   'glm-flash-think': { model: '@cf/zai-org/glm-4.7-flash', enable_thinking: true },
-  'gemma-26b': { model: '@cf/google/gemma-4-26b-a4b-it', enable_thinking: false },
-  'gemma-26b-think': { model: '@cf/google/gemma-4-26b-a4b-it', enable_thinking: true },
 }
 const DEFAULT_ARM = '20b-low'
 /** `?llm=off` transcribes and stops. The bench uses it to buy each clip's
@@ -418,7 +424,7 @@ export async function handleVoice(request: Request, env: Env): Promise<Response>
         },
       },
       // Each reasoning switch belongs to one family and is sent ONLY by the
-      // arms that set it — a `reasoning_effort` on Gemma or an
+      // arms that set it — a `reasoning_effort` on GLM or an
       // `enable_thinking` on gpt-oss is at best ignored and at worst a
       // rejected parameter, and a rejection here would read as the model
       // failing the task rather than the request being malformed. Note that

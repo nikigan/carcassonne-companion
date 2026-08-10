@@ -426,3 +426,25 @@ structural, not a nudge.
 
 Prompt 5566 chars for a 5-expansion Russian context. 309 tests (was 307).
 **Fix unverified** — `VOICE_BENCH_ONLY=ru-14` re-checks it for 3 calls.
+
+## Gemma dropped (same session)
+
+Off the default arms AND off the `LLM_ARMS` allow-list — an allow-list is the
+set of arms worth spending money on, and a dead entry is an invitation to spend
+it again. `?llm=gemma-26b` now 400s.
+
+Recorded in `src/server/voice.ts` beside the Qwen rejection so neither comes
+back on a whim: 4/14 with two 504s, and the failures were **degenerate** rather
+than wrong — eight identical `cloister` rows for a road utterance, `message
+points: 100` for a circus one. It accepted the request shape fine; it could not
+do the task.
+
+Also corrected a now-stale claim in the same comment: "whether GLM and Gemma
+honour `strict` is unknown and is exactly what the bench answers". The bench
+answered it — gpt-oss returned `{kind: "circus", tiles: 4}`, and `tiles` is not
+a circus property under a per-kind `anyOf` with `additionalProperties: false`.
+`strict` is NOT enforced; `normalize.ts` is what holds the line, and it rejected
+that row as `missing-field`.
+
+Defaults now `20b-low,glm-flash` → 28 calls a run, 2 with `VOICE_BENCH_ONLY`.
+309 tests unchanged; verified the arm list live for free via `?llm=bogus`.

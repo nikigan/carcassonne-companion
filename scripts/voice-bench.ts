@@ -38,18 +38,20 @@ const BASE = process.env.VOICE_BENCH_URL ?? 'https://carcassonne.gankin.xyz'
 // allow-list there, so a typo comes back as a 400 listing the real ones rather
 // than silently running production settings and reporting a tie.
 //
-// `20b-low` is production and belongs in every run as the baseline; the other
-// two are one question, not two. GLM-4.7-Flash and Gemma both run with thinking
-// OFF — the bet being that this task no longer needs reasoning, since the
-// prompt now carries every kind's definition, every field's meaning and the
-// spoken vocabulary. If a non-reasoning pass matches the baseline, the
-// reasoning budget gpt-oss spends is buying latency and nothing else.
+// `20b-low` is production and belongs in every run as the baseline.
+// `glm-flash` runs with thinking OFF — the bet being that this task no longer
+// needs reasoning, since the prompt now carries every kind's definition, every
+// field's meaning and the spoken vocabulary. If a non-reasoning pass matches
+// the baseline, the reasoning budget gpt-oss spends is buying latency.
+//
+// Gemma-4-26b was an arm and is not one any more: 4/14 with two 504s, and its
+// failures were degenerate rather than wrong — eight identical `cloister` rows
+// for a road utterance. See `LLM_ARMS`; it is off the allow-list too.
 //
 // Others in the allow-list, for `VOICE_BENCH_ARMS=a,b,c`: `20b-low-t0`,
-// `20b-medium`, `20b-high`, `120b-low`, `120b-medium`, and `glm-flash-think` /
-// `gemma-26b-think` — the same two with thinking left on, so "off" is measured
-// against something rather than asserted.
-const ARMS = (process.env.VOICE_BENCH_ARMS ?? '20b-low,glm-flash,gemma-26b')
+// `20b-medium`, `20b-high`, `120b-low`, `120b-medium`, and `glm-flash-think`,
+// the same GLM with thinking left on so "off" is measured rather than asserted.
+const ARMS = (process.env.VOICE_BENCH_ARMS ?? '20b-low,glm-flash')
   .split(',').map((a) => a.trim()).filter(Boolean)
 
 const AUDIO_DIR = 'fixtures/audio'

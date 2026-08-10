@@ -718,18 +718,24 @@ which matters when the prompt is what keeps changing.
 |---|---|---|
 | `20b-low` | `@cf/openai/gpt-oss-20b` | **production**: `reasoning_effort: low` |
 | `glm-flash` | `@cf/zai-org/glm-4.7-flash` | thinking **off** |
-| `gemma-26b` | `@cf/google/gemma-4-26b-a4b-it` | thinking **off** |
 
 Also allow-listed: `20b-low-t0`, `20b-medium`, `20b-high`, `120b-low`,
-`120b-medium`, `glm-flash-think`, `gemma-26b-think`.
+`120b-medium`, `glm-flash-think`.
 
-**Two of the default three are one hypothesis: that this task no longer needs
-reasoning.** The prompt now carries every kind's definition, every field's
-meaning and the spoken vocabulary — the work of *deducing* what «циркач» might
-be has been moved into the prompt, and what is left may be lookup. If a
-non-reasoning pass matches the baseline, the reasoning budget gpt-oss spends is
-buying latency and nothing else. The `-think` arms exist so "thinking off" is
-measured against something rather than asserted.
+**`glm-flash` is one hypothesis: that this task no longer needs reasoning.** The
+prompt now carries every kind's definition, every field's meaning and the spoken
+vocabulary — the work of *deducing* what «циркач» might be has been moved into
+the prompt, and what is left may be lookup. If a non-reasoning pass matches the
+baseline, the reasoning budget gpt-oss spends is buying latency and nothing
+else. `glm-flash-think` exists so "thinking off" is measured rather than
+asserted.
+
+**Two models have been tried and dropped.** `@cf/qwen/qwen3-30b-a3b-fp8`: 9701ms
+live, 299ms inside `UPSTREAM_TIMEOUT_MS`, and its own legacy input type.
+`@cf/google/gemma-4-26b-a4b-it`: 4/14 with two 504s, and its failures were
+*degenerate* rather than wrong — eight identical `cloister` rows for a road
+utterance, `message points: 100` for a circus one. It took the request shape
+fine; it could not do the task.
 
 `LLM_ARMS` in `src/server/voice.ts` is an **allow-list**, because `/api/voice`
 is open and unauthenticated and a pass-through `?llm=` would make it a proxy
@@ -746,11 +752,10 @@ its own legacy input type, which is the second reason it is absent.
 
 The reasoning switches are per-family and mutually irrelevant, so each is sent
 **only** by the arms that set it — `reasoning_effort` (gpt-oss) and
-`chat_template_kwargs.enable_thinking` (GLM and Gemma alike). The generated
-types document the latter as "Whether to enable reasoning, **enabled by
-default**", so an arm that means "no thinking" must say `false` rather than
-stay silent — otherwise both of those arms would be reasoning without saying
-so. A parameter sent to the wrong family is at best ignored and at worst
+`chat_template_kwargs.enable_thinking` (GLM). The generated types document the
+latter as "Whether to enable reasoning, **enabled by default**", so an arm that
+means "no thinking" must say `false` rather than stay silent, or it would be
+reasoning without saying so. A parameter sent to the wrong family is at best ignored and at worst
 rejected, and a rejection would read as the model failing the task rather than
 the request being malformed.
 

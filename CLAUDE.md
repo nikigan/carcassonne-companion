@@ -301,17 +301,16 @@ in `fixtures/audio/<clip>.<ext>` (basename resolution — any container) and are
 
 **The bench compares the EXTRACTION step, not STT.** `?llm=<arm>` picks from
 the `LLM_ARMS` allow-list in `src/server/voice.ts`. Defaults: `20b-low`
-(production, `@cf/openai/gpt-oss-20b` at `reasoning_effort: low`), `glm-flash`
-(`@cf/zai-org/glm-4.7-flash`) and `gemma-26b`
-(`@cf/google/gemma-4-26b-a4b-it`), the latter two with thinking **off** via
+(production, `@cf/openai/gpt-oss-20b` at `reasoning_effort: low`) and
+`glm-flash` (`@cf/zai-org/glm-4.7-flash`, thinking **off** via
 `chat_template_kwargs.enable_thinking: false` — which defaults to *true*, so an
-arm that means no thinking must say so. Also allow-listed: `20b-low-t0`,
-`20b-medium`, `20b-high`, `120b-low`, `120b-medium`, `glm-flash-think`,
-`gemma-26b-think`. Every arm's model takes the same
-`ChatCompletionsMessagesInput` (checked in `worker-configuration.d.ts` — GLM's
-and Gemma's `ChatCompletionsInput` is defined as exactly that type), so an arm
-is a parameter set, not a code path; Qwen3 has its own legacy input type and is
-excluded. `?llm=off` transcribes and stops, and a `text=` form field replaces
+arm that means no thinking must say so). Also allow-listed: `20b-low-t0`,
+`20b-medium`, `20b-high`, `120b-low`, `120b-medium`, `glm-flash-think`. Every
+arm's model takes the same `ChatCompletionsMessagesInput` (checked in
+`worker-configuration.d.ts` — GLM's `ChatCompletionsInput` is defined as exactly
+that type), so an arm is a parameter set, not a code path. **Dropped:**
+Gemma-4-26b (4/14, two 504s, degenerate output) and Qwen3 (9701ms, own legacy
+input type) — don't re-add either without a reason. `?llm=off` transcribes and stops, and a `text=` form field replaces
 `audio` to skip STT entirely — together they let the bench buy each clip's
 transcript once and then vary only the parser. `VOICE_BENCH_INPUT=said|audio`
 picks what the arms parse; it defaults to `said` (each fixture's written line,

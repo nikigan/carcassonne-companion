@@ -88,17 +88,23 @@ Default arms, overridable with `VOICE_BENCH_ARMS=a,b,c`:
 | --- | --- | --- |
 | `20b-low` | `@cf/openai/gpt-oss-20b` | **production** — `reasoning_effort: low` |
 | `glm-flash` | `@cf/zai-org/glm-4.7-flash` | thinking **off** (`chat_template_kwargs.enable_thinking: false`) |
-| `gemma-26b` | `@cf/google/gemma-4-26b-a4b-it` | thinking **off** |
 
-Two of the three are one bet, not two: **that this task no longer needs
-reasoning.** The prompt now carries every kind's definition, every field's
-meaning and the spoken vocabulary, so extraction may be lookup rather than
-deduction. If a non-reasoning pass matches the baseline, the reasoning budget
-gpt-oss spends is buying latency and nothing else.
+`glm-flash` is the bet that **this task no longer needs reasoning.** The prompt
+now carries every kind's definition, every field's meaning and the spoken
+vocabulary, so extraction may be lookup rather than deduction. If a
+non-reasoning pass matches the baseline, the reasoning budget gpt-oss spends is
+buying latency and nothing else.
 
 Also allow-listed: `20b-low-t0` (`temperature: 0`), `20b-medium`, `20b-high`,
-`120b-low`, `120b-medium`, and `glm-flash-think` / `gemma-26b-think` — the same
-two with thinking left on, so "off" is measured against something.
+`120b-low`, `120b-medium`, and `glm-flash-think` — the same GLM with thinking
+left on, so "off" is measured against something.
+
+**Dropped, and not to be re-added without a reason:**
+`@cf/google/gemma-4-26b-a4b-it` benched at 4/14 with two 504s, and its failures
+were *degenerate* rather than wrong — eight identical `cloister` rows for a road
+utterance, `message points: 100` for a circus one. It took the request shape
+fine; it could not do the task. `@cf/qwen/qwen3-30b-a3b-fp8` was rejected
+earlier at 9701ms live, 299ms inside the upstream timeout.
 
 The list lives in `LLM_ARMS` in `src/server/voice.ts`, and an unknown key comes
 back as a 400 naming the real ones — a typo must never silently run production
@@ -109,18 +115,18 @@ an arm stays a parameter set rather than a second code path. Qwen3 has its own
 legacy input type — and was already rejected at 9701ms live.
 
 Each family's reasoning switch is sent only by the arms that set it:
-`reasoning_effort` is gpt-oss's, `chat_template_kwargs.enable_thinking` covers
-GLM and Gemma. It defaults to **true**, so an arm that means "no thinking" has
+`reasoning_effort` is gpt-oss's, `chat_template_kwargs.enable_thinking` is
+GLM's. The latter defaults to **true**, so an arm that means "no thinking" has
 to say so. Sending the wrong family's switch risks a rejected parameter that
 would read as the model failing the task.
 
 ### Cost and pacing
 
 `VOICE_BENCH_ONLY=ru-14,ru-03` narrows a run to those fixtures — adding one case
-and wanting to know whether it passes should cost three calls, not forty-two.
+and wanting to know whether it passes should cost two calls, not twenty-eight.
 
-In `said` mode: 14 × 3 = **42 calls**, every run. In `audio` mode: 14 STT + 42
-on the first run, 42 after, since the transcripts are cached. Missing or
+In `said` mode: 14 × 2 = **28 calls**, every run. In `audio` mode: 14 STT + 28
+on the first run, 28 after, since the transcripts are cached. Missing or
 unrecognised clips are reported *before* the first call — and only in `audio`
 mode, so `said` needs no recordings at all.
 
