@@ -1,5 +1,6 @@
 import type { VoiceContext } from './context'
 import { COLOR_TERMS } from './terms'
+import type { VoiceField } from './fields'
 import { activeFields, activeKinds } from './schema'
 
 /**
@@ -9,6 +10,24 @@ import { activeFields, activeKinds } from './schema'
  * what was scored, and the command is rejected rather than invented.
  */
 const derivedNotRequired = 'completed'
+
+/**
+ * A field's name alone is not enough. `magic` is an enum
+ * (`"none" | "mage" | "witch"`) sitting among genuine booleans (`inn`,
+ * `cathedral`, `completed`), and asked for by name only the model emitted
+ * `magic: false` — which `normalize.ts` rejected as `out-of-range`. The
+ * schema does declare every type, but `strict` is off, so a type is a hint
+ * there and only prose makes it binding. Enum values are rendered as JSON so
+ * the quoting is unambiguous: `"none"`, not `none`.
+ */
+function describeField(f: VoiceField): string {
+  const req = f.default === undefined && f.key !== derivedNotRequired ? ', required' : ''
+  // `${min} to ${max}`, not `${min}-${max}`: `manual` has min -100, which
+  // renders as the unreadable "integer -100-100".
+  if (f.type === 'int') return `${f.key} (integer ${f.min} to ${f.max}${req})`
+  if (f.type === 'bool') return `${f.key} (true or false${req})`
+  return `${f.key} (${f.options.map((o) => JSON.stringify(o.value)).join(' | ')}${req})`
+}
 
 /**
  * Which fields each kind actually takes. This exists because the generated
@@ -23,14 +42,12 @@ const derivedNotRequired = 'completed'
  * Built from `activeKinds`/`activeFields` — the very functions that build the
  * schema — so this list cannot drift from what the schema actually permits,
  * and a gated-off expansion drops out of both at once.
+ *
+ * See `describeField` for why each field carries its type, not just its name.
  */
 function fieldsByKind(ctx: VoiceContext): string {
   return activeKinds(ctx.expansions)
-    .map((kind) => {
-      const fields = activeFields(kind, ctx.expansions)
-        .map((f) => (f.default === undefined && f.key !== derivedNotRequired ? `${f.key} (required)` : f.key))
-      return `- ${kind}: ${fields.join(', ')}`
-    })
+    .map((kind) => `- ${kind}: ${activeFields(kind, ctx.expansions).map(describeField).join(', ')}`)
     .join('\n')
 }
 
@@ -63,7 +80,8 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     'Every command object ALWAYS carries `players` (one or more of the refs',
     'above) and `kind`, plus the fields listed below for that kind. Use ONLY the',
     'fields listed for the kind you chose; a field belonging to another kind is',
-    'invalid, and a field marked (required) must always be given:',
+    'invalid, a field marked (required) must always be given, and every value',
+    'must match the type shown in brackets:',
     fieldsByKind(ctx),
     '',
     'Rules:',

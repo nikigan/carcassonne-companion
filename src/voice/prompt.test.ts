@@ -64,11 +64,25 @@ describe('buildSystemPrompt', () => {
   })
 
   it('marks a magnitude field as required', () => {
-    expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*tiles \(required\)/m)
+    expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*tiles \(integer \d+ to \d+, required\)/m)
   })
 
   it('does not mark completed required — it derives from the endgame flag', () => {
-    expect(buildSystemPrompt(ctx())).not.toContain('completed (required)')
+    expect(buildSystemPrompt(ctx())).not.toMatch(/completed \([^)]*required/)
+  })
+
+  // Regression: asked for by name alone, the model emitted `magic: false` for
+  // an enum of "none" | "mage" | "witch", which normalize rejected as
+  // out-of-range. strict is off, so the schema's types are only a hint.
+  it('gives each field its type, not just its name', () => {
+    const p = buildSystemPrompt(ctx({ expansions: ['innsCathedrals'] }))
+    expect(p).toMatch(/tiles \(integer \d+ to \d+, required\)/)
+    expect(p).toMatch(/cathedral \(true or false\)/)
+  })
+
+  it('spells out enum values as quoted JSON', () => {
+    const p = buildSystemPrompt(ctx({ expansions: ['mageWitch'] }))
+    expect(p).toMatch(/magic \("none" \| "mage" \| "witch"\)/)
   })
 
   it('does not offer a kind whose expansion is off', () => {
