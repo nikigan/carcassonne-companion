@@ -13,6 +13,11 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   `joinClub`, `authedFetch`, the `club` projection) carry the flag through,
   `?? false` fail-closed on a pre-voice cache. Verified live against a dev
   server: `TEST-CLUB` → `voice: true`, `OTHER-CLUB` → `voice: false`.
+- Task 3: `POST /api/club/<code>/rotate` added to `Club.fetch`, behind `authed`,
+  immediately after the `GET` handler. Mints a fresh `writeToken` via
+  `randomToken()`, persists, returns `{ token, club }`. Verified live: rotating
+  with the current token returns a new one, the old token then 401s, the new
+  token 200s, and `/auth` with the password now returns the newly minted token.
 
 ## Next
 - Task 8: wire `authorizeVoice` into `/api/voice` so it actually refuses.

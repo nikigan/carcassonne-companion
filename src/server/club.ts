@@ -122,6 +122,19 @@ export class Club extends DurableObject<Env> {
       return Response.json({ club: this.view() })
     }
 
+    // ROTATE the write token — the recovery path for a leaked one. Every other
+    // device's stored token dies immediately and the club password lets it back
+    // in.
+    //
+    // Any member holding the current token may do this, because clubs have no
+    // owner. Deliberate: the blast radius is one re-entry of a password those
+    // members already know. Revisit if clubs ever grow roles.
+    if (request.method === 'POST' && sub[0] === 'rotate') {
+      this.data = { ...this.data, writeToken: randomToken() }
+      this.persist()
+      return Response.json({ token: this.data.writeToken, club: this.view() })
+    }
+
     // APPEND a finished game (idempotent by game id; merges the roster).
     if (request.method === 'POST' && sub[0] === 'games') {
       const body = (await request.json().catch(() => null)) as { game?: FinishedGame } | null
