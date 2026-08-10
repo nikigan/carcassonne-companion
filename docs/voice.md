@@ -454,41 +454,40 @@ open. Concretely:
   fetch(url)).body`.
 - **Resolved (as not-a-problem): `language: 'ru'`.** Nova-3 supports Russian
   and accepts the plain `ru` code; `multi` is only needed for code-switching.
-- **Resolved, and it cost a feature: Nova-3 gets NO vocabulary biasing.**
-  `keyterm` is gone from the Nova-3 call entirely.
+- **`keyterm` is sent as an ARRAY, and that is unverified.** Deepgram's
+  keyterm page says to boost multiple terms you *repeat* the parameter
+  (`?keyterm=A&keyterm=B`) so each is processed individually; in a JSON body
+  that is an array, so `vocab.terms` goes over as-is, one element per term.
+  Terms containing spaces are left alone — a space encodes to `%20`, which is
+  exactly how Deepgram joins a multi-word phrase. The 500-token ceiling the
+  page states is already enforced by `KEYTERM_BUDGET` in
+  `src/voice/vocabulary.ts`.
 
-  The load-bearing reason is that **the binding cannot carry a list**.
-  Deepgram takes multiple keyterms by *repeating* the query parameter
-  (`?keyterm=A&keyterm=B`); a space is its syntax for joining words into one
-  multi-word phrase. Cloudflare's model page and the `wrangler types` output
-  (generated from Cloudflare's own schema) both type it `keyterm?: string` —
-  a single value. So at most one keyterm is representable, and the old
-  `' '`-join was sending all ~46 terms as a single literal phrase. Deepgram
-  accepts a bad delimiter silently rather than erroring, which is why this
-  went unnoticed until a live call forced it.
+  **This diverges from Cloudflare's schema on purpose.** Their model page and
+  the `wrangler types` output both type it `keyterm?: string`, not
+  `string[]`, so the call carries a cast and the binding may reject the array
+  the way it rejected an ArrayBuffer for `audio.body`. Generated schemas do
+  lag real APIs, so this is worth measuring rather than assuming — but it has
+  not been measured yet.
 
-  What forced it was `AiError: 8007: The selected Nova-3 model does not
-  support keyterm prompting. Model UUID: e8345677-…` on `language: 'ru'`.
-  That UUID does **not** appear in `wrangler ai models` (Cloudflare's nova-3
-  is `a226909f-…`), so this is Deepgram's own error about its own internal
+  **A refusal naming keyterm is retried once without it.** `language: 'ru'`
+  has been observed to fail with `AiError: 8007: The selected Nova-3 model
+  does not support keyterm prompting. Model UUID: e8345677-…`. That UUID does
+  **not** appear in `wrangler ai models` (Cloudflare's nova-3 is
+  `a226909f-…`), so it is Deepgram's own error about its own internal
   variant, relayed through Workers AI — not a Cloudflare-side restriction.
-  Deepgram's public keyterm page claims support for "monolingual and
-  multilingual" Nova-3, which the error contradicts; the **untested** reading
-  is that "multilingual" means `language=multi` specifically rather than an
-  arbitrary code like `ru`. Testing that would not change the decision, since
-  reason one caps the feature at a single keyterm either way.
+  Deepgram's docs claim keyterm covers "monolingual and multilingual" Nova-3,
+  which that contradicts; the untested reading is that "multilingual" means
+  `language=multi` rather than a code like `ru`. Since the vocabulary is an
+  accuracy optimisation, losing it must never cost the player a transcript —
+  hence the single retry, which logs `[voice] nova-3 refused keyterm` so the
+  degradation is visible rather than silent.
 
-  Deepgram's legacy `keywords` parameter is not an escape hatch: it covers
-  Nova-2 and earlier, explicitly not Nova-3.
-
-  **This changes the provider trade-off.** `vocab.terms` now has no consumer:
-  Nova-3 is blind to player names and Carcassonne rule terms, while Whisper
-  still receives the same vocabulary through `initial_prompt`. Since biasing
-  toward arbitrary proper nouns is the vocabulary layer's entire purpose,
-  that is a live argument for flipping the `VOICE_STT` default to Whisper —
-  but the two have never been compared on real clips, and Nova-3 retains
-  `numerals`, `smart_format` and per-word confidence (which drives the
-  confirmation card's underlining). Undecided, deliberately.
+  Deepgram's legacy `keywords` parameter is not an escape hatch if this
+  fails: it covers Nova-2 and earlier, explicitly not Nova-3. The remaining
+  route to guaranteed keyterm support would be calling Deepgram directly
+  through AI Gateway with a Deepgram key, where the query string is yours to
+  build and the parameter can genuinely repeat.
 
 - **No audio clips exist.** `fixtures/voice/expected.json` is a template, not
   a recorded dataset (see `fixtures/voice/README.md`) — its three entries are

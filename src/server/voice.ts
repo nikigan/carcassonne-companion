@@ -25,36 +25,37 @@ const UPSTREAM_TIMEOUT_MS = 10_000
  *  for `@cf/openai/gpt-oss-20b`. */
 const LLM_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8'
 /*
- * NO KEYTERM. Nova-3 gets no vocabulary biasing, and cannot be given any
- * through this binding. Three independent findings, all now settled:
+ * KEYTERM, as https://developers.deepgram.com/docs/keyterm describes it:
+ * "To boost multiple separate keyterms, repeat the `keyterm` parameter so
+ * each keyterm is processed individually." In a JSON request body a repeated
+ * query parameter is an ARRAY, so that is what goes over the wire — one
+ * element per term, each term's internal spaces left alone (Deepgram joins a
+ * multi-word phrase with %20/+, which is what a space encodes to). The
+ * 500-token ceiling the same page states is already enforced upstream by
+ * `KEYTERM_BUDGET` in src/voice/vocabulary.ts.
  *
- * 1. THE BINDING CANNOT CARRY A LIST — this is the load-bearing one, and it
- *    holds regardless of everything below. Deepgram takes multiple keyterms
- *    by REPEATING the query parameter (`?keyterm=A&keyterm=B`); a space is
- *    its syntax for joining words into a single multi-word PHRASE. Both
- *    Cloudflare's model page and the `wrangler types` output (generated from
- *    Cloudflare's own schema) type it `keyterm?: string` — one value. So at
- *    most one keyterm is representable, and the previous ' '-join was
- *    sending all ~46 terms as one literal phrase. Deepgram accepts a bad
- *    delimiter silently rather than erroring, which is why this went
- *    unnoticed until (2) forced the issue.
- * 2. Live, with `language: 'ru'`: `AiError: 8007: Bad Request: The selected
- *    Nova-3 model does not support keyterm prompting. Model UUID:
- *    e8345677-...`. That UUID is NOT in `wrangler ai models` (Cloudflare's
- *    nova-3 is a226909f-...), so this is Deepgram's own error about its own
- *    internal variant, relayed through Workers AI. Deepgram's public docs
- *    claim keyterm works for "monolingual and multilingual" Nova-3, which
- *    this contradicts; the untested reading is that "multilingual" means
- *    `language=multi` specifically, not an arbitrary code like `ru`.
- * 3. The documented alternative doesn't apply: Deepgram's legacy `keywords`
- *    parameter covers Nova-2 and earlier only, explicitly not Nova-3.
+ * TWO KNOWN RISKS, both live-unverified. Neither is a reason not to try, but
+ * both are reasons the fallback below exists:
  *
- * Consequence worth knowing: `vocab.terms` now has no consumer on the Nova-3
- * path, so Nova-3 is strictly blind to player names and Carcassonne terms,
- * while Whisper still gets the same vocabulary via `initial_prompt`. That is
- * a real argument for Whisper as the default (`VOICE_STT`), but the two have
- * never been compared on real clips — see "What's unverified" in
- * docs/voice.md.
+ * 1. Cloudflare types this `keyterm?: string`, not `string[]` — confirmed on
+ *    their model page and in the `wrangler types` output generated from their
+ *    own schema. Passing an array therefore needs the cast below and may be
+ *    rejected by the binding's schema validation, the way an ArrayBuffer was
+ *    for `audio.body`. Generated schemas do lag real APIs, so this is worth
+ *    finding out rather than assuming either way.
+ * 2. `language: 'ru'` has already been observed to refuse keyterm outright:
+ *    `AiError: 8007: The selected Nova-3 model does not support keyterm
+ *    prompting. Model UUID: e8345677-...`. That UUID is absent from
+ *    `wrangler ai models` (Cloudflare's nova-3 is a226909f-...), so it is
+ *    Deepgram's own error about its own internal variant, relayed through
+ *    Workers AI. Deepgram's docs claim keyterm covers "monolingual and
+ *    multilingual" Nova-3, which that contradicts; the untested reading is
+ *    that "multilingual" means `language=multi`, not a code like `ru`.
+ *
+ * Because of (2), sending keyterm unconditionally would knowingly break
+ * Russian transcription — a path already observed to fail. So a refusal that
+ * names keyterm is retried once WITHOUT it: the vocabulary is an accuracy
+ * optimisation, and losing it must never cost the player their transcript.
  */
 
 /** Words the model was unsure of, so the card can flag them. Nova-3 reports
@@ -103,19 +104,46 @@ export interface SttProvider {
  */
 const streamOf = (audio: Blob) => audio.stream()
 
+/** True for the specific refusal keyterm causes (Deepgram's 8007), so the
+ *  retry below can't swallow an unrelated failure — a bad container or a
+ *  quota problem must still surface as itself rather than being masked by a
+ *  second attempt that fails the same way for a different reason. */
+const isKeytermRefusal = (e: unknown): boolean =>
+  e instanceof Error && /keyterm/i.test(e.message)
+
 const nova3: SttProvider = {
   id: 'nova-3',
-  // `_vocab`: Nova-3 has no channel for it — see the NO KEYTERM note above.
-  // Kept in the signature because `SttProvider` is the shared contract and
-  // Whisper does use it.
-  async transcribe(env, audio, ctx, _vocab, signal) {
-    const r = await env.AI.run('@cf/deepgram/nova-3', {
-      audio: { body: streamOf(audio), contentType: audio.type },
-      language: ctx.lang,
-      // Turns "шесть" into 6 so the LLM never has to parse spelled-out numbers.
-      numerals: true,
-      smart_format: true,
-    }, { signal })
+  async transcribe(env, audio, ctx, vocab, signal) {
+    const run = (withKeyterm: boolean) =>
+      env.AI.run('@cf/deepgram/nova-3', {
+        // `audio.stream()` per attempt, NOT a hoisted stream: a ReadableStream
+        // is consumed once, so the retry below would send an empty body if it
+        // reused the first attempt's. A Blob hands out a fresh one each call.
+        audio: { body: streamOf(audio), contentType: audio.type },
+        language: ctx.lang,
+        // Turns "шесть" into 6 so the LLM never has to parse spelled-out numbers.
+        numerals: true,
+        smart_format: true,
+        // The cast is the point of risk (1) above: Deepgram wants the
+        // parameter repeated per term, which is an array in a JSON body,
+        // while Cloudflare's schema types it as a single string.
+        ...(withKeyterm && vocab.terms.length
+          ? { keyterm: vocab.terms as unknown as string }
+          : {}),
+      }, { signal })
+
+    let r: Awaited<ReturnType<typeof run>>
+    try {
+      r = await run(true)
+    } catch (e) {
+      if (!isKeytermRefusal(e)) throw e
+      // Logged, not silent: this is the signal that the vocabulary is being
+      // dropped for this language, which is invisible in the transcript.
+      console.warn('[voice] nova-3 refused keyterm, retrying without it', JSON.stringify({
+        lang: ctx.lang, terms: vocab.terms.length, error: describeError(e),
+      }))
+      r = await run(false)
+    }
     const alt = r?.results?.channels?.[0]?.alternatives?.[0]
     return {
       text: alt?.transcript ?? '',
