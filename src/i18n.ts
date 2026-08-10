@@ -299,6 +299,9 @@ export interface Strings {
   voiceErrorGeneric: string
   voicePlayerAria: (name: string) => string
   voiceZeroRow: string
+  voiceTokenGood: string
+  voiceTokenCount: string
+  voiceApplyTotal: (n: number) => string
 }
 
 export const en: Strings = {
@@ -593,6 +596,9 @@ export const en: Strings = {
   voiceErrorGeneric: 'Something went wrong — try again',
   voicePlayerAria: (name) => `Player: ${name}`,
   voiceZeroRow: "Zero points — this row won't be applied",
+  voiceTokenGood: 'Good',
+  voiceTokenCount: 'Count',
+  voiceApplyTotal: (n) => `Apply ${n > 0 ? '+' : ''}${n}`,
 }
 
 // Russian uses the official Carcassonne (Hobby World) rule terms:
@@ -895,6 +901,9 @@ export const ru: Strings = {
   voiceErrorGeneric: 'Что-то пошло не так — попробуйте ещё раз',
   voicePlayerAria: (name) => `Игрок: ${name}`,
   voiceZeroRow: 'Ноль очков — эта строка не будет применена',
+  voiceTokenGood: 'Товар',
+  voiceTokenCount: 'Количество',
+  voiceApplyTotal: (n) => `Применить ${n > 0 ? '+' : ''}${n}`,
 }
 
 const TABLES: Record<Lang, Strings> = { en, ru }

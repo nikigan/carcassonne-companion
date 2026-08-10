@@ -403,10 +403,19 @@ calls `amountOf` again to rescore the row live. Apply dispatches each
 surviving row through the existing actions; nothing is committed before that
 tap.
 
-**Known limitation:** the field editors are score-rows only — a `token` row
-(handing out trade goods or gold ingots) can have its players reassigned like
-any other row, but its good/count has no inline editor, so a mis-transcribed
-token row can only be deleted and re-said, not corrected in place.
+The rows are an **accordion**, one open at a time, first row open on mount —
+the full-size controls are much taller than the chips they replaced, and
+expanding every row at once would bury the Apply button on a multi-command
+utterance. Apply carries the running total, summed over score rows only.
+
+The editors are the **same controls as the scoring sheet**, shared through
+`src/components/ScoreFields.tsx` (`NumberField`, `Toggle`, `SegmentedField`),
+so "Tiles" looks and behaves identically however a player reached it. They are
+driven by the same `activeFields` the schema was built from, which means a
+`token` row needs no special case: `VOICE_KINDS.token` already declares a
+good-selector and a count, so the generic loop renders them — closing the
+former limitation that a mis-transcribed token row could only be deleted and
+re-said. Design: `docs/superpowers/specs/2026-08-10-voice-confirm-score-ui-design.md`.
 
 ## Why `Lang` lives in `src/lang.ts`
 

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { NumberField, SegmentedField, Toggle } from './ScoreFields'
 import type {
   CircusAnimal,
   FieldMode,
@@ -260,81 +261,6 @@ function PresetForms({
   )
 }
 
-function NumberField({
-  label,
-  value,
-  onChange,
-  min = 0,
-}: {
-  label: string
-  value: number
-  onChange: (n: number) => void
-  min?: number
-}) {
-  const { t } = useI18n()
-  return (
-    <div className="flex items-center justify-between gap-3 py-1.5">
-      <span className="text-sm text-fg/80">{label}</span>
-      <div className="flex items-center gap-2">
-        <button
-          onClick={() => onChange(Math.max(min, value - 1))}
-          className="h-9 w-9 rounded-lg bg-overlay/10 text-lg font-bold hover:bg-overlay/20 active:scale-95"
-          aria-label={t.decreaseAria(label)}
-        >
-          −
-        </button>
-        <input
-          type="number"
-          inputMode="numeric"
-          value={value}
-          onChange={(e) => onChange(Math.max(min, Math.floor(Number(e.target.value) || 0)))}
-          className="w-14 rounded-lg bg-field py-2 text-center text-base outline-none ring-1 ring-line/10 focus:ring-line/30"
-        />
-        <button
-          onClick={() => onChange(value + 1)}
-          className="h-9 w-9 rounded-lg bg-overlay/10 text-lg font-bold hover:bg-overlay/20 active:scale-95"
-          aria-label={t.increaseAria(label)}
-        >
-          +
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function Toggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string
-  checked: boolean
-  onChange: (v: boolean) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="flex w-full cursor-pointer items-center justify-between py-1.5 text-left"
-    >
-      <span className="text-sm text-fg/80">{label}</span>
-      <span
-        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-          checked ? 'bg-emerald-500' : 'bg-overlay/20'
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${
-            checked ? 'left-[1.375rem]' : 'left-0.5'
-          }`}
-        />
-      </span>
-    </button>
-  )
-}
-
 function ApplyBar({
   amount,
   desc,
@@ -364,29 +290,17 @@ function MagicControl({
   onChange: (m: MagicFigure) => void
 }) {
   const { t } = useI18n()
-  const opts: { key: MagicFigure; label: string }[] = [
-    { key: 'none', label: t.magicNone },
-    { key: 'mage', label: `${MAGE_EMOJI} ${t.mage}` },
-    { key: 'witch', label: `${WITCH_EMOJI} ${t.witch}` },
-  ]
   return (
-    <div className="py-1.5">
-      <span className="mb-1 block text-sm text-fg/80">{t.magicLabel}</span>
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-field p-0.5 text-xs font-medium">
-        {opts.map((o) => (
-          <button
-            key={o.key}
-            onClick={() => onChange(o.key)}
-            className={`rounded-md px-2 py-1.5 transition ${
-              value === o.key ? 'bg-overlay/15' : 'text-fg/50'
-            }`}
-            aria-pressed={value === o.key}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <SegmentedField
+      label={t.magicLabel}
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: 'none', label: t.magicNone },
+        { value: 'mage', label: `${MAGE_EMOJI} ${t.mage}` },
+        { value: 'witch', label: `${WITCH_EMOJI} ${t.witch}` },
+      ]}
+    />
   )
 }
 
@@ -563,29 +477,17 @@ function FieldModeControl({
   onChange: (m: FieldMode) => void
 }) {
   const { t } = useI18n()
-  const opts: { key: FieldMode; label: string }[] = [
-    { key: 'farmer', label: `${FEATURE_EMOJI.field} ${t.featureNames.field}` },
-    { key: 'barn', label: `${BARN_EMOJI} ${t.barn}` },
-    { key: 'barnCut', label: `${BARN_EMOJI} ${t.barnCutShort}` },
-  ]
   return (
-    <div className="py-1.5">
-      <span className="mb-1 block text-sm text-fg/80">{t.fieldModeLabel}</span>
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-field p-0.5 text-xs font-medium">
-        {opts.map((o) => (
-          <button
-            key={o.key}
-            onClick={() => onChange(o.key)}
-            className={`rounded-md px-2 py-1.5 transition ${
-              value === o.key ? 'bg-overlay/15' : 'text-fg/50'
-            }`}
-            aria-pressed={value === o.key}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <SegmentedField
+      label={t.fieldModeLabel}
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: 'farmer', label: `${FEATURE_EMOJI.field} ${t.featureNames.field}` },
+        { value: 'barn', label: `${BARN_EMOJI} ${t.barn}` },
+        { value: 'barnCut', label: `${BARN_EMOJI} ${t.barnCutShort}` },
+      ]}
+    />
   )
 }
 
