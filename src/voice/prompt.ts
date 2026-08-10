@@ -1,12 +1,46 @@
 import type { VoiceContext } from './context'
 import { COLOR_TERMS } from './terms'
+import { activeFields, activeKinds } from './schema'
 
 /**
- * The system prompt. It carries only what the schema cannot express: who the
- * players are, how to read the endgame default, and the two arity rules. Every
- * structural constraint — which kinds exist, which fields they carry, which
- * players may be named — lives in the generated schema instead, where
- * constrained decoding makes it a guarantee rather than a request.
+ * `completed` has no `default` but is never required of the model — it derives
+ * from the endgame flag, exactly as `normalize.ts` resolves it. Every OTHER
+ * field without a `default` is a magnitude: omitting it means we do not know
+ * what was scored, and the command is rejected rather than invented.
+ */
+const derivedNotRequired = 'completed'
+
+/**
+ * Which fields each kind actually takes. This exists because the generated
+ * schema CANNOT express it: it is deliberately flat — one shared property set
+ * across every kind, since small models decode a flat schema far more
+ * reliably than a nested oneOf — so every kind's fields are structurally legal
+ * on every command. Observed consequence: for "Никита закрыл город на 4
+ * клетки" the model emitted `count: 4` (a field belonging to `acrobats` and
+ * `token`) instead of `tiles: 4`, which the schema accepted happily and
+ * `normalize.ts` then rejected as `missing-field`.
+ *
+ * Built from `activeKinds`/`activeFields` — the very functions that build the
+ * schema — so this list cannot drift from what the schema actually permits,
+ * and a gated-off expansion drops out of both at once.
+ */
+function fieldsByKind(ctx: VoiceContext): string {
+  return activeKinds(ctx.expansions)
+    .map((kind) => {
+      const fields = activeFields(kind, ctx.expansions)
+        .map((f) => (f.default === undefined && f.key !== derivedNotRequired ? `${f.key} (required)` : f.key))
+      return `- ${kind}: ${fields.join(', ')}`
+    })
+    .join('\n')
+}
+
+/**
+ * The system prompt. It carries what the schema cannot express: who the
+ * players are, which fields belong to which kind, how to read the endgame
+ * default, and the arity rules. Which kinds exist and which players may be
+ * named DO live in the generated schema, where constrained decoding makes
+ * them a guarantee rather than a request — but the field-to-kind mapping is
+ * not among them (see `fieldsByKind`).
  */
 export function buildSystemPrompt(ctx: VoiceContext): string {
   const roster = ctx.players
@@ -19,6 +53,11 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     '',
     'Players (refer to them only by these refs):',
     roster,
+    '',
+    'Fields each kind takes. Use ONLY the fields listed for the kind you chose —',
+    'a field belonging to another kind is invalid, and a field marked (required)',
+    'must always be given:',
+    fieldsByKind(ctx),
     '',
     'Rules:',
     '- One utterance may contain several commands. Emit one array entry per command.',

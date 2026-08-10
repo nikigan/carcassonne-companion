@@ -167,15 +167,25 @@ tiles` is a cross-field rule no schema here expresses, and the schema does not
 set `additionalProperties: false`, so `normalize.ts` (not the schema) is what
 actually limits a row to the fields `activeFields` says belong to its kind.
 
-`buildSystemPrompt(ctx)` (`prompt.ts`) carries only what the schema cannot:
-the roster (`ref = name (color)`), the endgame-dependent default for
-`completed`, and the arity rules in prose that a schema can't encode — one
-utterance may yield several commands; a feature scored by several players at
-once is *one* command listing all of them, not several; and a command names
-exactly one token type, so "grain and cloth" is two commands, not one with
-both. Every structural constraint — which kinds exist, which fields they
-take, which players may be named — lives in the schema, where it's a
-guarantee, not a request the model can ignore.
+`buildSystemPrompt(ctx)` (`prompt.ts`) carries what the schema cannot: the
+roster (`ref = name (color)`), **which fields belong to which kind**, the
+endgame-dependent default for `completed`, and the arity rules in prose that a
+schema can't encode — one utterance may yield several commands; a feature
+scored by several players at once is *one* command listing all of them, not
+several; and a command names exactly one token type, so "grain and cloth" is
+two commands, not one with both. Which kinds exist and which players may be
+named do live in the schema, where they're a guarantee rather than a request.
+
+The field-to-kind mapping is **not** one of those guarantees, and assuming it
+was cost a live failure. Flatness means every kind's fields are structurally
+legal on every command, and there is no `additionalProperties: false` — so for
+«Никита закрыл город на 4 клетки» the model emitted `count: 4` (a field of
+`acrobats` and `token`) instead of `tiles: 4`. The schema accepted it and
+`normalize.ts` rejected the row as `missing-field`, surfacing to the player as
+a bare "1 command could not be read". `prompt.ts` now lists each active kind
+with its fields, marking magnitudes `(required)`, generated from the same
+`activeKinds`/`activeFields` the schema is built from so the two cannot drift.
+`normalize.ts` remains the thing that actually enforces it.
 
 ## Vocabulary — two shapes, two budgets
 

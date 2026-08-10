@@ -37,4 +37,31 @@ describe('buildSystemPrompt', () => {
   it('is stable for the same context, so the prompt stays cacheable', () => {
     expect(buildSystemPrompt(ctx())).toBe(buildSystemPrompt(ctx()))
   })
+
+  // Regression: the flat schema makes every kind's fields legal on every
+  // command, so for "закрыл город на 4 клетки" the model emitted `count: 4`
+  // (an `acrobats`/`token` field) instead of `tiles: 4`. normalize.ts then
+  // rejected it as missing-field. The schema cannot express this mapping, so
+  // the prompt must.
+  it('lists the fields each kind takes', () => {
+    expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*\btiles\b/m)
+  })
+
+  it('marks a magnitude field as required', () => {
+    expect(buildSystemPrompt(ctx())).toMatch(/^- city: .*tiles \(required\)/m)
+  })
+
+  it('does not mark completed required — it derives from the endgame flag', () => {
+    expect(buildSystemPrompt(ctx())).not.toContain('completed (required)')
+  })
+
+  it('does not offer a kind whose expansion is off', () => {
+    expect(buildSystemPrompt(ctx())).not.toMatch(/^- castle:/m)
+    expect(buildSystemPrompt(ctx({ expansions: ['bridgesCastlesBazaars'] }))).toMatch(/^- castle:/m)
+  })
+
+  it('omits a field gated off by an inactive expansion', () => {
+    expect(buildSystemPrompt(ctx())).not.toMatch(/^- city: .*\bcathedral\b/m)
+    expect(buildSystemPrompt(ctx({ expansions: ['innsCathedrals'] }))).toMatch(/^- city: .*\bcathedral\b/m)
+  })
 })
