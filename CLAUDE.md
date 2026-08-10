@@ -52,10 +52,22 @@ State flows top-down from one hook; components are presentational.
     tallies. Sorting is **debounced 3s** after the last score change and cards
     reorder with a **FLIP animation** (see `RESORT_DELAY`, `prefersReducedMotion`).
   - `ScoreModal.tsx` — the scoring sheet: **Features / Goods / Manual** tabs.
+  - `ScoreForms.tsx` — the **controlled field body for every scoring kind**,
+    over the `ScoreDescriptor` it edits. Shared by `ScoreModal` (which adds
+    local state, a hint and an Apply bar) and `VoiceConfirmModal` (which drives
+    it from a normalized voice row), so the two scoring surfaces cannot drift.
+    `DescriptorFields` dispatches on `kind` and is **exhaustive** — a new kind
+    without an editor is a `tsc -b` failure.
+  - `ScoreFields.tsx` — the control vocabulary those bodies are built from
+    (`NumberField`, `Toggle`, `SegmentedField`, `EmojiGridField`,
+    `BigChoiceField`).
   - `ColorPicker.tsx` — palette swatches + custom color input.
 - `src/scoring.ts` — **pure** scoring math (no UI, no i18n). One function per
   feature returning a point number, plus emoji constants (`FEATURE_EMOJI`,
-  `GOODS_EMOJI`, modifier emojis) and `goldRate`.
+  `GOODS_EMOJI`, modifier emojis), `goldRate` and `SURROUNDING_FULL`.
+- `src/game/amount.ts` — pure `amountOf(desc)`: the one place a
+  `ScoreDescriptor` becomes points. Both scoring UIs and `voice/normalize.ts`
+  price through it.
 - `src/types.ts` — `Player`, `GameState`, `ScoreEntry`, the `ScoreDescriptor`
   union, `TradeGoods`/`TokenDelta`, `emptyGoods()`, plus the club types
   (`RosterPlayer`, `Standing`, `FinishedGame`, `ClubView`).
@@ -112,12 +124,19 @@ first paint (fixes the refresh flash) — **keep its hexes in sync** with
 1. `scoring.ts`: add a pure `scoreX(...)` returning points (+ any emoji).
 2. `types.ts`: add a `ScoreDescriptor` variant `{ kind: 'x'; … }`.
 3. `i18n.ts`: add strings + a `formatDescriptor` case for **both** languages.
-4. `ScoreModal.tsx`: add the input form (immediate point sources go in the
-   Features grid; collected-then-scored tokens go on the Goods tab + a menu
-   action in `App.tsx`, like trade goods / gold).
-5. If it adds a `Player`/`ScoreEntry` field, add a **migration** in
+4. `game/amount.ts`: add the `amountOf` case (exhaustive — skipping it is a
+   build failure).
+5. `ScoreForms.tsx`: add the controlled field body + its `DescriptorFields`
+   case (also exhaustive). Then `ScoreModal.tsx`: add the kind to the Features
+   grid, `initialDesc` and `hintFor`. Collected-then-scored tokens go on the
+   Goods tab + a menu action in `App.tsx` instead, like trade goods / gold.
+   **Never lay out a control that only one of the two scoring surfaces sees** —
+   a control the sheet hides is a value the sheet cannot produce, and voice
+   would then mint descriptors from outside the reachable set (see
+   [`docs/voice.md`](docs/voice.md)).
+6. If it adds a `Player`/`ScoreEntry` field, add a **migration** in
    `storage.ts` so old saves don't break.
-6. `src/voice/fields.ts`: add a `VOICE_KINDS` entry for the new kind (or new
+7. `src/voice/fields.ts`: add a `VOICE_KINDS` entry for the new kind (or new
    fields on an existing one) — it's a `Record<VoiceKind, VoiceKindSpec>`,
    exhaustive and type-checked by `npm run build`, so skipping this step is a
    build failure, not a runtime gap. `src/voice/terms.ts`: add the spoken
@@ -218,12 +237,14 @@ model, then runs an LLM constrained to a JSON Schema generated **from that
 same context** — so an invented player or a disabled expansion's scoring
 kind is structurally absent from the schema, not merely discouraged in the
 prompt. The pure, shared `src/voice/` core (`fields.ts`'s `VOICE_KINDS` table
-drives the schema, the validation in `normalize.ts`, and the confirmation
-card's editors, all from one place) turns the raw reply into vetted rows —
-`normalize.ts` computes every point total itself via `scoring.ts`, since the
-**LLM never computes points** — shown on an editable `VoiceConfirmModal`
-before anything is dispatched through the existing `addScore`/
-`recordTokens`. `src/lang.ts` holds just the `Lang` type, split out of
+drives both the schema and the validation in `normalize.ts` from one place)
+turns the raw reply into vetted rows — `normalize.ts` computes every point
+total itself via `game/amount.ts`, since the **LLM never computes points** —
+shown on an editable `VoiceConfirmModal` before anything is dispatched through
+the existing `addScore`/`recordTokens`. That card edits rows with the scoring
+sheet's **own** field bodies (`ScoreForms.tsx`), so the two scoring surfaces
+are identical by construction and voice cannot produce a descriptor a tap
+cannot. `src/lang.ts` holds just the `Lang` type, split out of
 `i18n.ts` because a type-only import still pulls the whole target file into
 `tsc`'s program, and `i18n.ts` imports React — which the Worker's DOM-free
 build must never see.
@@ -231,8 +252,9 @@ build must never see.
 Key files: `src/voice/{fields,context,terms,vocabulary,schema,prompt,
 normalize}.ts`, `src/server/voice.ts` (the `/api/voice` handler, routed in
 `src/server/index.ts`), `src/useVoice.ts` (mic + request state machine),
-`src/components/{VoiceButton,VoiceConfirmModal}.tsx`, `src/lang.ts`, and
-`scripts/voice-bench.ts` (a manual, non-CI provider comparison; see below).
+`src/components/{VoiceButton,VoiceConfirmModal}.tsx`, `src/components/
+{ScoreForms,ScoreFields}.tsx` (shared with the scoring sheet), `src/lang.ts`,
+and `scripts/voice-bench.ts` (a manual, non-CI provider comparison; see below).
 
 **Models**, via the Workers AI `AI` binding (`wrangler.jsonc`): STT defaults
 to `@cf/openai/whisper-large-v3-turbo` (`VOICE_STT` var, overridable

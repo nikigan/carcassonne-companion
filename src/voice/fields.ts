@@ -1,5 +1,6 @@
 import type { ScoreDescriptor } from '../types'
 import type { ExpansionId } from '../expansions'
+import { SURROUNDING_FULL } from '../scoring'
 
 /**
  * Every intent the voice assistant can express, and the fields each one
@@ -50,14 +51,6 @@ export interface VoiceKindSpec {
   requires?: ExpansionId
   fields: readonly VoiceField[]
 }
-
-/**
- * A monastery is complete when all eight neighbouring tiles are placed, so
- * eight is both the upper bound on `surrounding` and the threshold at which
- * the feature counts as finished. One constant governs both, and matches the
- * clamp inside `scoreCloister`.
- */
-export const SURROUNDING_FULL = 8
 
 /** The mage/witch rides on roads and cities alike — a modifier, defaults off. */
 const MAGIC: VoiceField = {

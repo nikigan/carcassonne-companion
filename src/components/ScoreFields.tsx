@@ -131,3 +131,91 @@ export function SegmentedField<T extends string | number>({
     </div>
   )
 }
+
+/**
+ * A 3-column grid of emoji tiles with a caption under each — the circus animal
+ * picker. Six six-letter animal names crammed into a `SegmentedField` was the
+ * voice card's version of this control, which read nothing like the scoring
+ * sheet and lost the payout number the sheet shows under each animal.
+ *
+ * The visible caption carries the value (an animal's payout), so the animal's
+ * name goes on `aria-label` rather than into the tile.
+ */
+export function EmojiGridField<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: readonly { value: T; emoji: string; caption: string; name: string }[]
+  value: T
+  onChange: (v: T) => void
+}) {
+  return (
+    <div className="mb-3 grid grid-cols-3 gap-1.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          aria-label={o.name}
+          aria-pressed={value === o.value}
+          className={`flex flex-col items-center gap-0.5 rounded-lg py-2 text-xs font-bold transition ${
+            value === o.value
+              ? 'bg-amber-500 text-gray-900'
+              : 'bg-overlay/5 text-fg/70 hover:bg-overlay/10'
+          }`}
+        >
+          <span className="text-xl leading-none">{o.emoji}</span>
+          {o.caption}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Large stacked choices — a headline over a caption — used for the fairy's two
+ * bonuses.
+ *
+ * On the scoring sheet these are one-tap ACTIONS: there is no Apply bar, so
+ * every button is drawn as chosen. On the voice card the same two buttons are a
+ * SELECTION on a row that is applied later. `value` carries that difference:
+ * omit it and every option renders in the chosen style, pass it and the rest
+ * dim. Both places get the same control rather than one growing a lookalike.
+ */
+export function BigChoiceField<T extends string | number>({
+  options,
+  value,
+  onChange,
+}: {
+  options: readonly { value: T; headline: string; label: string }[]
+  value?: T
+  onChange: (v: T) => void
+}) {
+  return (
+    <div
+      className="grid gap-2"
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+    >
+      {options.map((o) => {
+        const chosen = value === undefined || value === o.value
+        return (
+          <button
+            key={String(o.value)}
+            type="button"
+            onClick={() => onChange(o.value)}
+            aria-pressed={value === undefined ? undefined : value === o.value}
+            className={`flex flex-col items-center gap-1 rounded-xl py-4 transition active:scale-[0.98] ${
+              chosen
+                ? 'bg-emerald-500 text-white hover:bg-emerald-400'
+                : 'bg-overlay/5 text-fg/70 hover:bg-overlay/10'
+            }`}
+          >
+            <span className="text-2xl font-bold tabular-nums">{o.headline}</span>
+            <span className="text-xs font-medium">{o.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}

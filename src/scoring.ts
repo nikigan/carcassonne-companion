@@ -90,12 +90,21 @@ export function scoreCity(
 }
 
 /**
+ * A monastery is complete when all eight neighbouring tiles are placed, so
+ * eight is both the upper bound on a `surrounding` count and the threshold at
+ * which the feature counts as finished. Gardens and abbeys score the same way,
+ * so they share it — as do the scoring sheet's steppers and the voice schema's
+ * bounds, which is what keeps `completed` derivable rather than stated.
+ */
+export const SURROUNDING_FULL = 8
+
+/**
  * Cloister: 1 point for the cloister tile + 1 per surrounding tile.
  * A completed cloister (all 8 neighbors) is worth 9.
  */
 export function scoreCloister(surrounding: number, completed: boolean): number {
   if (completed) return 9
-  return 1 + Math.min(8, clamp(surrounding))
+  return 1 + Math.min(SURROUNDING_FULL, clamp(surrounding))
 }
 
 /**

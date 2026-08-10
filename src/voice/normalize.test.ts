@@ -309,6 +309,29 @@ describe('normalizeCommands', () => {
 })
 
 /**
+ * The same class of bug as the monastery's `completed`: a pairing of values the
+ * scoring sheet cannot produce, because it hides the pig the moment the barn is
+ * picked. `scoreField` ignores the pig on a barn, so the pairing changes no
+ * score — it changes the LOG, printing a 🐷 on an entry that never counted one.
+ */
+describe('normalizeCommands — the pig never rides the barn', () => {
+  const state = () => game({ expansions: { ...BASE_ONLY, abbeyMayor: true, tradersBuilders: true } })
+
+  it('clears a pig stated alongside barn mode', () => {
+    const r = run([{ players: ['p1'], kind: 'field', cities: 2, mode: 'barn', pig: true }], state())
+    expect(r.rejected).toEqual([])
+    expect(r.commands[0]).toMatchObject({ desc: { mode: 'barn', pig: false }, amount: 8 })
+  })
+
+  it('keeps the pig on both farmer modes', () => {
+    const farmer = run([{ players: ['p1'], kind: 'field', cities: 2, mode: 'farmer', pig: true }], state())
+    expect(farmer.commands[0]).toMatchObject({ desc: { pig: true }, amount: 8 })
+    const cut = run([{ players: ['p1'], kind: 'field', cities: 2, mode: 'barnCut', pig: true }], state())
+    expect(cut.commands[0]).toMatchObject({ desc: { pig: true }, amount: 4 })
+  })
+})
+
+/**
  * One fully-populated, legitimately-scoring command per kind (everything but
  * `players`/`kind`) — the baseline the table-driven guard below mutates by
  * deleting exactly one field at a time. Every value here must itself pass

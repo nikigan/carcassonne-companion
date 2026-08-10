@@ -1,41 +1,64 @@
 import { describe, expect, it } from 'vitest'
-import { tokenDelta, tokenEntry } from './VoiceConfirmModal'
+import { tokenEntries, tokenSummary } from './VoiceConfirmModal'
+import type { Strings } from '../i18n'
 
 /**
- * A token row stores a `TokenDelta` while its editors are the ordinary
- * `token`/`count` fields from `VOICE_KINDS`. These two bridge the shapes, and
- * are the only part of the confirmation card that can be tested without a DOM
- * setup (this repo has none — components are verified by running the app).
+ * A token row stores a `TokenDelta` while its editors are the scoring sheet's
+ * goods form — four steppers, so a row that arrives carrying one good can be
+ * edited into several, or emptied. These two read the delta back, and are the
+ * only part of the confirmation card testable without a DOM setup (this repo
+ * has none — components are verified by running the app).
  */
-describe('tokenEntry / tokenDelta', () => {
+
+const t = {
+  voiceTokenRow: (token: string, count: number) => `${token} ×${count}`,
+  goodNames: { wine: 'Wine', grain: 'Grain', cloth: 'Cloth' },
+  goldIngots: 'Gold ingots',
+} as unknown as Strings
+
+describe('tokenEntries', () => {
   it('reads the single good a normalized row carries', () => {
-    expect(tokenEntry({ wine: 2 })).toEqual({ good: 'wine', count: 2 })
-    expect(tokenEntry({ gold: 5 })).toEqual({ good: 'gold', count: 5 })
+    expect(tokenEntries({ wine: 2 })).toEqual([{ good: 'wine', count: 2 }])
+    expect(tokenEntries({ gold: 5 })).toEqual([{ good: 'gold', count: 5 }])
   })
 
-  // `normalize.ts` builds the delta as `{ [good]: count }`, so extra keys
-  // should never appear — but a zero must not be mistaken for the answer if
-  // an edit ever leaves one behind.
+  // The goods form writes every stepper it renders, so an untouched good sits
+  // in the delta as 0 — reporting it would hand out a good nobody collected.
   it('skips a zeroed good rather than reporting it', () => {
-    expect(tokenEntry({ wine: 0, cloth: 3 })).toEqual({ good: 'cloth', count: 3 })
+    expect(tokenEntries({ wine: 0, cloth: 3 })).toEqual([{ good: 'cloth', count: 3 }])
   })
 
-  it('falls back to a usable pair for an empty delta', () => {
-    expect(tokenEntry({})).toEqual({ good: 'wine', count: 1 })
+  it('reports every good on an edited multi-good row', () => {
+    expect(tokenEntries({ wine: 2, grain: 1 })).toEqual([
+      { good: 'wine', count: 2 },
+      { good: 'grain', count: 1 },
+    ])
   })
 
-  it('round-trips through tokenDelta', () => {
-    const back = tokenDelta('grain', 4)
-    expect(back).toEqual({ grain: 4 })
-    expect(tokenEntry(back)).toEqual({ good: 'grain', count: 4 })
+  // An emptied row is what `isZero` flags: applying it would move no counter
+  // while looking like it did.
+  it('reports nothing for an empty or all-zero delta', () => {
+    expect(tokenEntries({})).toEqual([])
+    expect(tokenEntries({ wine: 0, gold: 0 })).toEqual([])
+  })
+})
+
+describe('tokenSummary', () => {
+  it('names the good and its count', () => {
+    expect(tokenSummary({ wine: 2 }, t)).toBe('🛢️ Wine ×2')
   })
 
-  // Switching the good must REPLACE it, never accumulate — a row that ended
-  // up as { wine: 1, grain: 1 } would hand out two goods for one command.
-  it('replaces the good rather than accumulating', () => {
-    const first = tokenDelta('wine', 2)
-    const switched = tokenDelta('cloth', tokenEntry(first).count)
-    expect(switched).toEqual({ cloth: 2 })
-    expect(Object.keys(switched)).toHaveLength(1)
+  // `gold` is an ingot, not a trade good, so it is absent from `t.goodNames`
+  // and from GOODS_EMOJI — both fall back rather than rendering "undefined".
+  it('handles gold, which is not a trade good', () => {
+    expect(tokenSummary({ gold: 3 }, t)).toBe('🟨 Gold ingots ×3')
+  })
+
+  it('lists every good on a multi-good row', () => {
+    expect(tokenSummary({ wine: 2, cloth: 1 }, t)).toBe('🛢️ Wine ×2, 🧣 Cloth ×1')
+  })
+
+  it('is empty when the row hands out nothing', () => {
+    expect(tokenSummary({ grain: 0 }, t)).toBe('')
   })
 })

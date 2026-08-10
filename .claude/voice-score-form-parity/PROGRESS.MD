@@ -1,0 +1,92 @@
+# Voice confirmation card ↔ scoring sheet: field parity
+
+**Status: done.** `npm run build` clean, 273 tests green, verified in a browser
+with a stubbed mic and a stubbed `/api/voice` (no Workers AI spend).
+
+## The ask
+
+1. Audit every voice field for consistency with the original scoring form.
+2. Make the two visually identical (hints excepted). Circus and goods called out.
+
+## Audit result
+
+Per kind, `VOICE_KINDS` + the card's editors vs. `ScoreModal`'s form:
+
+| kind | verdict |
+| --- | --- |
+| road | ✗ card showed `completed` with no inn; the sheet hides it (a plain road scores its length either way) |
+| city | ✗ card split tiles/coats of arms with Mage & Witch off; the sheet collapses them |
+| cloister / garden / abbey | ✓ (fixed in the previous round — `completed` derived) |
+| field | ✗ pig offered on a barn; ✗ field order (pig before castles/mode) |
+| castle | ✓ (min differs: schema 1, form 0 — deliberate, see below) |
+| message | ✓ (same min difference) |
+| circus | ✗ six animals in a text `SegmentedField`; the sheet has a 3-col emoji grid with each animal's payout |
+| acrobats | ✓ |
+| ringmaster | ✓ (same min difference) |
+| fairy | ✗ text strip vs. the sheet's two big +N buttons; ✗ the +1 turn bonus not gated out at endgame |
+| manual | ✗ bare stepper; the sheet has quick chips above it |
+| token / goods | ✗ radio + count; the sheet has one stepper per good with a divider before gold |
+
+Four of those were not cosmetic. A control the sheet hides is a value the sheet
+cannot produce, so voice could mint descriptors outside the reachable set:
+
+- `{ mode: 'barn', pig: true }` — `scoreField` ignores the pig on a barn, so the
+  total is right and the **log** is wrong (a 🐷 on an entry that never counted
+  one). Invisible to any score-based check.
+- a road's `completed` and a city's split pennants are score-neutral but let the
+  card offer edits the sheet never would.
+
+## What changed
+
+- **`src/components/ScoreForms.tsx` (new)** — one controlled field body per
+  scoring kind, over the `ScoreDescriptor` it edits, plus `GoodsFields` and an
+  exhaustive `DescriptorFields` dispatcher (a new kind without an editor fails
+  `tsc -b`).
+- **`ScoreModal.tsx`** 891 → 505 lines. Eleven per-feature forms collapsed into
+  one `FeatureForm` wrapper + `initialDesc`/`hintFor`. The fairy keeps its own
+  wrapper (one-tap actions, no Apply bar).
+- **`VoiceConfirmModal.tsx`** — dropped the `VOICE_KINDS`-driven field loop and
+  its label/enum-label tables; renders `DescriptorFields` / `GoodsFields`.
+  `tokenEntry`/`tokenDelta` → `tokenEntries`/`tokenSummary` (a goods row can now
+  carry several goods). `hasZeroRow` extended to an emptied goods row.
+- **`ScoreFields.tsx`** — added `EmojiGridField` (circus animals) and
+  `BigChoiceField` (fairy; `value` omitted ⇒ every option drawn as chosen, which
+  is how the sheet uses it as an action pair).
+- **`src/game/amount.ts` (new)** — `amountOf` moved out of `voice/normalize.ts`;
+  both scoring UIs need it and a component reaching into `voice/` was backwards.
+  `gold`/`goodsBonus` now price properly instead of falling to a `default: 0`.
+- **`scoring.ts`** — `SURROUNDING_FULL` moved here from `voice/fields.ts` (it is
+  a rule of the game, and the sheet's steppers need it).
+- **`normalize.ts`** — clears `pig` on barn mode, beside the monastery
+  `completed` derivation.
+- **`i18n.ts`** — dropped `circusAnimal`, `voiceTokenGood`, `voiceTokenCount`
+  (existed only for the card's old bespoke editors).
+- **`App.tsx`** — passes `state.expansions` (config) + `state.endgame` to the
+  card instead of `activeExpansions(state)`.
+
+## Deliberate divergences (documented in docs/voice.md)
+
+- **City pennants.** The schema always offers `pennants` — "on four tiles with
+  two shields" is one utterance and dropping it would cost points — but with
+  Mage & Witch off the card shows the sheet's single combined stepper, folding
+  the sum into `tiles` if touched. Score identical either way.
+- **Field bounds.** `VOICE_KINDS` mins constrain the model (`normalize.ts`
+  enforces them); the forms use the sheet's looser mins. An edited row is never
+  re-validated, so the card enforces the invariant that matters there: a row
+  worth nothing blocks Apply.
+
+## Tests
+
+273 passing (was 262). New: `src/game/amount.test.ts` (7), rewritten
+`VoiceConfirmModal.test.ts` for `tokenEntries`/`tokenSummary` (8), and a
+`normalize.test.ts` block for the barn/pig rule (2).
+
+## Verified in-browser (stubbed mic + stubbed /api/voice, no AI spend)
+
+- circus row → emoji grid, 🐻 selected, matches the sheet
+- goods row → four steppers + divider; two goods summarize as
+  «🛢️ Вино ×1, 🌾 Зерно ×1» with a ×2 badge
+- barn row → no pig control, log line carries no 🐷; farmer → pig → barn clears it
+- city with Mage & Witch off → «Тайлы + щиты», descriptor still 4 tiles + 2 shields, +12
+- road → «Завершён» appears only once the inn is switched on
+- fairy → two big buttons, chosen one emerald

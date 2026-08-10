@@ -1,39 +1,16 @@
 import { useState } from 'react'
-import { NumberField, SegmentedField, Toggle } from './ScoreFields'
-import type {
-  CircusAnimal,
-  FieldMode,
-  MagicFigure,
-  Player,
-  ScoreDescriptor,
-  TokenDelta,
-} from '../types'
+import { BigChoiceField } from './ScoreFields'
+import { DescriptorFields, GoodsFields, ManualFields, fairyBonuses } from './ScoreForms'
+import type { Player, ScoreDescriptor, TokenDelta } from '../types'
 import type { ExpansionConfig } from '../expansions'
 import { contrastText } from '../colors'
-import { formatDescriptor, useI18n } from '../i18n'
+import { formatDescriptor, useI18n, type Strings } from '../i18n'
+import { amountOf } from '../game/amount'
 import {
-  ANIMAL_EMOJI,
-  ANIMAL_VALUE,
-  BARN_EMOJI,
-  CATHEDRAL_EMOJI,
   FAIRY_FEATURE_BONUS,
-  FAIRY_TURN_BONUS,
   FEATURE_EMOJI,
   GOODS_EMOJI,
-  INN_EMOJI,
-  MAGE_EMOJI,
-  PIG_EMOJI,
-  WITCH_EMOJI,
-  applyMagic,
-  scoreAcrobats,
-  scoreCastle,
-  scoreCircus,
-  scoreCity,
-  scoreCloister,
-  scoreField,
-  scoreMessage,
-  scoreRingmaster,
-  scoreRoad,
+  SURROUNDING_FULL,
   type FeatureType,
 } from '../scoring'
 
@@ -150,8 +127,7 @@ export function ScoreModal({
         )}
         {tab === 'goods' && showGoodsTab && (
           <GoodsForm
-            tradersBuilders={expansions.tradersBuilders}
-            goldMines={expansions.goldMines}
+            expansions={expansions}
             onRecord={(delta) => {
               onRecordTokens(delta)
               onClose()
@@ -222,41 +198,104 @@ function PresetForms({
         ))}
       </div>
 
-      {active === 'road' && (
-        <RoadForm
+      {/* The fairy is the one feature with no form: its two bonuses are fixed
+          amounts, so each button applies directly instead of feeding an Apply
+          bar. Everything else is the same wrapper around a shared field body,
+          re-keyed so switching features starts from that feature's defaults. */}
+      {active === 'fairy' ? (
+        <FairyForm onApply={onApply} endgame={endgame} />
+      ) : (
+        <FeatureForm
+          key={active}
+          feature={active}
           onApply={onApply}
-          innsCathedrals={expansions.innsCathedrals}
-          mageWitch={expansions.mageWitch}
+          expansions={expansions}
           endgame={endgame}
         />
       )}
-      {active === 'city' && (
-        <CityForm
-          onApply={onApply}
-          innsCathedrals={expansions.innsCathedrals}
-          mageWitch={expansions.mageWitch}
-          endgame={endgame}
-        />
+
+      {/* Offered under the castle's Apply bar: a castle scores whatever the
+          feature that triggered it was worth, which is usually a score just
+          entered. */}
+      {active === 'castle' && recentFeatures.length > 0 && (
+        <div className="mt-4">
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg/40">
+            {t.useRecentScore}
+          </h4>
+          <ul className="space-y-1.5">
+            {recentFeatures.map((e) => (
+              <li key={e.id}>
+                <RecentScoreButton
+                  entry={e}
+                  onPick={(x) => onApply(x.amount, { kind: 'castle', value: x.amount })}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {active === 'cloister' && <CloisterForm onApply={onApply} />}
-      {active === 'garden' && <GardenForm onApply={onApply} />}
-      {active === 'abbey' && <AbbeyForm onApply={onApply} />}
-      {active === 'field' && (
-        <FieldForm
-          onApply={onApply}
-          tradersBuilders={expansions.tradersBuilders}
-          bridgesCastlesBazaars={expansions.bridgesCastlesBazaars}
-          abbeyMayor={expansions.abbeyMayor}
-        />
-      )}
-      {active === 'castle' && (
-        <CastleForm onApply={onApply} recentFeatures={recentFeatures} />
-      )}
-      {active === 'message' && <MessageForm onApply={onApply} />}
-      {active === 'circus' && <CircusForm onApply={onApply} />}
-      {active === 'acrobats' && <AcrobatsForm onApply={onApply} />}
-      {active === 'ringmaster' && <RingmasterForm onApply={onApply} />}
-      {active === 'fairy' && <FairyForm onApply={onApply} endgame={endgame} />}
+    </div>
+  )
+}
+
+/** The descriptor a feature's form opens on. */
+function initialDesc(feature: FeatureType, endgame: boolean): ScoreDescriptor {
+  switch (feature) {
+    case 'road': return { kind: 'road', tiles: 2, completed: !endgame, inn: false, magic: 'none' }
+    case 'city': return { kind: 'city', tiles: 2, pennants: 0, completed: !endgame, cathedral: false, magic: 'none' }
+    case 'cloister': return { kind: 'cloister', surrounding: SURROUNDING_FULL, completed: true }
+    case 'garden': return { kind: 'garden', surrounding: SURROUNDING_FULL }
+    case 'abbey': return { kind: 'abbey', surrounding: SURROUNDING_FULL, completed: true }
+    case 'field': return { kind: 'field', cities: 1, pig: false, castles: 0, mode: 'farmer' }
+    case 'castle': return { kind: 'castle', value: 4 }
+    case 'message': return { kind: 'message', points: 2 }
+    case 'circus': return { kind: 'circus', animal: 'seal', meeples: 1 }
+    case 'acrobats': return { kind: 'acrobats', count: 1 }
+    case 'ringmaster': return { kind: 'ringmaster', tiles: 1 }
+    case 'fairy': return { kind: 'fairy', bonus: FAIRY_FEATURE_BONUS }
+    // Gold is paid out from the menu at game end, never through this grid.
+    case 'gold': return { kind: 'gold', ingots: 0 }
+  }
+}
+
+/** The line under a form. The field's depends on how it is being scored. */
+function hintFor(desc: ScoreDescriptor, t: Strings): string {
+  switch (desc.kind) {
+    case 'road': return t.roadHint
+    case 'city': return t.cityHint
+    case 'cloister': return t.cloisterHint
+    case 'garden': return t.gardenHint
+    case 'abbey': return t.abbeyHint
+    case 'field':
+      return desc.mode === 'barn' ? t.barnHint : desc.mode === 'barnCut' ? t.barnCutHint : t.fieldHint
+    case 'castle': return t.castleHint
+    case 'message': return t.messageHint
+    case 'circus': return t.circusHint
+    case 'acrobats': return t.acrobatsHint
+    case 'ringmaster': return t.ringmasterHint
+    default: return ''
+  }
+}
+
+/** One feature's inputs, its hint, and the Apply bar priced from them. */
+function FeatureForm({
+  feature,
+  onApply,
+  expansions,
+  endgame,
+}: {
+  feature: FeatureType
+  onApply: ApplyFn
+  expansions: ExpansionConfig
+  endgame: boolean
+}) {
+  const { t } = useI18n()
+  const [desc, setDesc] = useState<ScoreDescriptor>(() => initialDesc(feature, endgame))
+  return (
+    <div>
+      <DescriptorFields value={desc} onChange={setDesc} expansions={expansions} endgame={endgame} />
+      <p className="mt-1 text-xs text-fg/40">{hintFor(desc, t)}</p>
+      <ApplyBar amount={amountOf(desc)} desc={desc} onApply={onApply} />
     </div>
   )
 }
@@ -278,262 +317,6 @@ function ApplyBar({
     >
       {t.addPoints(amount)}
     </button>
-  )
-}
-
-/** 3-way None / Mage / Witch selector for road & city (Mage & Witch). */
-function MagicControl({
-  value,
-  onChange,
-}: {
-  value: MagicFigure
-  onChange: (m: MagicFigure) => void
-}) {
-  const { t } = useI18n()
-  return (
-    <SegmentedField
-      label={t.magicLabel}
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: 'none', label: t.magicNone },
-        { value: 'mage', label: `${MAGE_EMOJI} ${t.mage}` },
-        { value: 'witch', label: `${WITCH_EMOJI} ${t.witch}` },
-      ]}
-    />
-  )
-}
-
-function RoadForm({
-  onApply,
-  innsCathedrals,
-  mageWitch,
-  endgame,
-}: {
-  onApply: ApplyFn
-  innsCathedrals: boolean
-  mageWitch: boolean
-  endgame: boolean
-}) {
-  const { t } = useI18n()
-  const [tiles, setTiles] = useState(2)
-  const [inn, setInn] = useState(false)
-  const [completed, setCompleted] = useState(!endgame)
-  const [magic, setMagic] = useState<MagicFigure>('none')
-  const amount = applyMagic(scoreRoad(tiles, completed, inn), tiles, magic)
-  return (
-    <div>
-      <NumberField label={t.tiles} value={tiles} onChange={setTiles} min={1} />
-      {innsCathedrals && (
-        <Toggle label={`${INN_EMOJI} ${t.inn}`} checked={inn} onChange={setInn} />
-      )}
-      {innsCathedrals && inn && (
-        <Toggle label={t.completed} checked={completed} onChange={setCompleted} />
-      )}
-      {mageWitch && <MagicControl value={magic} onChange={setMagic} />}
-      <p className="mt-1 text-xs text-fg/40">{t.roadHint}</p>
-      <ApplyBar
-        amount={amount}
-        desc={{ kind: 'road', tiles, completed, inn, magic }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
-function CityForm({
-  onApply,
-  innsCathedrals,
-  mageWitch,
-  endgame,
-}: {
-  onApply: ApplyFn
-  innsCathedrals: boolean
-  mageWitch: boolean
-  endgame: boolean
-}) {
-  const { t } = useI18n()
-  const [tiles, setTiles] = useState(2)
-  const [pennants, setPennants] = useState(0)
-  const [completed, setCompleted] = useState(!endgame)
-  const [cathedral, setCathedral] = useState(false)
-  const [magic, setMagic] = useState<MagicFigure>('none')
-  const amount = applyMagic(
-    scoreCity(tiles, pennants, completed, cathedral),
-    tiles,
-    magic,
-  )
-  // Tiles and coats of arms score identically; only the mage (+1 per tile,
-  // pennants excluded) cares about the split. With Mage & Witch off, collapse
-  // them into one combined count stored in `tiles` (pennants stays 0).
-  return (
-    <div>
-      {mageWitch ? (
-        <>
-          <NumberField label={t.tiles} value={tiles} onChange={setTiles} min={1} />
-          <NumberField label={t.pennants} value={pennants} onChange={setPennants} />
-        </>
-      ) : (
-        <NumberField
-          label={t.tilesAndPennants}
-          value={tiles}
-          onChange={setTiles}
-          min={1}
-        />
-      )}
-      <Toggle label={t.completed} checked={completed} onChange={setCompleted} />
-      {innsCathedrals && (
-        <Toggle
-          label={`${CATHEDRAL_EMOJI} ${t.cathedral}`}
-          checked={cathedral}
-          onChange={setCathedral}
-        />
-      )}
-      {mageWitch && <MagicControl value={magic} onChange={setMagic} />}
-      <p className="mt-1 text-xs text-fg/40">{t.cityHint}</p>
-      <ApplyBar
-        amount={amount}
-        desc={{ kind: 'city', tiles, pennants, completed, cathedral, magic }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
-function CloisterForm({ onApply }: { onApply: ApplyFn }) {
-  const { t } = useI18n()
-  const [surrounding, setSurrounding] = useState(8)
-  const completed = surrounding >= 8
-  return (
-    <div>
-      <NumberField
-        label={t.surroundingTiles}
-        value={surrounding}
-        onChange={(n) => setSurrounding(Math.min(8, n))}
-      />
-      <p className="mt-1 text-xs text-fg/40">{t.cloisterHint}</p>
-      <ApplyBar
-        amount={scoreCloister(surrounding, completed)}
-        desc={{ kind: 'cloister', surrounding, completed }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
-// The abbot's garden scores exactly like a monastery (1 + surrounding, max 9),
-// but is always taken at its current size, so there's no separate "completed".
-function GardenForm({ onApply }: { onApply: ApplyFn }) {
-  const { t } = useI18n()
-  const [surrounding, setSurrounding] = useState(8)
-  return (
-    <div>
-      <NumberField
-        label={t.surroundingTiles}
-        value={surrounding}
-        onChange={(n) => setSurrounding(Math.min(8, n))}
-      />
-      <p className="mt-1 text-xs text-fg/40">{t.gardenHint}</p>
-      <ApplyBar
-        amount={scoreCloister(surrounding, surrounding >= 8)}
-        desc={{ kind: 'garden', surrounding }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
-// An abbey tile scores like a monastery, completed toggle and all.
-function AbbeyForm({ onApply }: { onApply: ApplyFn }) {
-  const { t } = useI18n()
-  const [surrounding, setSurrounding] = useState(8)
-  const completed = surrounding >= 8
-  return (
-    <div>
-      <NumberField
-        label={t.surroundingTiles}
-        value={surrounding}
-        onChange={(n) => setSurrounding(Math.min(8, n))}
-      />
-      <p className="mt-1 text-xs text-fg/40">{t.abbeyHint}</p>
-      <ApplyBar
-        amount={scoreCloister(surrounding, completed)}
-        desc={{ kind: 'abbey', surrounding, completed }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
-// Abbey & Mayor gives a field three ways to be scored: a normal farmer, the
-// barn owner (flat 4/city), or a farmer whose field was joined to a barn
-// (reduced 1/city). The pig is an independent modifier for the two farmer modes
-// only — it never applies to the barn.
-function FieldModeControl({
-  value,
-  onChange,
-}: {
-  value: FieldMode
-  onChange: (m: FieldMode) => void
-}) {
-  const { t } = useI18n()
-  return (
-    <SegmentedField
-      label={t.fieldModeLabel}
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: 'farmer', label: `${FEATURE_EMOJI.field} ${t.featureNames.field}` },
-        { value: 'barn', label: `${BARN_EMOJI} ${t.barn}` },
-        { value: 'barnCut', label: `${BARN_EMOJI} ${t.barnCutShort}` },
-      ]}
-    />
-  )
-}
-
-function FieldForm({
-  onApply,
-  tradersBuilders,
-  bridgesCastlesBazaars,
-  abbeyMayor,
-}: {
-  onApply: ApplyFn
-  tradersBuilders: boolean
-  bridgesCastlesBazaars: boolean
-  abbeyMayor: boolean
-}) {
-  const { t } = useI18n()
-  const [cities, setCities] = useState(1)
-  const [pig, setPig] = useState(false)
-  const [mode, setMode] = useState<FieldMode>('farmer')
-  const [castles, setCastles] = useState(0)
-  // The barn owner's score ignores the pig; only farmer modes use it.
-  const pigApplies = mode !== 'barn'
-  const effectivePig = pigApplies && pig
-  const hint =
-    mode === 'barn' ? t.barnHint : mode === 'barnCut' ? t.barnCutHint : t.fieldHint
-  return (
-    <div>
-      <NumberField label={t.completedCities} value={cities} onChange={setCities} />
-      {bridgesCastlesBazaars && (
-        <NumberField
-          label={`${FEATURE_EMOJI.castle} ${t.featureNames.castle}`}
-          value={castles}
-          onChange={setCastles}
-          min={0}
-        />
-      )}
-      {abbeyMayor && <FieldModeControl value={mode} onChange={setMode} />}
-      {tradersBuilders && pigApplies && (
-        <Toggle label={`${PIG_EMOJI} ${t.pig}`} checked={pig} onChange={setPig} />
-      )}
-      <p className="mt-1 text-xs text-fg/40">{hint}</p>
-      <ApplyBar
-        amount={scoreField(cities, effectivePig, castles, mode)}
-        desc={{ kind: 'field', cities, pig: effectivePig, castles, mode }}
-        onApply={onApply}
-      />
-    </div>
   )
 }
 
@@ -567,42 +350,6 @@ function RecentScoreButton({
   )
 }
 
-function CastleForm({
-  onApply,
-  recentFeatures,
-}: {
-  onApply: ApplyFn
-  recentFeatures: CastleEntry[]
-}) {
-  const { t } = useI18n()
-  const [value, setValue] = useState(4)
-  return (
-    <div>
-      <NumberField label={t.castleValue} value={value} onChange={setValue} min={0} />
-      <p className="mt-1 text-xs text-fg/40">{t.castleHint}</p>
-      <ApplyBar amount={scoreCastle(value)} desc={{ kind: 'castle', value }} onApply={onApply} />
-
-      {recentFeatures.length > 0 && (
-        <div className="mt-4">
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg/40">
-            {t.useRecentScore}
-          </h4>
-          <ul className="space-y-1.5">
-            {recentFeatures.map((e) => (
-              <li key={e.id}>
-                <RecentScoreButton
-                  entry={e}
-                  onPick={(x) => onApply(x.amount, { kind: 'castle', value: x.amount })}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  )
-}
-
 function RecentForm({
   recentFeatures,
   onApply,
@@ -628,125 +375,16 @@ function RecentForm({
   )
 }
 
-function MessageForm({ onApply }: { onApply: ApplyFn }) {
-  const { t } = useI18n()
-  const [points, setPoints] = useState(2)
-  return (
-    <div>
-      <NumberField label={t.points} value={points} onChange={setPoints} min={0} />
-      <p className="mt-1 text-xs text-fg/40">{t.messageHint}</p>
-      <ApplyBar
-        amount={scoreMessage(points)}
-        desc={{ kind: 'message', points }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
-function CircusForm({ onApply }: { onApply: ApplyFn }) {
-  const { t } = useI18n()
-  const [animal, setAnimal] = useState<CircusAnimal>('seal')
-  const [meeples, setMeeples] = useState(1)
-  const animals: CircusAnimal[] = [
-    'elephant',
-    'tiger',
-    'bear',
-    'seal',
-    'monkey',
-    'flea',
-  ]
-  return (
-    <div>
-      <div className="mb-3 grid grid-cols-3 gap-1.5">
-        {animals.map((a) => (
-          <button
-            key={a}
-            onClick={() => setAnimal(a)}
-            aria-label={t.animalNames[a]}
-            className={`flex flex-col items-center gap-0.5 rounded-lg py-2 text-xs font-bold transition ${
-              animal === a
-                ? 'bg-amber-500 text-gray-900'
-                : 'bg-overlay/5 text-fg/70 hover:bg-overlay/10'
-            }`}
-          >
-            <span className="text-xl leading-none">{ANIMAL_EMOJI[a]}</span>
-            {ANIMAL_VALUE[a]}
-          </button>
-        ))}
-      </div>
-      <NumberField label={t.meeples} value={meeples} onChange={setMeeples} min={1} />
-      <p className="mt-1 text-xs text-fg/40">{t.circusHint}</p>
-      <ApplyBar
-        amount={scoreCircus(animal, meeples)}
-        desc={{ kind: 'circus', animal, meeples }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
-function AcrobatsForm({ onApply }: { onApply: ApplyFn }) {
-  const { t } = useI18n()
-  const [count, setCount] = useState(1)
-  return (
-    <div>
-      <NumberField label={t.acrobatsCount} value={count} onChange={setCount} min={1} />
-      <p className="mt-1 text-xs text-fg/40">{t.acrobatsHint}</p>
-      <ApplyBar
-        amount={scoreAcrobats(count)}
-        desc={{ kind: 'acrobats', count }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
-function RingmasterForm({ onApply }: { onApply: ApplyFn }) {
-  const { t } = useI18n()
-  const [tiles, setTiles] = useState(1)
-  return (
-    <div>
-      <NumberField
-        label={t.ringmasterTiles}
-        value={tiles}
-        onChange={setTiles}
-        min={0}
-      />
-      <p className="mt-1 text-xs text-fg/40">{t.ringmasterHint}</p>
-      <ApplyBar
-        amount={scoreRingmaster(tiles)}
-        desc={{ kind: 'ringmaster', tiles }}
-        onApply={onApply}
-      />
-    </div>
-  )
-}
-
+/** The fairy's two bonuses, applied on tap — no Apply bar, so `BigChoiceField`
+ *  gets no `value` and draws every option as chosen. */
 function FairyForm({ onApply, endgame }: { onApply: ApplyFn; endgame: boolean }) {
   const { t } = useI18n()
-  // At game end there are no more turns, so the +1 "start of turn" bonus no
-  // longer applies — only the +3 "feature scores" bonus can still fire.
-  const bonuses: { bonus: 1 | 3; label: string }[] = endgame
-    ? [{ bonus: FAIRY_FEATURE_BONUS, label: t.fairyFeatureBonus }]
-    : [
-        { bonus: FAIRY_TURN_BONUS, label: t.fairyTurnBonus },
-        { bonus: FAIRY_FEATURE_BONUS, label: t.fairyFeatureBonus },
-      ]
   return (
     <div>
-      <div className={`grid gap-2 ${endgame ? 'grid-cols-1' : 'grid-cols-2'}`}>
-        {bonuses.map(({ bonus, label }) => (
-          <button
-            key={bonus}
-            onClick={() => onApply(bonus, { kind: 'fairy', bonus })}
-            className="flex flex-col items-center gap-1 rounded-xl bg-emerald-500 py-4 text-white transition hover:bg-emerald-400 active:scale-[0.98]"
-          >
-            <span className="text-2xl font-bold tabular-nums">+{bonus}</span>
-            <span className="text-xs font-medium">{label}</span>
-          </button>
-        ))}
-      </div>
+      <BigChoiceField
+        options={fairyBonuses(t, endgame)}
+        onChange={(bonus) => onApply(bonus, { kind: 'fairy', bonus })}
+      />
       <p className="mt-3 text-xs text-fg/40">{t.fairyHint}</p>
     </div>
   )
@@ -754,39 +392,22 @@ function FairyForm({ onApply, endgame }: { onApply: ApplyFn; endgame: boolean })
 
 function GoodsForm({
   onRecord,
-  tradersBuilders,
-  goldMines,
+  expansions,
 }: {
   onRecord: (delta: TokenDelta) => void
-  tradersBuilders: boolean
-  goldMines: boolean
+  expansions: ExpansionConfig
 }) {
   const { t } = useI18n()
-  const [wine, setWine] = useState(0)
-  const [grain, setGrain] = useState(0)
-  const [cloth, setCloth] = useState(0)
-  const [gold, setGold] = useState(0)
-  const total = wine + grain + cloth + gold
+  const [delta, setDelta] = useState<TokenDelta>({})
+  const total = Object.values(delta).reduce((n, v) => n + (v ?? 0), 0)
 
   return (
     <div>
-      {tradersBuilders && (
-        <>
-          <NumberField label={`${GOODS_EMOJI.wine} ${t.goodNames.wine}`} value={wine} onChange={setWine} />
-          <NumberField label={`${GOODS_EMOJI.grain} ${t.goodNames.grain}`} value={grain} onChange={setGrain} />
-          <NumberField label={`${GOODS_EMOJI.cloth} ${t.goodNames.cloth}`} value={cloth} onChange={setCloth} />
-        </>
-      )}
-      {tradersBuilders && goldMines && (
-        <div className="my-2 border-t border-line/10" />
-      )}
-      {goldMines && (
-        <NumberField label={`${FEATURE_EMOJI.gold} ${t.goldIngots}`} value={gold} onChange={setGold} />
-      )}
+      <GoodsFields value={delta} onChange={setDelta} expansions={expansions} />
       <p className="mt-1 text-xs text-fg/40">{t.goodsTabHint}</p>
       <button
         disabled={total === 0}
-        onClick={() => onRecord({ wine, grain, cloth, gold })}
+        onClick={() => onRecord(delta)}
         className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-lg font-bold text-white transition enabled:hover:bg-emerald-400 enabled:active:scale-[0.98] disabled:opacity-40"
       >
         {t.recordGoods}
@@ -796,45 +417,33 @@ function GoodsForm({
 }
 
 function ManualForm({ onApply }: { onApply: ApplyFn }) {
-  const { t } = useI18n()
-  const [amount, setAmount] = useState(1)
+  const [desc, setDesc] = useState<Extract<ScoreDescriptor, { kind: 'manual' }>>({
+    kind: 'manual',
+    amount: 1,
+  })
 
+  // The stepper edits a magnitude; these two pick the sign and submit.
   const submit = (sign: 1 | -1) => {
-    const value = sign * Math.abs(amount)
-    if (value === 0) return
-    onApply(value, { kind: 'manual', amount: value })
+    const amount = sign * Math.abs(desc.amount)
+    if (amount === 0) return
+    onApply(amount, { kind: 'manual', amount })
   }
-
-  const quick = [1, 2, 3, 5, 10]
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-2">
-        {quick.map((q) => (
-          <button
-            key={q}
-            onClick={() => setAmount(q)}
-            className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-              amount === q ? 'bg-amber-500 text-gray-900' : 'bg-overlay/10 hover:bg-overlay/20'
-            }`}
-          >
-            {q}
-          </button>
-        ))}
-      </div>
-      <NumberField label={t.points} value={amount} onChange={setAmount} min={1} />
+      <ManualFields value={desc} onChange={setDesc} />
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button
           onClick={() => submit(-1)}
           className="rounded-xl bg-red-500/80 py-3 text-lg font-bold text-white transition hover:bg-red-500 active:scale-[0.98]"
         >
-          − {Math.abs(amount)}
+          − {Math.abs(desc.amount)}
         </button>
         <button
           onClick={() => submit(1)}
           className="rounded-xl bg-emerald-500 py-3 text-lg font-bold text-white transition hover:bg-emerald-400 active:scale-[0.98]"
         >
-          + {Math.abs(amount)}
+          + {Math.abs(desc.amount)}
         </button>
       </div>
     </div>

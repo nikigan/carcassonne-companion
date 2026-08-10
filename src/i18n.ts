@@ -137,7 +137,6 @@ export interface Strings {
   witch: string
 
   // Circus & Artists
-  circusAnimal: string
   meeples: string
   acrobatsCount: string
   ringmasterTiles: string
@@ -299,8 +298,6 @@ export interface Strings {
   voiceErrorGeneric: string
   voicePlayerAria: (name: string) => string
   voiceZeroRow: string
-  voiceTokenGood: string
-  voiceTokenCount: string
   voiceApplyTotal: (n: number) => string
 }
 
@@ -402,7 +399,6 @@ export const en: Strings = {
   mage: 'Mage',
   witch: 'Witch',
 
-  circusAnimal: 'Animal',
   meeples: 'Your meeples nearby',
   acrobatsCount: 'Acrobats',
   ringmasterTiles: 'Adjacent circus / acrobat tiles',
@@ -596,8 +592,6 @@ export const en: Strings = {
   voiceErrorGeneric: 'Something went wrong — try again',
   voicePlayerAria: (name) => `Player: ${name}`,
   voiceZeroRow: "Zero points — this row won't be applied",
-  voiceTokenGood: 'Good',
-  voiceTokenCount: 'Count',
   voiceApplyTotal: (n) => `Apply ${n > 0 ? '+' : ''}${n}`,
 }
 
@@ -706,7 +700,6 @@ export const ru: Strings = {
   mage: 'Маг',
   witch: 'Ведьма',
 
-  circusAnimal: 'Животное',
   meeples: 'Ваши миплы рядом',
   acrobatsCount: 'Акробаты',
   ringmasterTiles: 'Соседние тайлы цирка / акробатов',
@@ -901,8 +894,6 @@ export const ru: Strings = {
   voiceErrorGeneric: 'Что-то пошло не так — попробуйте ещё раз',
   voicePlayerAria: (name) => `Игрок: ${name}`,
   voiceZeroRow: 'Ноль очков — эта строка не будет применена',
-  voiceTokenGood: 'Товар',
-  voiceTokenCount: 'Количество',
   voiceApplyTotal: (n) => `Применить ${n > 0 ? '+' : ''}${n}`,
 }
 

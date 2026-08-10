@@ -1,10 +1,7 @@
 import type { GameState, ScoreDescriptor, TokenDelta } from '../types'
-import {
-  applyMagic, scoreAcrobats, scoreCastle, scoreCircus, scoreCity, scoreCloister,
-  scoreField, scoreMessage, scoreRingmaster, scoreRoad, FAIRY_TURN_BONUS,
-  FAIRY_FEATURE_BONUS,
-} from '../scoring'
-import { COMPLETED_FROM_SURROUNDING, SURROUNDING_FULL, VOICE_KINDS, type VoiceKind } from './fields'
+import { SURROUNDING_FULL } from '../scoring'
+import { amountOf } from '../game/amount'
+import { COMPLETED_FROM_SURROUNDING, VOICE_KINDS, type VoiceKind } from './fields'
 import { activeExpansions, playerRefs } from './context'
 import { activeFields, activeKinds } from './schema'
 
@@ -28,27 +25,6 @@ export type RejectReason =
 export interface NormalizeResult {
   commands: NormalizedCommand[]
   rejected: { reason: RejectReason; raw: unknown }[]
-}
-
-/** Exported so the confirmation card rescores an edited row through exactly
- *  this path — a row must never show a stale score. */
-export function amountOf(d: ScoreDescriptor): number {
-  switch (d.kind) {
-    case 'road': return applyMagic(scoreRoad(d.tiles, d.completed, d.inn), d.tiles, d.magic)
-    case 'city': return applyMagic(scoreCity(d.tiles, d.pennants, d.completed, d.cathedral), d.tiles, d.magic)
-    case 'cloister': return scoreCloister(d.surrounding, d.completed)
-    case 'garden': return scoreCloister(d.surrounding, false)
-    case 'abbey': return scoreCloister(d.surrounding, d.completed)
-    case 'field': return scoreField(d.cities, d.pig, d.castles, d.mode)
-    case 'castle': return scoreCastle(d.value)
-    case 'message': return scoreMessage(d.points)
-    case 'circus': return scoreCircus(d.animal, d.meeples)
-    case 'acrobats': return scoreAcrobats(d.count)
-    case 'ringmaster': return scoreRingmaster(d.tiles)
-    case 'fairy': return d.bonus === 1 ? FAIRY_TURN_BONUS : FAIRY_FEATURE_BONUS
-    case 'manual': return d.amount
-    default: return 0
-  }
 }
 
 export function normalizeCommands(raw: unknown, state: GameState): NormalizeResult {
@@ -134,6 +110,12 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
     if (COMPLETED_FROM_SURROUNDING.has(kind)) {
       values.completed = Number(values.surrounding) >= SURROUNDING_FULL
     }
+
+    // The pig never applies to the barn owner (`scoreField` ignores it there),
+    // so the scoring sheet hides the toggle the moment barn is picked and can
+    // never produce `{ mode: 'barn', pig: true }`. Left standing, that pairing
+    // would print a 🐷 in the log on a score that does not include it.
+    if (kind === 'field' && values.mode === 'barn') values.pig = false
 
     if (VOICE_KINDS[kind].effect === 'token') {
       const good = values.token

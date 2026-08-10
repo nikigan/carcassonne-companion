@@ -19,7 +19,6 @@ import { ResultsModal } from './components/ResultsModal'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { VoiceButton } from './components/VoiceButton'
 import { VoiceConfirmModal } from './components/VoiceConfirmModal'
-import { activeExpansions } from './voice/context'
 import { useMessageAlerts } from './useMessageAlerts'
 
 export default function App() {
@@ -390,7 +389,8 @@ export default function App() {
         <VoiceConfirmModal
           proposal={voice.proposal}
           players={state.players}
-          expansions={activeExpansions(state)}
+          expansions={state.expansions}
+          endgame={state.endgame}
           onApply={(rows) => {
             for (const r of rows) {
               if (r.action === 'score') for (const id of r.playerIds) game.addScore(id, r.amount, r.desc)

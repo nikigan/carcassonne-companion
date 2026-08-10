@@ -243,6 +243,75 @@ becomes an unconditional magnitude for all three kinds — non-nullable in the
 strict schema, so the model can never answer it with null. A `garden` keeps no
 completion at all: it is always taken at its current size.
 
+### The pig never rides the barn
+
+The same shape of bug, found by auditing every field against its form. The
+scoring sheet hides the pig toggle the moment barn mode is picked, because
+`scoreField` ignores the pig for a barn — so `{ mode: 'barn', pig: true }` is a
+descriptor no tap can produce. Nothing stopped the model emitting it, and
+because the pairing changes no score it would not have shown up as a wrong
+total: it changes the **log**, printing a 🐷 on an entry that never counted one.
+`normalize.ts` clears it alongside the monastery derivation.
+
+That is the general rule this class of bug follows: **a control the scoring
+sheet hides is a value the scoring sheet cannot produce.** Wherever the sheet
+computes a field instead of asking for it (`completed` on a monastery) or
+suppresses it under another field's value (the pig under barn mode), voice has
+to do the same or it mints descriptors from outside the reachable set.
+
+## The confirmation card renders the scoring sheet's own forms
+
+`VoiceConfirmModal` used to build its editors from `VOICE_KINDS` — the same
+table the schema is generated from, which sounds like the tighter guarantee. It
+is not the one that matters. What a player compares is the card against the
+sheet they already know, and two hand-written layouts over one field table had
+drifted apart in five places: a `completed` toggle on a road with no inn, tiles
+split from coats of arms with Mage & Witch off, a pig offered on a barn, six
+circus animals crushed into a text strip where the sheet has an emoji grid with
+each animal's payout, and the goods sheet's four steppers reduced to a radio
+plus a count.
+
+So the field bodies now live once, in `src/components/ScoreForms.tsx`, as
+controlled components over the `ScoreDescriptor` they edit. `ScoreModal` wraps
+one in local state plus a hint and an Apply bar; `VoiceConfirmModal` drives one
+straight from a normalized row. Neither owns a layout the other can drift from,
+and the hidden-control invariant above holds in both by construction.
+
+Two supporting moves came with it:
+
+- **`amountOf` moved to `src/game/amount.ts`.** It was `voice/normalize.ts`'s
+  export, but both scoring UIs need it — the sheet to price the form being
+  filled in, the card to reprice a row after an edit — and a component reaching
+  into `voice/` for it was the wrong direction. It stays pure and DOM-free, so
+  the Worker's build is unaffected.
+- **`SURROUNDING_FULL` moved to `scoring.ts`.** It is a rule of the game, not a
+  fact about the voice schema, and the sheet's steppers need it too.
+
+The card keeps two things the sheet has no use for: the player swatches (voice
+can mishear a name; a tap cannot) and the per-row delete. It drops the sheet's
+hint lines — the card is a review surface, not a teaching one.
+
+### Where the card still diverges, on purpose
+
+**A city's coats of arms.** With Mage & Witch off, the sheet collapses tiles and
+shields into one `tilesAndPennants` stepper, since only the mage (+1 per tile,
+pennants excluded) cares about the split. The card shows the same single
+stepper — but the *schema* keeps both fields regardless, because "on four tiles
+with two shields" is one ordinary utterance and dropping `pennants` from the
+schema would cost those points. So a spoken city can arrive split while the card
+shows only the sum; touching the stepper folds the total into `tiles`. The score
+is identical either way (`scoreCity` sums them), only the log's wording changes.
+
+**Field bounds.** `VOICE_KINDS` bounds (`castle.value` min 1, `message.points`
+min 1) constrain the *model* and are enforced by `normalize.ts`; the forms use
+the sheet's own mins (0), which are looser. That is not drift — a hand edit is a
+human's deliberate entry, held to the same limits as tapping the sheet, while a
+model's magnitude of 0 is a failed extraction worth rejecting. An edited row is
+never re-validated by `normalize.ts`, so the card enforces the one invariant
+that matters at that point: a row worth nothing (`amount === 0`, or a goods row
+emptied out) blocks Apply rather than reaching the reducer to be silently
+ignored.
+
 ## Vocabulary — two shapes, two budgets
 
 `terms.ts` holds the spoken-term tables (`KIND_TERMS`, `FIELD_TERMS`,
