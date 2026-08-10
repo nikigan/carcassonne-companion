@@ -8,3 +8,7 @@ dist-ssr
 !.vscode/extensions.json
 *.log
 *.tsbuildinfo
+
+# Recordings of real people's voices for the voice-bench fixtures — never
+# committed. See fixtures/voice/README.md.
+fixtures/audio/
