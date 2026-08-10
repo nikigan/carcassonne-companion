@@ -296,6 +296,8 @@ export interface Strings {
   voiceErrorRate: string
   voiceErrorUpstream: string
   voiceErrorGeneric: string
+  voicePlayerAria: (name: string) => string
+  voiceZeroRow: string
 }
 
 export const en: Strings = {
@@ -587,6 +589,8 @@ export const en: Strings = {
   voiceErrorRate: 'Too many requests — wait a moment',
   voiceErrorUpstream: 'Speech service is unavailable',
   voiceErrorGeneric: 'Something went wrong — try again',
+  voicePlayerAria: (name) => `Player: ${name}`,
+  voiceZeroRow: "Zero points — this row won't be applied",
 }
 
 // Russian uses the official Carcassonne (Hobby World) rule terms:
@@ -886,6 +890,8 @@ export const ru: Strings = {
   voiceErrorRate: 'Слишком много запросов — подождите немного',
   voiceErrorUpstream: 'Сервис распознавания недоступен',
   voiceErrorGeneric: 'Что-то пошло не так — попробуйте ещё раз',
+  voicePlayerAria: (name) => `Игрок: ${name}`,
+  voiceZeroRow: 'Ноль очков — эта строка не будет применена',
 }
 
 const TABLES: Record<Lang, Strings> = { en, ru }

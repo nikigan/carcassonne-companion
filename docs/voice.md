@@ -329,12 +329,19 @@ still open.
 
 `VoiceConfirmModal` shows the verbatim transcript (words below 0.6 confidence
 underlined — Nova-3 reports per-word confidence, Whisper returns none), one
-row per command, and inline editors built from `activeFields(kind,
-expansions)` — the *same* function the schema was built from, so an
-expansion that's off can never surface an editor chip that scores as though
-it were on. Editing a value calls `amountOf` again to rescore the row live.
-Apply dispatches each surviving row through the existing actions; nothing is
-committed before that tap.
+row per command, a player picker (every player as a color swatch; tapping one
+toggles that row's membership, since a feature can be scored jointly), and
+inline editors built from `activeFields(kind, expansions)` — the *same*
+function the schema was built from, so an expansion that's off can never
+surface an editor chip that scores as though it were on. Editing a value
+calls `amountOf` again to rescore the row live. Apply dispatches each
+surviving row through the existing actions; nothing is committed before that
+tap.
+
+**Known limitation:** the field editors are score-rows only — a `token` row
+(handing out trade goods or gold ingots) can have its players reassigned like
+any other row, but its good/count has no inline editor, so a mis-transcribed
+token row can only be deleted and re-said, not corrected in place.
 
 ## Why `Lang` lives in `src/lang.ts`
 
