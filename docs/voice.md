@@ -674,9 +674,15 @@ call site is unaffected. This was caught in review, not in design — see
 
 ## The provider bench (`scripts/voice-bench.ts`)
 
-Not part of `test:run` — it costs real money per run and needs the network.
-`npm run voice:bench` hits a deployed Worker with each fixture clip **three**
-ways:
+Not part of `test:run` — it costs real money per run and needs the network. It
+does **not** need a deploy: `VOICE_BENCH_URL=http://localhost:5173` points it at
+`npm run dev`, which serves the same Worker. `env.AI.run` still reaches the real
+account from `wrangler dev` — there is no local emulation and never was — so a
+local run bills exactly like a production one. While `/api/voice` lives on a
+branch this is the *only* way to run it: the default base is the deployed
+production Worker, where the endpoint does not exist.
+
+`npm run voice:bench` posts each fixture clip **three** ways:
 
 | Arm | Query |
 |---|---|
@@ -709,6 +715,36 @@ original `wer()` already lowercased both sides but never stripped
 punctuation, which would have systematically inflated Nova-3's measured error
 rate relative to Whisper — rigging the very comparison the bench exists to
 make, against the provider the design actually recommends.
+
+### Three more, found while writing the answer key
+
+The same class of bug, each one a way for the instrument to lie:
+
+- **Every clip declared no format.** `new Blob([bytes])` has an empty `type`,
+  and `src/server/voice.ts` forwards `audio.type` to the model as
+  `contentType` unchecked. The bench now derives it from the file extension,
+  and resolves clips by **basename** so whatever container the phone produced
+  drops in without editing the answer key.
+- **The number-word fold.** nova-3 runs with `numerals: true` and returns «4»;
+  Whisper has no equivalent and returns «четыре». However `said` was written,
+  one arm ate a substitution on nearly every fixture for a correct
+  transcription — on WER, half of what the bench compares.
+- **`null` and an absent `completed` scored as wrong answers.** Strict-mode
+  Structured Outputs express optionality as a nullable type, so `null` *is*
+  "not given"; and `completed` mid-game is equally correctly said as `true` or
+  as silence, since `normalize.ts` derives it from the endgame flag. Both are
+  now resolved on both sides before comparison.
+
+A **preflight** also lists every missing or unrecognised clip and exits before
+the first call, rather than discovering the eleventh one after ten paid ones.
+
+### The answer key is checked by `test:run`
+
+`src/voice/fixtures.test.ts` pushes every `expect` row through the real
+`normalizeCommands` under its own fixture's context, and rejects any field the
+schema would not have offered there. A typo in the key is otherwise the most
+expensive kind available: it survives a recording session and a paid run, and
+what it produces at the end is a MISS that looks like a model failure.
 
 ## What's unverified
 
@@ -761,12 +797,15 @@ open. Concretely:
   through AI Gateway with a Deepgram key, where the query string is yours to
   build and the parameter can genuinely repeat.
 
-- **No audio clips exist.** `fixtures/voice/expected.json` is a template, not
-  a recorded dataset (see `fixtures/voice/README.md`) — its three entries are
-  illustrative shapes only, `fixtures/audio/` does not exist in this
-  checkout, and `npm run voice:bench` cannot run as committed. Recording ~20
-  real clips, on both an iPhone and an Android/Chrome device with real table
-  chatter, was deferred by the human running the plan.
+- **No audio clips exist yet.** The answer key is real now —
+  `fixtures/voice/expected.json` holds thirteen Russian fixtures, one per
+  regression this feature has actually hit, validated against
+  `normalizeCommands` on every `test:run`. What is missing is the audio:
+  `fixtures/audio/` is empty (and gitignored — these are real voices), so
+  `npm run voice:bench` exits at its preflight. Recording is one pass through
+  the `said` column in `fixtures/voice/README.md`, ideally on the iPhone the
+  app is used from, since that also exercises the unverified `audio/mp4` path
+  below. Everything the bench measures is unmeasured until then.
 - **Three values in `src/server/voice.ts` are explicit, labeled guesses, not
   measurements** — the three blocking spikes the design called out were
   skipped:

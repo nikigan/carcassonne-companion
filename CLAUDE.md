@@ -283,15 +283,26 @@ real Workers AI GPU time.
 **Gotcha: Workers AI has no local emulation.** `env.AI.run` always hits the
 real account — `npm run dev`/`wrangler dev` and `npm run voice:bench` bill
 real neurons, and there is no offline dev loop for this feature the way
-there is for everything else in this repo.
+there is for everything else in this repo. Local does still mean *no deploy*:
+`VOICE_BENCH_URL=http://localhost:5173 npm run voice:bench` runs the bench
+against `npm run dev`, which is the only way to run it while voice lives on a
+branch — the bench's default base is the deployed production Worker, where
+`/api/voice` does not exist.
+
+**Bench fixtures:** `fixtures/voice/expected.json` is the answer key —
+thirteen Russian utterances, one per regression this feature has actually hit,
+each carrying a `guards` line printed beside a MISS. `src/voice/fixtures.test.ts`
+validates every row against the real `normalizeCommands` on each `test:run`, so
+a typo in the key fails there rather than three arms deep into a paid run.
+Recordings live in `fixtures/audio/<clip>.<ext>` (basename resolution — any
+container) and are **gitignored**: real voices, never committed.
 
 **Still unverified** (see `docs/voice.md` for the full list): no audio clips
-have been recorded for `scripts/voice-bench.ts` (`fixtures/voice/` is a
-template only), and three values in `src/server/voice.ts` are explicit,
-labeled guesses rather than measurements — the Deepgram `keyterm` delimiter,
-whether either STT model accepts iOS Safari's `audio/mp4` output, and
-whether the Qwen3 reasoning model leaks a `<think>` block past
-`response_format`.
+have been recorded yet, so nothing the bench measures is measured, and three
+values in `src/server/voice.ts` are explicit, labeled guesses rather than
+measurements — the Deepgram `keyterm` delimiter, whether either STT model
+accepts iOS Safari's `audio/mp4` output, and whether the Qwen3 reasoning model
+leaks a `<think>` block past `response_format`.
 
 Design spec: `docs/superpowers/specs/2026-08-10-voice-assistant-design.md`.
 Architecture notes: [`docs/voice.md`](docs/voice.md).

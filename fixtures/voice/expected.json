@@ -1,51 +1,237 @@
 [
   {
-    "clip": "ru-01.webm",
+    "clip": "ru-01",
     "lang": "ru",
-    "said": "красный и зелёный закрыли дорогу на 8 клеток с таверной",
+    "guards": "A per-player count is one command PER PLAYER. Live failure: this exact sentence came back as ONE circus command with meeples: 5 and both players named, paying each of them 15 instead of 9 and 6.",
+    "said": "Мы закрыли цирк, там выпала обезьяна, у розового три человека рядом, у зелёного два",
     "context": {
       "lang": "ru",
       "endgame": false,
       "players": [
-        { "ref": "p1", "name": "Настя", "color": "red" },
-        { "ref": "p2", "name": "Женя", "color": "green" }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": ["innsCathedrals"]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p1"], "kind": "circus", "animal": "monkey", "meeples": 3 },
+      { "players": ["p2"], "kind": "circus", "animal": "monkey", "meeples": 2 }
+    ]
+  },
+  {
+    "clip": "ru-02",
+    "lang": "ru",
+    "guards": "The ringmaster reaches the extraction model at all. Live failure: transcribed word-perfectly, then extracted to an EMPTY command list — the spoken terms fed only STT, so the model saw the bare identifiers `ringmaster` and `tiles`.",
+    "said": "Зелёный директор цирка стоял рядом с тремя объектами из циркового набора",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p2"], "kind": "ringmaster", "tiles": 3 }
+    ]
+  },
+  {
+    "clip": "ru-03",
+    "lang": "ru",
+    "guards": "A synonym NOBODY LISTED. «циркач» is in no table and never will be; the kind has to be recognised from what it IS, and the tie against circus/acrobats broken by «рядом с … тайлами», which only ringmaster.tiles describes.",
+    "said": "Циркач Кристины стоял рядом с четырьмя цирковыми тайлами",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p1"], "kind": "ringmaster", "tiles": 4 }
+    ]
+  },
+  {
+    "clip": "ru-04",
+    "lang": "ru",
+    "guards": "The paired regression: a number spoken as a WORD (Whisper has no `numerals`), and the field-to-kind mapping. Live failure: this came back as `count: 4` — an acrobats field on a city command — which normalize rejected as missing-field.",
+    "said": "Никита закрыл город на четыре клетки",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p2"], "kind": "city", "tiles": 4, "completed": true }
+    ]
+  },
+  {
+    "clip": "ru-05",
+    "lang": "ru",
+    "guards": "\"Closed\" with NO number. A monastery has no `completed` field — finished IS all eight neighbours placed — so the whole score has to arrive as surrounding: 8.",
+    "said": "Кристина закрыла монастырь",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p1"], "kind": "cloister", "surrounding": 8 }
+    ]
+  },
+  {
+    "clip": "ru-06",
+    "lang": "ru",
+    "guards": "The CONTRAST to ru-01: one shared feature, two players, identical values — so this one really is a single command with both refs. If ru-01 and ru-06 are not both green, the multi-player rule is being read as all-or-nothing.",
+    "said": "Кристина и Никита закрыли дорогу на восемь клеток с трактиром",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
       { "players": ["p1", "p2"], "kind": "road", "tiles": 8, "completed": true, "inn": true }
     ]
   },
   {
-    "clip": "en-01.webm",
-    "lang": "en",
-    "said": "blue picked up 2 wine barrels",
+    "clip": "ru-07",
+    "lang": "ru",
+    "guards": "One utterance, two unrelated commands, two different kinds — the everyday case at a real table, where scoring is announced in one breath.",
+    "said": "Кристина закрыла дорогу на три клетки, а Никита монастырь на шесть тайлов",
     "context": {
-      "lang": "en",
+      "lang": "ru",
       "endgame": false,
       "players": [
-        { "ref": "p1", "name": "Alex", "color": "blue" }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": ["tradersBuilders"]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      { "players": ["p1"], "kind": "token", "token": "wine", "count": 2 }
+      { "players": ["p1"], "kind": "road", "tiles": 3, "completed": true },
+      { "players": ["p2"], "kind": "cloister", "surrounding": 6 }
     ]
   },
   {
-    "clip": "ru-02.webm",
+    "clip": "ru-08",
     "lang": "ru",
-    "said": "у Насти поле на 3 города со свиньёй",
+    "guards": "One token type per command, so two goods are two commands — and the spoken words for a good («бочка», «мешок зерна») are not its enum value («wine», «grain»).",
+    "said": "Кристине бочку вина и два мешка зерна",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p1"], "kind": "token", "token": "wine", "count": 1 },
+      { "players": ["p1"], "kind": "token", "token": "grain", "count": 2 }
+    ]
+  },
+  {
+    "clip": "ru-09",
+    "lang": "ru",
+    "guards": "The barn, at end-of-game scoring. The pig must NOT come along: `scoreField` ignores it on a barn, so a stray `pig: true` prints a 🐷 on a score that never counted one — right total, wrong log, invisible to any check that only looks at points.",
+    "said": "У Никиты амбар на четыре завершённых города",
     "context": {
       "lang": "ru",
       "endgame": true,
       "players": [
-        { "ref": "p1", "name": "Настя", "color": "red" }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": ["tradersBuilders"]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      { "players": ["p1"], "kind": "field", "cities": 3, "pig": true }
+      { "players": ["p2"], "kind": "field", "cities": 4, "mode": "barn" }
+    ]
+  },
+  {
+    "clip": "ru-10",
+    "lang": "ru",
+    "guards": "An ENUM sitting among booleans. Live failure: asked for `magic` by name alone, the model emitted `magic: false` — plausible next to `inn` and `cathedral`, and rejected as out-of-range.",
+    "said": "На дороге Кристины стоит ведьма, дорога закрыта, шесть клеток",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p1"], "kind": "road", "tiles": 6, "completed": true, "magic": "witch" }
+    ]
+  },
+  {
+    "clip": "ru-11",
+    "lang": "ru",
+    "guards": "The NEGATIVE case, and the counterweight to \"prefer a best fit over returning nothing\". Table chatter must still produce an empty array — if this one grows a command, the best-fit rule is over-firing.",
+    "said": "Так, подожди, чей сейчас ход?",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": []
+  },
+  {
+    "clip": "ru-12",
+    "lang": "ru",
+    "guards": "Gating. Inns & Cathedrals is OFF here, so `cathedral` is structurally absent from the schema — the cathedral the speaker mentions must be DROPPED, not smuggled into another field. Base game only, so this also checks the narrow prompt still works.",
+    "said": "Никита закрыл город на шесть клеток с собором",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": []
+    },
+    "expect": [
+      { "players": ["p2"], "kind": "city", "tiles": 6, "completed": true }
+    ]
+  },
+  {
+    "clip": "ru-13",
+    "lang": "ru",
+    "guards": "The other side of ru-03: circus words must NOT all collapse onto the ringmaster. An acrobat pyramid is its own kind with its own per-player count.",
+    "said": "У Никиты в пирамиде два акробата",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
+    },
+    "expect": [
+      { "players": ["p2"], "kind": "acrobats", "count": 2 }
     ]
   }
 ]

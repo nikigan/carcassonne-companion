@@ -168,3 +168,54 @@ a failed recording.
 Mutation-checked the `KIND_HINTS` guard by blanking `fairy` (fails as expected).
 
 **Not verified live** — no `/api/voice` call was made (billing).
+
+## Bench answer key: 13 Russian fixtures (same session)
+
+`fixtures/voice/expected.json` replaced — was three illustrative placeholders,
+now thirteen real fixtures, **one per regression this feature has hit**. Each
+carries a `guards` line naming the live failure, printed beside a MISS.
+
+ru-01 per-player split · ru-02 ringmaster reaches the LLM · ru-03 «циркач»
+(unlisted synonym) · ru-04 number-as-word + field↔kind · ru-05 closed monastery
+→ surrounding 8 · ru-06 shared feature = one command (ru-01's contrast) ·
+ru-07 two commands in one utterance · ru-08 two goods = two commands ·
+ru-09 barn without the pig · ru-10 enum among booleans · ru-11 chatter stays
+empty (guards the new best-fit rule) · ru-12 gated-off cathedral dropped ·
+ru-13 acrobats ≠ ringmaster (ru-03's contrast).
+
+Audio still unrecorded — `fixtures/audio/` is gitignored and empty, so
+`voice:bench` exits at its preflight. Recording is one pass down the `said`
+column; ideally on the iPhone, which also exercises the unverified `audio/mp4`
+path.
+
+**`src/voice/fixtures.test.ts` (new, 7 tests)** — pushes every `expect` row
+through the real `normalizeCommands` under its own fixture's context, and
+rejects a field the schema would not have offered there. A typo in the answer
+key otherwise survives a recording session and a paid run and then presents as
+a model failure.
+
+**Three bench bugs fixed while writing it**, all of the same class as the two
+found in review earlier — ways for the instrument to lie:
+
+- `new Blob([bytes])` has an EMPTY type, and the Worker forwards `audio.type`
+  as `contentType` unchecked: every clip was declaring no format at all. Now
+  derived from the extension, and clips resolve by **basename** so any
+  container drops in.
+- `wer()` charged one arm a substitution per number: nova-3 has
+  `numerals: true` and returns «4», Whisper returns «четыре». Spelled-out
+  numerals now fold to digits.
+- `null` and an omitted `completed` counted as wrong answers. Strict-mode
+  optionality IS nullable, and `completed` mid-game is equally correctly `true`
+  or silent. Both resolved on both sides.
+
+Plus a preflight that lists every missing clip and exits **before** the first
+paid call.
+
+**Correction on record:** the bench header claimed it needed a deployed Worker
+"because Workers AI has no local emulation". The second half is true, the
+inference is not — `VOICE_BENCH_URL=http://localhost:5173` runs it against
+`npm run dev`, which bills the same but needs no deploy. That is currently the
+only way to run it at all: `/api/voice` is on a branch, and the default base is
+production.
+
+303 tests (was 296).
