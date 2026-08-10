@@ -6,9 +6,16 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
 ## Done
 - Task 1: `voiceClubs()` + tests; `VOICE_CLUBS` secret declared; `CLUB_AUTH_LIMITER`
   binding added; `.dev.vars` created and gitignored; Worker types regenerated.
+- Task 2: `ClubView.voice` added; `Club` DO gained `matchesToken`/`entitled`
+  private helpers, a rewritten `authed` that calls `matchesToken`, `view().voice`,
+  and the `authorizeVoice(token): Promise<VoiceAuth>` RPC method. Client cache
+  (`ActiveClub.voice?`) and the four `useClub.ts` call sites (`createClub`,
+  `joinClub`, `authedFetch`, the `club` projection) carry the flag through,
+  `?? false` fail-closed on a pre-voice cache. Verified live against a dev
+  server: `TEST-CLUB` → `voice: true`, `OTHER-CLUB` → `voice: false`.
 
 ## Next
-- Task 2: `Club` DO reports and enforces the entitlement.
+- Task 8: wire `authorizeVoice` into `/api/voice` so it actually refuses.
 
 ## Notes
 - `VOICE_CLUBS` must be set in production with `npx wrangler secret put VOICE_CLUBS`

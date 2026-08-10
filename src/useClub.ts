@@ -9,6 +9,9 @@ export interface ActiveClub {
   token: string
   roster: RosterPlayer[]
   history: FinishedGame[]
+  /** Optional on purpose: a cache written before voice existed has no value
+   *  here, and `?? false` below fails it closed until the next refresh. */
+  voice?: boolean
 }
 
 export interface UseClub {
@@ -58,7 +61,7 @@ export function useClub(): UseClub {
       if (res.status === 409) { setError('clubCodeTaken' as ErrKey); return false }
       if (!res.ok) { setError('clubError' as ErrKey); return false }
       const data = (await res.json()) as { token: string; club: ClubView }
-      persist({ code: data.club.code, name: data.club.name, token: data.token, roster: data.club.roster, history: data.club.history })
+      persist({ code: data.club.code, name: data.club.name, token: data.token, roster: data.club.roster, history: data.club.history, voice: data.club.voice })
       return true
     } catch { setError('clubError' as ErrKey); return false }
     finally { setBusy(false) }
@@ -76,7 +79,7 @@ export function useClub(): UseClub {
       if (res.status === 401) { setError('wrongPassword' as ErrKey); return false }
       if (!res.ok) { setError('clubError' as ErrKey); return false }
       const data = (await res.json()) as { token: string; club: ClubView }
-      persist({ code: data.club.code, name: data.club.name, token: data.token, roster: data.club.roster, history: data.club.history })
+      persist({ code: data.club.code, name: data.club.name, token: data.token, roster: data.club.roster, history: data.club.history, voice: data.club.voice })
       return true
     } catch { setError('clubError' as ErrKey); return false }
     finally { setBusy(false) }
@@ -95,7 +98,7 @@ export function useClub(): UseClub {
       })
       if (!res.ok) { setError('clubError' as ErrKey); return false }
       const data = (await res.json()) as { club: ClubView }
-      persist({ ...a, name: data.club.name, roster: data.club.roster, history: data.club.history })
+      persist({ ...a, name: data.club.name, roster: data.club.roster, history: data.club.history, voice: data.club.voice })
       return true
     } catch { setError('clubError' as ErrKey); return false }
   }, [persist])
@@ -124,7 +127,11 @@ export function useClub(): UseClub {
   }, [authedFetch])
 
   const club: ClubView | null = active
-    ? { code: active.code, name: active.name, roster: active.roster, history: active.history }
+    ? {
+      code: active.code, name: active.name,
+      roster: active.roster, history: active.history,
+      voice: active.voice ?? false,
+    }
     : null
 
   const leaderboard = useMemo(

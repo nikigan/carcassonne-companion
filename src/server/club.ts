@@ -2,6 +2,13 @@ import { DurableObject } from 'cloudflare:workers'
 import type { ClubView, FinishedGame, RosterPlayer } from '../types'
 import { hashPassword, verifyPassword, randomToken } from './crypto'
 import { mergeRoster } from './roster'
+import { voiceClubs } from './entitlement'
+
+/** Why a voice request was allowed or refused. Three-way rather than a boolean:
+ *  "your token is stale" and "your club isn't on the list" need different words
+ *  from the UI, and conflating them sends a player off to re-enter a password
+ *  that was never the problem. */
+export type VoiceAuth = 'ok' | 'unauthorized' | 'not-entitled'
 
 interface ClubData {
   code: string
@@ -38,12 +45,40 @@ export class Club extends DurableObject<Env> {
   }
 
   private view(): ClubView {
-    return { code: this.data.code, name: this.data.name, roster: this.data.roster, history: this.data.history }
+    return {
+      code: this.data.code,
+      name: this.data.name,
+      roster: this.data.roster,
+      history: this.data.history,
+      voice: this.entitled(),
+    }
+  }
+
+  /** The one place the write-token comparison lives. */
+  private matchesToken(token: string): boolean {
+    return this.data.writeToken !== '' && token === this.data.writeToken
+  }
+
+  /** Whether this club is on the VOICE_CLUBS allow-list. Read per call, so
+   *  removing a code takes effect on the next request rather than on the next
+   *  eviction of this object. */
+  private entitled(): boolean {
+    return this.data.code !== '' && voiceClubs(this.env.VOICE_CLUBS).has(this.data.code)
   }
 
   private authed(request: Request): boolean {
     const m = (request.headers.get('Authorization') ?? '').match(/^Bearer (.+)$/)
-    return this.data.writeToken !== '' && m?.[1] === this.data.writeToken
+    return m ? this.matchesToken(m[1]) : false
+  }
+
+  /**
+   * Whether this caller may spend Workers AI time. Called by `handleVoice`
+   * over RPC on every voice request — one round trip against 1–3s of GPU, in
+   * exchange for revocation that takes effect immediately.
+   */
+  async authorizeVoice(token: string): Promise<VoiceAuth> {
+    if (!this.matchesToken(token)) return 'unauthorized'
+    return this.entitled() ? 'ok' : 'not-entitled'
   }
 
   async fetch(request: Request): Promise<Response> {
