@@ -278,6 +278,23 @@ export interface Strings {
   confirmDeletePlayer: (name: string) => string
   gamesPlural: (n: number) => string
   winsPlural: (n: number) => string
+
+  // Voice assistant
+  voiceHold: string
+  voiceListening: string
+  voiceThinking: string
+  voiceOffline: string
+  voiceMicDenied: string
+  voiceHeard: string
+  voiceApply: string
+  voiceCancel: string
+  voiceNothingHeard: string
+  voiceLowConfidence: string
+  voiceRejected: (n: number) => string
+  voiceTokenRow: (token: string, count: number) => string
+  voiceErrorRate: string
+  voiceErrorUpstream: string
+  voiceErrorGeneric: string
 }
 
 export const en: Strings = {
@@ -552,6 +569,22 @@ export const en: Strings = {
   confirmDeletePlayer: (name) => `Remove ${name} from the roster? Past games stay in history.`,
   gamesPlural: (n) => pluralEn(n, 'game', 'games'),
   winsPlural: (n) => pluralEn(n, 'win', 'wins'),
+
+  voiceHold: 'Hold to speak',
+  voiceListening: 'Listening…',
+  voiceThinking: 'Working it out…',
+  voiceOffline: 'Voice needs a connection',
+  voiceMicDenied: 'Microphone access is blocked — enable it in your browser settings',
+  voiceHeard: 'Heard',
+  voiceApply: 'Apply',
+  voiceCancel: 'Cancel',
+  voiceNothingHeard: "Didn't catch anything to score",
+  voiceLowConfidence: 'Underlined words were unclear — check them',
+  voiceRejected: (n) => `${n} ${n === 1 ? 'command' : 'commands'} could not be read`,
+  voiceTokenRow: (token, count) => `${token} ×${count}`,
+  voiceErrorRate: 'Too many requests — wait a moment',
+  voiceErrorUpstream: 'Speech service is unavailable',
+  voiceErrorGeneric: 'Something went wrong — try again',
 }
 
 // Russian uses the official Carcassonne (Hobby World) rule terms:
@@ -834,6 +867,22 @@ export const ru: Strings = {
   confirmDeletePlayer: (name) => `Удалить ${name} из состава? Прошлые игры останутся в истории.`,
   gamesPlural: (n) => pluralRu(n, ['игра', 'игры', 'игр']),
   winsPlural: (n) => pluralRu(n, ['победа', 'победы', 'побед']),
+
+  voiceHold: 'Удерживайте, чтобы говорить',
+  voiceListening: 'Слушаю…',
+  voiceThinking: 'Разбираю…',
+  voiceOffline: 'Голосу нужна сеть',
+  voiceMicDenied: 'Доступ к микрофону заблокирован — разрешите его в настройках браузера',
+  voiceHeard: 'Услышано',
+  voiceApply: 'Применить',
+  voiceCancel: 'Отмена',
+  voiceNothingHeard: 'Не расслышал, что начислить',
+  voiceLowConfidence: 'Подчёркнутые слова расслышаны неуверенно — проверьте',
+  voiceRejected: (n) => `${n} ${pluralRu(n, ['команду', 'команды', 'команд'])} не удалось разобрать`,
+  voiceTokenRow: (token, count) => `${token} ×${count}`,
+  voiceErrorRate: 'Слишком много запросов — подождите немного',
+  voiceErrorUpstream: 'Сервис распознавания недоступен',
+  voiceErrorGeneric: 'Что-то пошло не так — попробуйте ещё раз',
 }
 
 const TABLES: Record<Lang, Strings> = { en, ru }
