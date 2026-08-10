@@ -27,10 +27,12 @@ export interface UseClub {
   renamePlayer: (id: string, name: string) => Promise<void>
   deletePlayer: (id: string) => Promise<void>
   recordFinish: (state: GameState) => Promise<boolean>
+  rotateToken: () => Promise<boolean>
+  voiceCredential: () => { code: string; token: string } | null
 }
 
 /** Error string keys understood by the UI (mapped to localized copy there). */
-type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubRateLimited' | 'clubError'
+type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubRateLimited' | 'clubSessionExpired' | 'clubError'
 
 const normalizeCode = (code: string) => code.trim().toUpperCase()
 
@@ -97,6 +99,11 @@ export function useClub(): UseClub {
         ...init,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${a.token}`, ...(init?.headers ?? {}) },
       })
+      // A 401 here means the stored token is no longer the club's — someone
+      // rotated it. Say so, and specifically do NOT clear the cached club:
+      // losing the code because a token went stale is a worse bug than the one
+      // being reported.
+      if (res.status === 401) { setError('clubSessionExpired' as ErrKey); return false }
       if (!res.ok) { setError('clubError' as ErrKey); return false }
       const data = (await res.json()) as { club: ClubView }
       persist({ ...a, name: data.club.name, roster: data.club.roster, history: data.club.history, voice: data.club.voice })
@@ -127,6 +134,42 @@ export function useClub(): UseClub {
     return authedFetch('/games', { method: 'POST', body: JSON.stringify({ game }) })
   }, [authedFetch])
 
+  const rotateToken = useCallback(async (): Promise<boolean> => {
+    const a = ref.current
+    if (!a) return false
+    setBusy(true); setError(null)
+    try {
+      const res = await fetch(`/api/club/${a.code}/rotate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${a.token}` },
+      })
+      if (res.status === 401) { setError('clubSessionExpired' as ErrKey); return false }
+      if (!res.ok) { setError('clubError' as ErrKey); return false }
+      const data = (await res.json()) as { token: string; club: ClubView }
+      persist({
+        ...a, token: data.token, name: data.club.name,
+        roster: data.club.roster, history: data.club.history, voice: data.club.voice,
+      })
+      return true
+    } catch { setError('clubError' as ErrKey); return false }
+    finally { setBusy(false) }
+  }, [persist])
+
+  /**
+   * The credential /api/voice needs, or null when this device has none.
+   *
+   * A getter over the ref, not a value: `send` in useVoice runs from a
+   * MediaRecorder `onstop` handler that closed over an older render, and after
+   * a rotation a stale token is a guaranteed 401. Returns null for an
+   * un-entitled club too, so the request is never made rather than being made
+   * and refused.
+   */
+  const voiceCredential = useCallback((): { code: string; token: string } | null => {
+    const a = ref.current
+    if (!a || !(a.voice ?? false)) return null
+    return { code: a.code, token: a.token }
+  }, [])
+
   const club: ClubView | null = active
     ? {
       code: active.code, name: active.name,
@@ -140,5 +183,5 @@ export function useClub(): UseClub {
     [active],
   )
 
-  return { club, busy, error, clearError, leaderboard, createClub, joinClub, leaveClub, refresh, renamePlayer, deletePlayer, recordFinish }
+  return { club, busy, error, clearError, leaderboard, createClub, joinClub, leaveClub, refresh, renamePlayer, deletePlayer, recordFinish, rotateToken, voiceCredential }
 }

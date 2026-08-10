@@ -239,7 +239,10 @@ export interface Strings {
   clubNotFound: string
   wrongPassword: string
   clubRateLimited: string
+  clubSessionExpired: string
   clubError: string
+  rotateClubToken: string
+  rotateClubTokenConfirm: string
   playingInClub: (name: string) => string
   notInClubHint: string
   rosterPickHint: string
@@ -535,7 +538,10 @@ export const en: Strings = {
   clubNotFound: 'Club not found.',
   wrongPassword: 'Wrong password.',
   clubRateLimited: 'Too many attempts — wait a minute and try again.',
+  clubSessionExpired: 'Your club session expired — enter the password again.',
   clubError: "Couldn't reach the club. Try again.",
+  rotateClubToken: 'Sign out other devices',
+  rotateClubTokenConfirm: 'Everyone else will have to enter the club password again. Continue?',
   playingInClub: (name) => `Playing in ${name}`,
   notInClubHint: 'Create or join a club to pick saved players and keep a leaderboard.',
   rosterPickHint: 'Tap a saved player to add them, or type a new name.',
@@ -838,7 +844,10 @@ export const ru: Strings = {
   clubNotFound: 'Клуб не найден.',
   wrongPassword: 'Неверный пароль.',
   clubRateLimited: 'Слишком много попыток — подождите минуту.',
+  clubSessionExpired: 'Сессия клуба истекла — введите пароль клуба заново.',
   clubError: 'Не удалось связаться с клубом. Попробуйте ещё раз.',
+  rotateClubToken: 'Выйти на других устройствах',
+  rotateClubTokenConfirm: 'Остальным придётся снова ввести пароль клуба. Продолжить?',
   playingInClub: (name) => `Клуб: ${name}`,
   notInClubHint: 'Создайте клуб или войдите, чтобы выбирать сохранённых игроков и вести таблицу лидеров.',
   rosterPickHint: 'Нажмите на сохранённого игрока, чтобы добавить его, или введите новое имя.',

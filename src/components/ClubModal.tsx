@@ -4,7 +4,7 @@ import type { LeaderRow } from '../game/standings'
 import { useI18n } from '../i18n'
 
 type Tab = 'leaderboard' | 'history' | 'roster'
-type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubRateLimited' | 'clubError'
+type ErrKey = 'clubCodeTaken' | 'clubNotFound' | 'wrongPassword' | 'clubRateLimited' | 'clubSessionExpired' | 'clubError'
 
 interface Props {
   club: ClubView | null
@@ -17,6 +17,7 @@ interface Props {
   onLeave: () => void
   onRename: (id: string, name: string) => Promise<void>
   onDelete: (id: string) => Promise<void>
+  onRotate: () => Promise<boolean>
   onClose: () => void
 }
 
@@ -68,7 +69,7 @@ function AuthForms(props: Props) {
     if (!key) return null
     const map: Record<ErrKey, string> = {
       clubCodeTaken: t.clubCodeTaken, clubNotFound: t.clubNotFound, wrongPassword: t.wrongPassword,
-      clubRateLimited: t.clubRateLimited, clubError: t.clubError,
+      clubRateLimited: t.clubRateLimited, clubSessionExpired: t.clubSessionExpired, clubError: t.clubError,
     }
     return map[key as ErrKey] ?? t.clubError
   }
@@ -156,7 +157,14 @@ function ClubContent(props: Props & { club: ClubView; lang: 'en' | 'ru' }) {
         {tab === 'roster' && <Roster {...props} />}
       </div>
 
-      <div className="border-t border-line/10 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="flex flex-col gap-2 border-t border-line/10 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button
+          type="button"
+          onClick={() => { if (confirm(t.rotateClubTokenConfirm)) void props.onRotate() }}
+          className="w-full rounded-xl bg-overlay/5 py-2.5 text-sm font-semibold text-fg/70 hover:bg-overlay/10"
+        >
+          {t.rotateClubToken}
+        </button>
         <button
           type="button"
           onClick={() => { if (confirm(t.leaveClubConfirm)) { props.onLeave(); props.onClose() } }}

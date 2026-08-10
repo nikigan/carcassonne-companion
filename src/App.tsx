@@ -344,6 +344,7 @@ export default function App() {
           onLeave={game.leaveClub}
           onRename={game.renamePlayer}
           onDelete={game.deletePlayer}
+          onRotate={game.rotateClubToken}
           onClose={() => setClubOpen(false)}
         />
       )}
