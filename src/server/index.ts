@@ -156,10 +156,24 @@ export default {
     const url = new URL(request.url)
     const club = url.pathname.match(/^\/api\/club\/([A-Za-z0-9-]+)(?:\/.*)?$/)
     if (club) {
-      const code = club[1].toUpperCase()
+      // One parse. The regex above still gates entry to this branch (so it's
+      // the charset/shape check on the code), but the code itself now comes
+      // from `parts[2]` rather than a second, redundant split of the same
+      // pathname — `parts[2]` and the capture group are always the same string.
+      const parts = url.pathname.split('/').filter(Boolean)
+      const code = parts[2].toUpperCase()
       // Password guessing buys GPU time now that a club password is what
       // unlocks /api/voice, so cap it BEFORE the DO spends 100k PBKDF2
-      // iterations on a guess (src/server/crypto.ts).
+      // iterations on a guess (src/server/crypto.ts). That cost is paid on
+      // TWO doors, not one: `POST /api/club/<code>` with no sub-path CREATES
+      // a club and hashes its password the same way `/auth` verifies one, and
+      // both are equally unauthenticated. So this limiter covers both —
+      // `parts.length === 3` is creation, `parts[3] === 'auth'` is the
+      // password check — sharing ONE key (`auth:${code}`) because what needs
+      // bounding is the total PBKDF2 spend against this club code, regardless
+      // of which door it came through. That's generous in practice: creating
+      // a club and then joining from five phones is six requests against a
+      // budget of ten.
       //
       // Keyed on the CLUB CODE, not the IP: a distributed guesser walks
       // straight through an IP key, and what needs protecting is this club's
@@ -171,10 +185,23 @@ export default {
       // trailing slash makes `endsWith('/auth')` false while the DO still
       // treats the request as a full password verification, which would skip
       // this limiter on exactly the request it exists to cap.
-      const parts = url.pathname.split('/').filter(Boolean)
-      if (request.method === 'POST' && parts[3] === 'auth') {
-        const { success } = await env.CLUB_AUTH_LIMITER.limit({ key: `auth:${code}` })
-        if (!success) return Response.json({ error: 'rate limited' }, { status: 429 })
+      if (request.method === 'POST' && (parts.length === 3 || parts[3] === 'auth')) {
+        let allowed: boolean
+        try {
+          const { success } = await env.CLUB_AUTH_LIMITER.limit({ key: `auth:${code}` })
+          allowed = success
+        } catch (e) {
+          // Fail OPEN: this limiter guards cost (PBKDF2 CPU time), not access
+          // — the password check itself is the actual boundary and still runs
+          // right after. Refusing every club request because the limiter
+          // hiccuped is worse than briefly unbounded PBKDF2 spend.
+          console.error('[club] rate limiter failed', JSON.stringify({
+            code, path: url.pathname,
+            error: e instanceof Error ? `${e.name}: ${e.message}` : String(e),
+          }))
+          allowed = true
+        }
+        if (!allowed) return Response.json({ error: 'rate limited' }, { status: 429 })
       }
       return env.CLUB.getByName(code).fetch(request)
     }

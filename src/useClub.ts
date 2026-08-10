@@ -61,6 +61,7 @@ export function useClub(): UseClub {
         body: JSON.stringify({ name, password }),
       })
       if (res.status === 409) { setError('clubCodeTaken' as ErrKey); return false }
+      if (res.status === 429) { setError('clubRateLimited' as ErrKey); return false }
       if (!res.ok) { setError('clubError' as ErrKey); return false }
       const data = (await res.json()) as { token: string; club: ClubView }
       persist({ code: data.club.code, name: data.club.name, token: data.token, roster: data.club.roster, history: data.club.history, voice: data.club.voice })

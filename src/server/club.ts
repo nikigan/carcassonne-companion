@@ -132,7 +132,11 @@ export class Club extends DurableObject<Env> {
     // Any member holding the current token may do this, because clubs have no
     // owner. Deliberate: the blast radius is one re-entry of a password those
     // members already know. Revisit if clubs ever grow roles.
-    if (request.method === 'POST' && sub[0] === 'rotate') {
+    // `sub.length === 1` matches the auth route's strictness above, for the
+    // same reason: without it `/rotate/<anything>` would also rotate. This
+    // sits behind the `authed()` gate so it isn't exploitable today, but a
+    // route added above that gate later shouldn't inherit a looser match here.
+    if (request.method === 'POST' && sub[0] === 'rotate' && sub.length === 1) {
       this.data = { ...this.data, writeToken: randomToken() }
       this.persist()
       return Response.json({ token: this.data.writeToken, club: this.view() })
