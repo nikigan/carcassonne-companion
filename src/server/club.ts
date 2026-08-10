@@ -106,8 +106,11 @@ export class Club extends DurableObject<Env> {
 
     if (!exists) return Response.json({ error: 'not found' }, { status: 404 })
 
-    // AUTH — unlock/join with the password.
-    if (request.method === 'POST' && sub[0] === 'auth') {
+    // AUTH — unlock/join with the password. `sub.length === 1` is deliberate:
+    // it keeps `/auth/<anything>` from reaching `verifyPassword` — such a
+    // request falls through to the `authed()` gate below and 401s without
+    // spending the 100k PBKDF2 iterations a real check costs.
+    if (request.method === 'POST' && sub[0] === 'auth' && sub.length === 1) {
       const body = (await request.json().catch(() => null)) as { password?: unknown } | null
       const password = typeof body?.password === 'string' ? body.password : ''
       const ok = await verifyPassword(password, this.data.pwSalt, this.data.pwHash)

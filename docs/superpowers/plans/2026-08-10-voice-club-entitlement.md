@@ -525,7 +525,13 @@ with:
       // password and this object's CPU. The cost of that choice, accepted: a
       // stranger can spend the budget and stall legitimate joins for up to a
       // minute.
-      if (request.method === 'POST' && url.pathname.endsWith('/auth')) {
+      // Parsed the same way the Club DO parses it (`sub[0] === 'auth'` over
+      // split('/').filter(Boolean)), NOT with a pathname suffix test: a
+      // trailing slash makes `endsWith('/auth')` false while the DO still
+      // treats the request as a full password verification, which would skip
+      // this limiter on exactly the request it exists to cap.
+      const parts = url.pathname.split('/').filter(Boolean)
+      if (request.method === 'POST' && parts[3] === 'auth') {
         const { success } = await env.CLUB_AUTH_LIMITER.limit({ key: `auth:${code}` })
         if (!success) return Response.json({ error: 'rate limited' }, { status: 429 })
       }
