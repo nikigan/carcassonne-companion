@@ -14,25 +14,17 @@ export type NormalizedCommand =
   | { action: 'tokens'; playerIds: string[]; delta: TokenDelta }
 
 export type RejectReason =
-  | 'unknown-player'  // a ref not in the roster
-  | 'no-player'       // a command naming nobody
-  | 'bad-shape'       // not an object, missing kind, unknown or disabled kind
-  | 'out-of-range'    // a value outside its VOICE_KINDS bounds
+  | 'unknown-player'  // a players[] ref that does not resolve to a real player
+  | 'no-player'       // players[] present but empty
+  | 'bad-shape'       // not an object, or `kind` is missing/unknown/inactive
+  | 'missing-field'   // a field with no VoiceField `default` (a magnitude) was omitted
+  | 'out-of-range'    // a supplied value fails its type/bounds/enum check, or a
+                       // cross-field rule (e.g. pennants > tiles), or a computed
+                       // amount that is somehow still non-finite
 
 export interface NormalizeResult {
   commands: NormalizedCommand[]
   rejected: { reason: RejectReason; raw: unknown }[]
-}
-
-/** The value a gated-off or omitted *modifier* field takes. `completed` is
- *  special-cased against the endgame flag, matching the ScoreModal form
- *  defaults. A field with no entry here is a magnitude, not a modifier
- *  (`tiles`, `value`, `points`, `animal`, `amount`) — the model must supply
- *  it, and its absence rejects the command rather than inventing a score the
- *  speaker never said. */
-const DEFAULTS: Record<string, string | number | boolean> = {
-  pennants: 0, surrounding: 0, cities: 0, castles: 0, meeples: 1, count: 1,
-  inn: false, cathedral: false, pig: false, magic: 'none', mode: 'farmer', bonus: 3,
 }
 
 /** Exported so the confirmation card rescores an edited row through exactly
@@ -94,10 +86,11 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
       const v = c[f.key]
       if (v === undefined || v === null) {
         if (f.key === 'completed') { values[f.key] = !state.endgame; continue }
-        // No DEFAULTS entry means this is a magnitude the model must supply —
-        // defaulting it would invent a score, so the command is malformed.
-        if (!(f.key in DEFAULTS)) { badReason = 'bad-shape'; break }
-        values[f.key] = DEFAULTS[f.key]
+        // No `default` on the field spec means this is a magnitude — defaulting
+        // it would invent a score the speaker never said, so the command is
+        // incomplete rather than malformed-but-fixable.
+        if (f.default === undefined) { badReason = 'missing-field'; break }
+        values[f.key] = f.default
         continue
       }
       if (f.type === 'int') {
@@ -113,15 +106,15 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
     }
     if (badReason) { reject(badReason); continue }
     // Every field the active set does not cover falls back to its default, so a
-    // descriptor is always complete even when expansions are off. A mandatory
-    // field with no DEFAULTS entry can never be completed this way, so a kind
-    // whose magnitude field is itself gated off is rejected rather than
-    // silently scored as NaN.
+    // descriptor is always complete even when expansions are off. A magnitude
+    // field (no `default`) can never be completed this way, so a kind whose
+    // magnitude field is itself gated off is rejected rather than silently
+    // scored as NaN.
     for (const f of VOICE_KINDS[kind].fields) {
       if (f.key in values) continue
       if (f.key === 'completed') { values[f.key] = !state.endgame; continue }
-      if (!(f.key in DEFAULTS)) { badReason = 'bad-shape'; break }
-      values[f.key] = DEFAULTS[f.key]
+      if (f.default === undefined) { badReason = 'missing-field'; break }
+      values[f.key] = f.default
     }
     if (badReason) { reject(badReason); continue }
 

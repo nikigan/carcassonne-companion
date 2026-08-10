@@ -27,6 +27,16 @@ interface FieldBase {
   /** Gate this field. A gated-off field is absent from the schema and the
    *  editors, and `normalize.ts` supplies the descriptor's default. */
   requires?: ExpansionId
+  /**
+   * The value to use when the speaker did not say this field (omitted, or
+   * gated off by an inactive expansion). A field with NO `default` is the
+   * command's magnitude, or one of them — omitting it means we do not know
+   * what was scored, so `normalize.ts` rejects the command rather than
+   * inventing a number. `completed` is the one exception: it is never given a
+   * `default` here because it derives from the game's endgame flag, not from
+   * a constant.
+   */
+  default?: string | number | boolean
 }
 
 export type VoiceField =
@@ -41,38 +51,44 @@ export interface VoiceKindSpec {
   fields: readonly VoiceField[]
 }
 
-/** The mage/witch rides on roads and cities alike. */
+/** The mage/witch rides on roads and cities alike — a modifier, defaults off. */
 const MAGIC: VoiceField = {
-  key: 'magic', type: 'enum', requires: 'mageWitch',
+  key: 'magic', type: 'enum', requires: 'mageWitch', default: 'none',
   options: [{ value: 'none' }, { value: 'mage' }, { value: 'witch' }],
 }
 
 export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
   road: {
     fields: [
+      // The road's length — its magnitude. No default.
       { key: 'tiles', type: 'int', min: 1, max: 50 },
       { key: 'completed', type: 'bool' },
-      { key: 'inn', type: 'bool', requires: 'innsCathedrals' },
+      { key: 'inn', type: 'bool', requires: 'innsCathedrals', default: false },
       MAGIC,
     ],
   },
   city: {
     fields: [
+      // The city's size — its magnitude. No default.
       { key: 'tiles', type: 'int', min: 1, max: 50 },
-      { key: 'pennants', type: 'int', min: 0, max: 50 },
+      // A modifier on top of `tiles`; unstated shields default to none.
+      { key: 'pennants', type: 'int', min: 0, max: 50, default: 0 },
       { key: 'completed', type: 'bool' },
-      { key: 'cathedral', type: 'bool', requires: 'innsCathedrals' },
+      { key: 'cathedral', type: 'bool', requires: 'innsCathedrals', default: false },
       MAGIC,
     ],
   },
   cloister: {
     fields: [
+      // The only number driving `scoreCloister`'s incomplete case — its
+      // magnitude. No default.
       { key: 'surrounding', type: 'int', min: 0, max: 8 },
       { key: 'completed', type: 'bool' },
     ],
   },
   garden: {
     requires: 'abbot',
+    // Scores exactly like a monastery — `surrounding` is its sole magnitude.
     fields: [{ key: 'surrounding', type: 'int', min: 0, max: 8 }],
   },
   abbey: {
@@ -84,25 +100,32 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
   },
   field: {
     fields: [
+      // How many completed cities the field touches — its magnitude. No
+      // default: a farmer's field with an unstated city count is unscoreable,
+      // not a field touching zero cities.
       { key: 'cities', type: 'int', min: 0, max: 30 },
-      { key: 'pig', type: 'bool', requires: 'tradersBuilders' },
-      { key: 'castles', type: 'int', min: 0, max: 10, requires: 'bridgesCastlesBazaars' },
+      { key: 'pig', type: 'bool', requires: 'tradersBuilders', default: false },
+      { key: 'castles', type: 'int', min: 0, max: 10, requires: 'bridgesCastlesBazaars', default: 0 },
       {
-        key: 'mode', type: 'enum', requires: 'abbeyMayor',
+        key: 'mode', type: 'enum', requires: 'abbeyMayor', default: 'farmer',
         options: [{ value: 'farmer' }, { value: 'barn' }, { value: 'barnCut' }],
       },
     ],
   },
   castle: {
     requires: 'bridgesCastlesBazaars',
+    // The whole score. No default.
     fields: [{ key: 'value', type: 'int', min: 1, max: 50 }],
   },
   message: {
     requires: 'messages',
+    // The whole score. No default.
     fields: [{ key: 'points', type: 'int', min: 1, max: 100 }],
   },
   circus: {
     requires: 'circus',
+    // Both fields are magnitudes: the animal picks the per-meeple rate,
+    // meeples is the multiplier — neither has a sane invented value.
     fields: [
       {
         key: 'animal', type: 'enum',
@@ -116,21 +139,29 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
   },
   acrobats: {
     requires: 'circus',
+    // The whole score (times a fixed per-acrobat rate). No default.
     fields: [{ key: 'count', type: 'int', min: 1, max: 20 }],
   },
   ringmaster: {
     requires: 'circus',
+    // The whole score (times a fixed per-tile rate). No default.
     fields: [{ key: 'tiles', type: 'int', min: 1, max: 20 }],
   },
   fairy: {
     requires: 'princessDragon',
+    // The whole score — picks the turn bonus or the feature bonus. No
+    // default: defaulting to either legal value would invent which one the
+    // speaker meant.
     fields: [{ key: 'bonus', type: 'enum', options: [{ value: 1 }, { value: 3 }] }],
   },
   manual: {
+    // The whole score. No default.
     fields: [{ key: 'amount', type: 'int', min: -100, max: 100 }],
   },
   token: {
     effect: 'token',
+    // Both fields are magnitudes: which good, and how many. Neither has a
+    // sane invented value.
     fields: [
       {
         key: 'token', type: 'enum',

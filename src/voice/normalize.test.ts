@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { normalizeCommands } from './normalize'
 import type { GameState, Player } from '../types'
 import { emptyGoods } from '../types'
-import { BASE_ONLY } from '../expansions'
+import { ALL_ON, BASE_ONLY } from '../expansions'
+import { VOICE_KINDS, type VoiceKind } from './fields'
 
 const player = (id: string, name: string): Player => ({
   id, name, color: '#E86AA6', score: 0, goods: emptyGoods(), gold: 0,
@@ -138,11 +139,19 @@ describe('normalizeCommands', () => {
     ['message missing points', { players: ['p1'], kind: 'message' }, { messages: true }],
     ['circus missing animal', { players: ['p1'], kind: 'circus', meeples: 2 }, { circus: true }],
     ['manual missing amount', { players: ['p1'], kind: 'manual' }, {}],
-  ])('rejects %s as bad-shape, never scoring NaN', (_label, cmd, expansionsOn) => {
+    ['acrobats missing count', { players: ['p1'], kind: 'acrobats' }, { circus: true }],
+    ['circus missing meeples', { players: ['p1'], kind: 'circus', animal: 'bear' }, { circus: true }],
+    ['fairy missing bonus', { players: ['p1'], kind: 'fairy' }, { princessDragon: true }],
+    ['cloister missing surrounding', { players: ['p1'], kind: 'cloister', completed: false }, {}],
+    ['garden missing surrounding', { players: ['p1'], kind: 'garden' }, { abbot: true }],
+    ['abbey missing surrounding', { players: ['p1'], kind: 'abbey', completed: false }, { abbeyMayor: true }],
+    ['token missing count', { players: ['p1'], kind: 'token', token: 'wine' }, { tradersBuilders: true }],
+    ['field missing cities', { players: ['p1'], kind: 'field' }, {}],
+  ])('rejects %s as missing-field, never inventing the magnitude', (_label, cmd, expansionsOn) => {
     const state = game({ expansions: { ...BASE_ONLY, ...expansionsOn } })
     const r = run([cmd], state)
     expect(r.commands).toEqual([])
-    expect(r.rejected[0].reason).toBe('bad-shape')
+    expect(r.rejected[0].reason).toBe('missing-field')
   })
 
   it('never returns a non-finite amount, even from a batch mixing missing-field commands', () => {
@@ -234,4 +243,54 @@ describe('normalizeCommands', () => {
     // scoreCloister(2, true) = 9 (completed monasteries always score 9).
     expect(r.commands[0]).toMatchObject({ amount: 9 })
   })
+})
+
+/**
+ * One fully-populated, legitimately-scoring command per kind (everything but
+ * `players`/`kind`) — the baseline the table-driven guard below mutates by
+ * deleting exactly one field at a time. Every value here must itself pass
+ * every check normalize.ts runs (range, cross-field, non-zero) so that when a
+ * test below deletes an unrelated field, the rejection it observes can only
+ * be caused by that deletion.
+ */
+const FULL_COMMANDS: Record<VoiceKind, Record<string, unknown>> = {
+  road: { tiles: 5, completed: true, inn: true, magic: 'mage' },
+  city: { tiles: 5, pennants: 2, completed: true, cathedral: true, magic: 'none' },
+  cloister: { surrounding: 4, completed: false },
+  garden: { surrounding: 4 },
+  abbey: { surrounding: 4, completed: false },
+  field: { cities: 3, pig: true, castles: 2, mode: 'farmer' },
+  castle: { value: 7 },
+  message: { points: 10 },
+  circus: { animal: 'bear', meeples: 2 },
+  acrobats: { count: 3 },
+  ringmaster: { tiles: 4 },
+  fairy: { bonus: 3 },
+  manual: { amount: 7 },
+  token: { token: 'wine', count: 2 },
+}
+
+/**
+ * Table-driven guard: for every field in VOICE_KINDS that has no `default`
+ * (i.e. every magnitude), omitting it from an otherwise-fully-valid command
+ * must reject as `missing-field`. Generated straight from the table rather
+ * than hand-listed, so a future kind or field is covered automatically —
+ * this is the property a flat, field-name-keyed default map never had, and
+ * exactly the gap that let acrobats/circus/fairy/garden/abbey/cloister/token/
+ * field slip through in an earlier round.
+ */
+describe('normalizeCommands — every magnitude field is mandatory', () => {
+  const state = game({ expansions: { ...ALL_ON } })
+  for (const [kind, spec] of Object.entries(VOICE_KINDS) as [VoiceKind, typeof VOICE_KINDS[VoiceKind]][]) {
+    for (const f of spec.fields) {
+      if (f.key === 'completed' || f.default !== undefined) continue
+      it(`rejects ${kind} missing ${f.key} as missing-field`, () => {
+        const full: Record<string, unknown> = { players: ['p1'], kind, ...FULL_COMMANDS[kind] }
+        delete full[f.key]
+        const r = run([full], state)
+        expect(r.commands).toEqual([])
+        expect(r.rejected[0].reason).toBe('missing-field')
+      })
+    }
+  }
 })
