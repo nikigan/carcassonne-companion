@@ -859,6 +859,130 @@ good-selector and a count, so the generic loop renders them — closing the
 former limitation that a mis-transcribed token row could only be deleted and
 re-said. Design: `docs/superpowers/specs/2026-08-10-voice-confirm-score-ui-design.md`.
 
+## Auto-apply, the waveform, and the bigger mic
+
+Four more slices, shipped 2026-08-11 as a set of client-only changes on top of
+everything above — none of them touch `/api/voice`, the JSON Schema, the
+prompt, or `src/voice/`'s pure core. Design: `docs/superpowers/specs/
+2026-08-11-voice-improvements-design.md`; plan: `docs/superpowers/plans/
+2026-08-11-voice-improvements.md`.
+
+### Auto-apply: skipping the card
+
+`VoiceConfirmModal` is the default, but it is now skippable.
+`src/voiceSettings.ts`'s `useVoiceAuto` reads and writes a single
+device-local flag, `carcassonne-companion:voice-auto` in `localStorage`,
+surfaced through `App.tsx`'s header menu as **🎙 Apply voice instantly**,
+rendered under the same gate as the mic itself (`game.club?.voice`, and not
+finished) — a club without the entitlement gets no switch for a capability it
+doesn't have. The pure `parseVoiceAuto(raw)` treats only the literal `'on'`
+as enabled: absent, empty, or a value from some older or future shape of the
+flag all read as off, because this switch removes the last human look before
+a spoken sentence changes scores, and the safe reading of anything unexpected
+is "keep asking." It mirrors the per-device sound preference in
+`useMessageAlerts` for the same reason: a *synced* flag would let one player
+in a room disarm every other player's confirmation card, and nobody
+consented to that by flipping their own.
+
+When it's on, an effect in `App.tsx` watching `voice.proposal` dispatches the
+moment a proposal lands — `VoiceConfirmModal` is never rendered at all — by
+calling `applyVoiceRows`, the exact function the card's own Apply button
+calls. That sharing is the point: the two paths cannot dispatch differently,
+because they are the same code walking the same rows through
+`game.addScore`/`game.recordTokens`. Rows `normalize.ts` already rejected are
+simply absent from `proposal.commands`; rows that price to zero (`isZero`,
+also shared with the card) are filtered out immediately before the call.
+Both kinds vanish **silently** — no toast, no count, nothing — and the score
+log is the only feedback: a row that lands there is a row that was applied,
+and it now eases in rather than appearing mid-frame (see *the score log*,
+below). An `appliedProposal` ref keyed on the proposal object itself keeps a
+second run of the same effect from double-dispatching.
+
+Not covered by auto-apply, and out of scope for this round: `recordTokens`
+writes nothing to the score log, so an auto-applied token award ("Насте
+бочка вина") shows only as a changed goods chip on the player card, with no
+log row to animate and no other feedback either. Accepted for now — per-token
+log entries are separate later work that fixes this for free.
+
+### The waveform: `useVoice` owns the analyser because it owns the mic
+
+The recording pill's live bars come from a `Uint8Array`, an `AnalyserNode`
+and an `AudioContext`, all living inside `useVoice.ts` rather than inside
+`VoiceWave.tsx` — because the analyser has to tap the same `MediaStream` the
+recorder itself is reading, and `useVoice` is what already owns that stream.
+`attachAnalyser(stream)` runs immediately after `getUserMedia` resolves, and
+only past the point where a cancelled-during-the-permission-prompt press
+bails out, so a press that never becomes a real recording never gets an
+`AudioContext` either. It builds an `AudioContext` (falling back to
+`webkitAudioContext`), resumes it — iOS Safari has been known to hand back a
+suspended context even for a stream source, a workaround with no phone yet to
+confirm it against, see *what's unverified* below — sets `fftSize: 512` on
+the analyser, and connects the stream through it.
+
+The whole graph is **best-effort**. Every step sits inside one `try`; on any
+failure — no Web Audio API, a refused `AudioContext`, a throw from
+`createMediaStreamSource` — `analyser.current`/`levelBuf.current` stay `null`,
+and a context that was constructed before the throw is closed inside the
+`catch` rather than left to leak with nothing holding a reference to it.
+`getLevel()` (also on `useVoice`) reads a `null` analyser as `0`
+unconditionally, so a failed graph draws a flat, silent pill rather than
+breaking the one thing the player actually asked for — the recording itself.
+Teardown happens in two places on purpose: inside `cleanup()`, which every
+path that ends a recording calls, and again inside the hook's unmount effect,
+because a component can disappear mid-recording — navigating away, a room
+disconnect — without `cleanup()` ever running.
+
+`getLevel` is **polled**, not subscribed to. `VoiceWave.tsx` samples it on a
+plain `setInterval` at `PERIOD = 70`ms (~14Hz) rather than reading it once per
+`requestAnimationFrame` or wiring a subscription, because a subscription
+would drive re-renders at the audio graph's own cadence — and `VoiceWave` is
+deliberately the *only* thing that re-renders at that cadence. It is split
+out of `VoiceButton` for exactly this reason, so the button, `App`, and the
+whole scoreboard beneath stay untouched while the pill redraws roughly
+fourteen times a second. The pure exported `rmsLevel(samples)` (in
+`useVoice.ts`) computes RMS over the *time-domain* bytes, not the frequency
+bins — the measure that actually tracks how loud a voice is — re-centring
+each byte from `getByteTimeDomainData`'s 0–255 range (128 = silence) to ±1
+before squaring, then applies a fixed `LEVEL_GAIN = 3.5` before clamping to
+`[0, 1]`: ordinary speech at arm's length sits near 0.1 raw RMS, which would
+draw as a flat line without the gain.
+
+### Hit-box inflation: scaling the cached rect, not re-reading it
+
+The mic button grows to `scale-125` (`RECORDING_SCALE`) while recording, so
+the box the player is actually pressing is 25% bigger on screen than
+`getBoundingClientRect()` would report — the CSS transform changes paint, not
+layout. `VoiceButton` reads the rect **once**, at `pointerdown`, before the
+recording transform applies, and the pure exported `hitBox(rect, scale)`
+inflates it about its own centre — the transform's origin — rather than the
+button re-reading `getBoundingClientRect()` on every `pointermove`, a layout
+read on a handler that can fire dozens of times over one press. The same
+cached, inflated box is what the drag-off/drag-back decision is tested
+against for the whole press, including while cancel is armed and the button
+has visually shrunk back to `scale-100`: the hit region stays a little larger
+than what's drawn for that stretch, which errs toward "stay inside" — the
+forgiving direction for a gesture whose entire purpose is "let go if you said
+the wrong thing."
+
+### The score log eases a new row in
+
+`useFlipList` (`src/components/useFlipList.ts`) was pulled out of
+`Scoreboard.tsx`, where it already drove the player cards' debounced
+re-rank, and is now also handed the score log's row ids — one FLIP
+implementation shared verbatim rather than a second twenty-line copy in the
+same file. A newly-applied command's row fades in from just above its
+resting place while the rows already in the log glide down to make room, on
+both the player-card reorder and the log's newest-first insert.
+
+It skips animating entirely whenever `document.visibilityState === 'hidden'`.
+`requestAnimationFrame` never fires on a hidden document, and the FLIP
+"invert" step here is only ever undone from inside an `rAF` callback — so
+animating on a page the browser has frozen (a backgrounded tab, an inactive
+PWA) could strand a row at `opacity: 0`, genuinely invisible, waiting on an
+`rAF` callback a frozen page may never deliver. There is nothing to animate
+for someone who isn't looking, so the hidden case skips straight to the
+bookkeeping and lets the *next* visible change animate instead.
+
 ## Why `Lang` lives in `src/lang.ts`
 
 `src/lang.ts` exports nothing but `export type Lang = 'en' | 'ru'`. It exists
@@ -1228,26 +1352,68 @@ few questions and left the rest open. Concretely:
     waiting on it, is also unconfirmed against a live call — the type
     declares support for it, and it is now wired through, but the effect at
     the moment a timeout fires has not been observed.
-- **Nothing has been run end-to-end past STT.** No manual pass on a phone, no
-  two-provider comparison, no confirmation that the confirmation card looks
-  right for a real transcript. Everything in `src/voice/` is Vitest-covered
-  and everything in `useVoice`/`VoiceButton`/`VoiceConfirmModal` is, per this
-  repo's existing convention for hooks and components, unverified by any
-  automated test — but unlike the rest of the app, it also hasn't yet had the
-  manual pass that convention normally substitutes.
+- **Nothing has been run end-to-end past STT — but the UI shell around it now
+  has had one manual pass, and it matters exactly what that pass did and did
+  not cover.** `src/voice/` is Vitest-covered; `useVoice`/`VoiceButton`/
+  `VoiceConfirmModal`/`VoiceWave` remain, per this repo's existing convention
+  for hooks and components, unverified by any automated test. What the
+  convention normally substitutes for that — a manual look — has now happened
+  once: in Chrome against `npm run dev`, with the render gate temporarily
+  forced open (`state.started && !state.finishedAt`, dropping the
+  `game.club?.voice` clause) and that edit reverted before anything was
+  committed. That pass established real behaviour, not just read code: the
+  md+ mic is 80×80 idle, growing to 100px (`scale: 1.25`) and turning red
+  while recording; the pill is always mounted and `aria-hidden`, opening from
+  0 to 288px and holding all 28 bars; the clock resets to `0:00` per
+  recording and keeps ticking, and its last frame stays on screen so it fades
+  out with the pill instead of vanishing mid-collapse; the bars genuinely
+  track loudness — 3px at silence, the full 22px maximum when a tone was
+  injected straight into the app's own `AnalyserNode` — exercising the
+  analyser → `rmsLevel` → bar-height path end to end, short of an actual
+  voice; dragging off the button swaps the icon to ✕, drops the scale back to
+  1, and cross-fades the bars out for "← Release to cancel"; releasing
+  outside cancels cleanly, with no request made and no error shown; and the
+  menu toggle sits under the sound row, flips its ✓, persists `on`/`off`
+  across a reload, and leaves the menu open. That is genuine coverage of the
+  pointer-driven desktop path — and also its limit. The three gaps below are
+  not hedging; they are what one desktop Chrome tab structurally cannot
+  exercise.
+- **Not verified: the narrow-viewport (base 56px) button size.** The
+  automation window would not resize during the pass above, so only the md+
+  (80px/100px) sizing was ever actually seen on screen; the base-width
+  Tailwind classes were read, not watched.
+- **Not verified, visually: the FLIP animations.** The automation tab was
+  permanently `document.visibilityState === 'hidden'` for the whole pass
+  above — precisely the condition `useFlipList` now skips animating under
+  (see *the score log eases a new row in*, above) — so no card reorder and no
+  log-entry animation ever actually played during it. That dead end is also
+  how the hidden-document skip was found in the first place: it's a fix this
+  pass produced, not a gap it merely left open.
+- **Not verified against a real microphone, and in particular not on iOS
+  Safari.** Nothing in this branch has run against `getUserMedia` outside a
+  desktop Chrome permission grant, so whether `AudioContext.resume()`
+  actually leaves the context `running` for a stream source on iOS Safari —
+  the one browser `attachAnalyser`'s workaround targets — is still exactly
+  the guess its own comment says it is.
 - **No browser has run the entitlement gate itself.** Whether the mic button
   actually appears for an entitled club and stays absent for solo play and
   for a club that isn't on `VOICE_CLUBS` has not been checked in a browser —
   only by reading the render gate in `App.tsx` and letting `tsc -b`
   type-check it. Three checks remain, none of them run: solo → no mic; a
-  club outside `VOICE_CLUBS` → no mic; a club on the list → mic present.
+  club outside `VOICE_CLUBS` → no mic; a club on the list → mic present. The
+  manual pass above doesn't move this: it saw the mic by editing the gate
+  away, not by satisfying it, so it says nothing about whether the real
+  `game.club?.voice` condition ever evaluates true in a browser.
 - **No clip has been spoken through the gated endpoint.** The full path —
   hold the mic, speak, get a confirmation card — has not been exercised since
   the gate landed. What has been proven is narrower, and worth stating
   precisely rather than rounding it up: an authenticated `text=` request
   returns `200`, and one authenticated bench call against a single written
   fixture line scored `match=1/1` through the real extraction model. Neither
-  of those touches a microphone, `getUserMedia`, or real audio.
+  of those touches a microphone, `getUserMedia`, or real audio — and neither
+  does the manual pass above: no clip was ever sent to `/api/voice`, so no
+  Workers AI time was spent and the end-to-end round trip remains exactly as
+  unverified as it was before this branch.
 - **The two-browser-profile rotation test has not been run.** The design's
   UI recovery story — join a club in two browser profiles, rotate the token
   in one, watch the other report a stale session (`clubSessionExpired`) and

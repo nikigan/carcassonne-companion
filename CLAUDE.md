@@ -240,12 +240,11 @@ because the `VOICE_CLUBS` allow-list is unset. Turning it on for a club is one
 `npx wrangler secret put VOICE_CLUBS` away, so read `docs/voice.md`'s
 unverified list first: no part of this has been exercised in a browser or
 against real speech. It is entirely **optional**, and since 2026-08-11 it is
-also
-**gated on a club entitlement**: a press-and-hold mic button (`VoiceButton`)
-only renders once `state.started && !state.finishedAt && game.club?.voice` —
-solo play and any club not entitled to voice get no mic at all, not a locked
-one, not an upsell — is disabled offline, and its absence changes nothing
-about solo or room play.
+also **gated on a club entitlement**: a press-and-hold mic button
+(`VoiceButton`) only renders once `state.started && !state.finishedAt &&
+game.club?.voice` — solo play and any club not entitled to voice get no mic
+at all, not a locked one, not an upsell — is disabled offline, and its
+absence changes nothing about solo or room play.
 
 Speak a scoring event or a token award ("красный закрыл дорогу на 6 клеток",
 "Насте бочка вина") and the button POSTs the clip plus a `VoiceContext`
@@ -258,15 +257,22 @@ prompt. The pure, shared `src/voice/` core (`fields.ts`'s `VOICE_KINDS` table
 drives both the schema and the validation in `normalize.ts` from one place)
 turns the raw reply into vetted rows — `normalize.ts` computes every point
 total itself via `game/amount.ts`, since the **LLM never computes points** —
-shown on an editable `VoiceConfirmModal` before anything is dispatched through
-the existing `addScore`/`recordTokens`. Voice field keys **are**
-`ScoreDescriptor` keys (`normalize.ts` spreads the validated values into the
-descriptor), which is why the magnitudes keep per-kind names rather than a
-single `value` — and why a magnitude arriving under another kind's name is
-recovered rather than rejected. That card edits rows with the scoring
-sheet's **own** field bodies (`ScoreForms.tsx`), so the two scoring surfaces
-are identical by construction and voice cannot produce a descriptor a tap
-cannot. `src/lang.ts` holds just the `Lang` type, split out of
+shown by default on an editable `VoiceConfirmModal` before anything is
+dispatched through the existing `addScore`/`recordTokens`. That card is
+skippable: a device-local **Apply voice instantly** toggle in the header menu
+(`src/voiceSettings.ts`, `carcassonne-companion:voice-auto`, default **off**,
+rendered only under the same gate as the mic) dispatches a proposal the moment
+it lands, silently dropping rejected commands and rows that price to zero —
+the score log is the feedback, and a new row there now eases in
+(`src/components/useFlipList.ts`). It is per-device on purpose: a synced flag
+would let one player in a room disarm every other player's card. Voice field
+keys **are** `ScoreDescriptor` keys (`normalize.ts` spreads the validated
+values into the descriptor), which is why the magnitudes keep per-kind names
+rather than a single `value` — and why a magnitude arriving under another
+kind's name is recovered rather than rejected. That card edits rows with the
+scoring sheet's **own** field bodies (`ScoreForms.tsx`), so the two scoring
+surfaces are identical by construction and voice cannot produce a descriptor
+a tap cannot. `src/lang.ts` holds just the `Lang` type, split out of
 `i18n.ts` because a type-only import still pulls the whole target file into
 `tsc`'s program, and `i18n.ts` imports React — which the Worker's DOM-free
 build must never see.
@@ -275,10 +281,11 @@ Key files: `src/voice/{fields,context,terms,vocabulary,schema,prompt,
 normalize}.ts`, `src/server/voice.ts` (the `/api/voice` handler, routed in
 `src/server/index.ts`), `src/server/entitlement.ts` (+ its test — the
 `voiceClubs()` allow-list parser the gate is built on), `src/useVoice.ts`
-(mic + request state machine), `src/components/{VoiceButton,
-VoiceConfirmModal}.tsx`, `src/components/{ScoreForms,ScoreFields}.tsx`
-(shared with the scoring sheet), `src/lang.ts`, and `scripts/voice-bench.ts`
-(a manual, non-CI provider comparison; see below).
+(mic + request state machine), `src/voiceSettings.ts` (the device-local
+auto-apply preference), `src/components/{VoiceButton, VoiceConfirmModal,
+VoiceWave}.tsx`, `src/components/{ScoreForms,ScoreFields}.tsx` (shared with
+the scoring sheet), `src/lang.ts`, and `scripts/voice-bench.ts` (a manual,
+non-CI provider comparison; see below).
 
 **Access, since 2026-08-11: voice is a club capability, not an open
 endpoint.** A request to `/api/voice` spends Workers AI GPU time only when
