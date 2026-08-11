@@ -27,7 +27,8 @@ import type {
   ScoreDescriptor,
 } from './types'
 
-export type Lang = 'en' | 'ru'
+import type { Lang } from './lang'
+export type { Lang }
 
 export const LANGUAGES: { code: Lang; label: string }[] = [
   { code: 'en', label: 'EN' },
@@ -136,7 +137,6 @@ export interface Strings {
   witch: string
 
   // Circus & Artists
-  circusAnimal: string
   meeples: string
   acrobatsCount: string
   ringmasterTiles: string
@@ -238,7 +238,13 @@ export interface Strings {
   clubCodeTaken: string
   clubNotFound: string
   wrongPassword: string
+  clubRateLimited: string
+  clubSessionExpired: string
+  clubReauthHeading: string
+  clubReauthButton: string
   clubError: string
+  rotateClubToken: string
+  rotateClubTokenConfirm: string
   playingInClub: (name: string) => string
   notInClubHint: string
   rosterPickHint: string
@@ -277,9 +283,33 @@ export interface Strings {
   confirmDeletePlayer: (name: string) => string
   gamesPlural: (n: number) => string
   winsPlural: (n: number) => string
+
+  // Voice assistant
+  voiceHold: string
+  voiceListening: string
+  voiceReleaseCancels: string
+  voiceThinking: string
+  voiceOffline: string
+  voiceMicDenied: string
+  voiceInsecure: string
+  voiceHeard: string
+  voiceApply: string
+  voiceCancel: string
+  voiceNothingHeard: string
+  voiceLowConfidence: string
+  voiceRejected: (n: number) => string
+  voiceTokenRow: (token: string, count: number) => string
+  voiceErrorRate: string
+  voiceErrorUnauthorized: string
+  voiceErrorLocked: string
+  voiceErrorUpstream: string
+  voiceErrorGeneric: string
+  voicePlayerAria: (name: string) => string
+  voiceZeroRow: string
+  voiceApplyTotal: (n: number) => string
 }
 
-const en: Strings = {
+export const en: Strings = {
   appTitle: 'Carcassonne',
   appSubtitle: 'Companion',
   menu: 'Menu',
@@ -377,7 +407,6 @@ const en: Strings = {
   mage: 'Mage',
   witch: 'Witch',
 
-  circusAnimal: 'Animal',
   meeples: 'Your meeples nearby',
   acrobatsCount: 'Acrobats',
   ringmasterTiles: 'Adjacent circus / acrobat tiles',
@@ -512,7 +541,13 @@ const en: Strings = {
   clubCodeTaken: 'That club code is taken.',
   clubNotFound: 'Club not found.',
   wrongPassword: 'Wrong password.',
+  clubRateLimited: 'Too many attempts — wait a minute and try again.',
+  clubSessionExpired: 'Your club session expired — enter the password again.',
+  clubReauthHeading: 'Re-enter the club password',
+  clubReauthButton: 'Continue',
   clubError: "Couldn't reach the club. Try again.",
+  rotateClubToken: 'Sign out other devices',
+  rotateClubTokenConfirm: 'Everyone else will have to enter the club password again. Continue?',
   playingInClub: (name) => `Playing in ${name}`,
   notInClubHint: 'Create or join a club to pick saved players and keep a leaderboard.',
   rosterPickHint: 'Tap a saved player to add them, or type a new name.',
@@ -551,11 +586,34 @@ const en: Strings = {
   confirmDeletePlayer: (name) => `Remove ${name} from the roster? Past games stay in history.`,
   gamesPlural: (n) => pluralEn(n, 'game', 'games'),
   winsPlural: (n) => pluralEn(n, 'win', 'wins'),
+
+  voiceHold: 'Hold to speak',
+  voiceListening: 'Listening…',
+  voiceReleaseCancels: 'Release to cancel',
+  voiceThinking: 'Working it out…',
+  voiceOffline: 'Voice needs a connection',
+  voiceMicDenied: 'Microphone access is blocked — enable it in your browser settings',
+  voiceInsecure: 'Voice needs a secure (HTTPS) address — the microphone is unavailable here',
+  voiceHeard: 'Heard',
+  voiceApply: 'Apply',
+  voiceCancel: 'Cancel',
+  voiceNothingHeard: "Didn't catch anything to score",
+  voiceLowConfidence: 'Underlined words were unclear — check them',
+  voiceRejected: (n) => `${n} ${n === 1 ? 'command' : 'commands'} could not be read`,
+  voiceTokenRow: (token, count) => `${token} ×${count}`,
+  voiceErrorRate: 'Too many requests — wait a moment',
+  voiceErrorUnauthorized: 'Voice needs a club sign-in — enter your club password again',
+  voiceErrorLocked: "Voice isn't enabled for this club",
+  voiceErrorUpstream: 'Speech service is unavailable',
+  voiceErrorGeneric: 'Something went wrong — try again',
+  voicePlayerAria: (name) => `Player: ${name}`,
+  voiceZeroRow: "Zero points — this row won't be applied",
+  voiceApplyTotal: (n) => `Apply ${n > 0 ? '+' : ''}${n}`,
 }
 
 // Russian uses the official Carcassonne (Hobby World) rule terms:
 // Дорога, Город, Монастырь, Поле, щит (pennant/shield), тайл (tile).
-const ru: Strings = {
+export const ru: Strings = {
   appTitle: 'Каркассон',
   appSubtitle: 'Помощник',
   menu: 'Меню',
@@ -658,7 +716,6 @@ const ru: Strings = {
   mage: 'Маг',
   witch: 'Ведьма',
 
-  circusAnimal: 'Животное',
   meeples: 'Ваши миплы рядом',
   acrobatsCount: 'Акробаты',
   ringmasterTiles: 'Соседние тайлы цирка / акробатов',
@@ -794,7 +851,13 @@ const ru: Strings = {
   clubCodeTaken: 'Такой код клуба уже занят.',
   clubNotFound: 'Клуб не найден.',
   wrongPassword: 'Неверный пароль.',
+  clubRateLimited: 'Слишком много попыток — подождите минуту.',
+  clubSessionExpired: 'Сессия клуба истекла — введите пароль клуба заново.',
+  clubReauthHeading: 'Введите пароль клуба заново',
+  clubReauthButton: 'Продолжить',
   clubError: 'Не удалось связаться с клубом. Попробуйте ещё раз.',
+  rotateClubToken: 'Выйти на других устройствах',
+  rotateClubTokenConfirm: 'Остальным придётся снова ввести пароль клуба. Продолжить?',
   playingInClub: (name) => `Клуб: ${name}`,
   notInClubHint: 'Создайте клуб или войдите, чтобы выбирать сохранённых игроков и вести таблицу лидеров.',
   rosterPickHint: 'Нажмите на сохранённого игрока, чтобы добавить его, или введите новое имя.',
@@ -833,6 +896,29 @@ const ru: Strings = {
   confirmDeletePlayer: (name) => `Удалить ${name} из состава? Прошлые игры останутся в истории.`,
   gamesPlural: (n) => pluralRu(n, ['игра', 'игры', 'игр']),
   winsPlural: (n) => pluralRu(n, ['победа', 'победы', 'побед']),
+
+  voiceHold: 'Удерживайте, чтобы говорить',
+  voiceListening: 'Слушаю…',
+  voiceReleaseCancels: 'Отпустите, чтобы отменить',
+  voiceThinking: 'Разбираю…',
+  voiceOffline: 'Голосу нужна сеть',
+  voiceMicDenied: 'Доступ к микрофону заблокирован — разрешите его в настройках браузера',
+  voiceInsecure: 'Голосу нужен защищённый адрес (HTTPS) — микрофон здесь недоступен',
+  voiceHeard: 'Услышано',
+  voiceApply: 'Применить',
+  voiceCancel: 'Отмена',
+  voiceNothingHeard: 'Не расслышал, что начислить',
+  voiceLowConfidence: 'Подчёркнутые слова расслышаны неуверенно — проверьте',
+  voiceRejected: (n) => `${n} ${pluralRu(n, ['команду', 'команды', 'команд'])} не удалось разобрать`,
+  voiceTokenRow: (token, count) => `${token} ×${count}`,
+  voiceErrorRate: 'Слишком много запросов — подождите немного',
+  voiceErrorUnauthorized: 'Для голоса нужен вход в клуб — введите пароль клуба заново',
+  voiceErrorLocked: 'Голос не подключён для этого клуба',
+  voiceErrorUpstream: 'Сервис распознавания недоступен',
+  voiceErrorGeneric: 'Что-то пошло не так — попробуйте ещё раз',
+  voicePlayerAria: (name) => `Игрок: ${name}`,
+  voiceZeroRow: 'Ноль очков — эта строка не будет применена',
+  voiceApplyTotal: (n) => `Применить ${n > 0 ? '+' : ''}${n}`,
 }
 
 const TABLES: Record<Lang, Strings> = { en, ru }

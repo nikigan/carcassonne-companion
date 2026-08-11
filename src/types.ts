@@ -170,4 +170,7 @@ export interface ClubView {
   name: string
   roster: RosterPlayer[]
   history: FinishedGame[]
+  /** Whether this club may use /api/voice. Computed by the DO from the
+   *  VOICE_CLUBS secret — the client renders the mic on this and nothing else. */
+  voice: boolean
 }

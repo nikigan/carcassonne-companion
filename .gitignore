@@ -8,3 +8,10 @@ dist-ssr
 !.vscode/extensions.json
 *.log
 *.tsbuildinfo
+
+# Recordings of real people's voices for the voice-bench fixtures — never
+# committed. See fixtures/voice/README.md.
+fixtures/audio/
+
+# Local secret values for `wrangler dev` (VOICE_CLUBS). Never committed.
+.dev.vars

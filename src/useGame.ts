@@ -138,6 +138,8 @@ export function useGame() {
     refreshClub: club.refresh,
     renamePlayer: club.renamePlayer,
     deletePlayer: club.deletePlayer,
+    rotateClubToken: club.rotateToken,
+    voiceCredential: club.voiceCredential,
     finishGame, finishSaving, finishError, retryFinish,
   }
 }

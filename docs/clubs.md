@@ -43,16 +43,58 @@ Routed in `src/server/index.ts` alongside `/api/room/<code>`, matched by
 
 | Method + path | Auth | Behaviour |
 |---|---|---|
-| `POST /api/club/<code>` | — | Create. Only succeeds on an empty DO (`409` if it already exists, `400` on a missing password). Hashes the password, mints a `writeToken`, returns `{ token, club }`. |
-| `POST /api/club/<code>/auth` | — | Join/unlock with the password. Verifies the hash, returns `{ token, club }` on success, `401` on a wrong password, `404` if the club doesn't exist. |
+| `POST /api/club/<code>` | — | Create. Rate-limited (see below). Only succeeds on an empty DO (`409` if it already exists, `400` on a missing password). Hashes the password, mints a `writeToken`, returns `{ token, club }`. |
+| `POST /api/club/<code>/auth` | — | Join/unlock with the password. Rate-limited (see below). Verifies the hash, returns `{ token, club }` on success, `401` on a wrong password, `404` if the club doesn't exist. |
 | `GET /api/club/<code>` | Bearer | Refresh `{ club }` (roster + history). |
+| `POST /api/club/<code>/rotate` | Bearer | Mint a fresh `writeToken`, invalidating the old one immediately, and return `{ token, club }` — the same shape `/auth` returns. Any member holding the current token may do this; clubs have no owner concept, so the recovery path for a leaked token is "re-enter the password everyone already knows", not "ask whoever created the club." (`src/server/club.ts:139-143`.) |
 | `POST /api/club/<code>/games` | Bearer | Append a finished game. Body `{ game }`; deduped by `game.id` (a repeat is a no-op that just returns the current club). Reconciles the roster (see below), appends, persists, returns `{ club }`. |
 | `PATCH /api/club/<code>/roster/<id>` | Bearer | Rename a roster player (`{ name }`). |
 | `DELETE /api/club/<code>/roster/<id>` | Bearer | Soft-delete a roster player (`deletedAt`), history untouched. |
 
 `club` in every response is the client-facing projection `{ code, name,
-roster, history }` — never the password hash/salt or the write token beyond
-its initial issue.
+roster, history, voice }` — never the password hash/salt or the write token
+beyond its initial issue. `voice` is a boolean the `Club` DO computes itself
+(`entitled()`, `src/server/club.ts:65-67`) from the `VOICE_CLUBS` Worker
+secret, read fresh on every request rather than cached — it's the single
+source of truth the client renders its microphone button on. The full voice
+entitlement design (the allow-list secret, `authorizeVoice`, fail-closed
+behaviour) lives in [`docs/voice.md`](voice.md), not here — this note only
+covers the shape it adds to the club API.
+
+### Rate limiting the password doors
+
+A `CLUB_AUTH_LIMITER` Rate Limiting binding (`wrangler.jsonc:47`, namespace
+`1002`, 10 requests/60s) sits in front of both unauthenticated doors — club
+creation (`POST /api/club/<code>` with no sub-path) and joining (`POST
+/api/club/<code>/auth`) — enforced in the Worker router
+(`src/server/index.ts:188-205`) *before* the request ever reaches the `Club`
+Durable Object. Both doors share **one** budget, keyed `auth:<code>`
+(`src/server/index.ts:191`), because what needs bounding is the total PBKDF2
+spend against one club code, not which door it came through: a successful
+call on either door costs the DO 100k PBKDF2 iterations (`hashPassword`/
+`verifyPassword`, `src/server/crypto.ts`) — hashing a new password or
+verifying an existing one. Creation isn't always that expensive, though: it
+returns `409`/`400` before `hashPassword` runs when the club already exists
+or the request has no password (`src/server/club.ts:93,96`), so a create
+against an existing code spends a limiter slot for free. That makes stalling
+a club's joins cheaper for a stranger than the PBKDF2 framing implies — ten
+rejected creates against a known code do it, no hashing required.
+
+It's keyed on the **club code**, not the caller's IP
+(`src/server/index.ts:178-182`): a distributed guesser walks straight through
+an IP key, and what actually needs protecting is this club's password and
+this object's CPU, not a particular network address. The accepted trade-off:
+a stranger who knows or guesses a club code can spend its entire budget and
+stall a real member's join for up to a minute. On a limiter failure the
+router fails **open** (`src/server/index.ts:193-203`) — refusing every club
+request because the limiter itself hiccuped is worse than briefly unbounded
+PBKDF2 spend; the password check right after is still the real boundary.
+
+This was added alongside the voice entitlement and is separate from
+`/api/voice`'s own `VOICE_LIMITER` (see `docs/voice.md`) — a club's password
+door is worth protecting on its own even where no voice entitlement is in
+play, and became more urgent once a club password could also unlock the
+voice assistant.
 
 ### Roster merge on finish (`src/server/roster.ts`)
 
@@ -82,7 +124,12 @@ rejection in `src/server/crypto.test.ts`. `randomToken()` mints the 24-byte
 Writes (everything past create/auth) require `Authorization: Bearer
 <writeToken>`. The token is a **shared capability**, not per-user auth: anyone
 who knows the club password can obtain it via `/auth`. That's the intentional
-security level for a hobby club, not a multi-tenant system.
+security level for a hobby club, not a multi-tenant system. `POST
+/api/club/<code>/rotate` (behind this same token check) mints a fresh token
+and kills the old one immediately — the recovery path for a token suspected
+leaked, without changing the underlying capability model: rotation still
+requires holding a currently-valid token or the password, never an identity
+check.
 
 ### `wrangler.jsonc`
 
@@ -137,16 +184,30 @@ The reducer (`src/game/reducer.ts`) stays pure — no club I/O in it:
 Mirrors the shape of `useRoom.ts`: owns the **club concern**, separate from the
 game concern.
 
-- **State:** the active club `{ code, name, token, roster, history }` or
-  `null`, persisted to `localStorage` under `carcassonne-companion:club` for
-  instant paint and to stay unlocked across reloads.
+- **State:** the active club `{ code, name, token, roster, history, voice? }`
+  or `null`, persisted to `localStorage` under
+  `carcassonne-companion:club` for instant paint and to stay unlocked across
+  reloads (`ActiveClub`, `src/useClub.ts:6-15`). `voice` is optional rather
+  than defaulted, on purpose: a cache written before voice existed simply has
+  no value there, and every read falls back with `?? false` so an old cache
+  fails closed (no mic) until the next refresh fills it in, rather than
+  defaulting open.
 - **Actions:** `createClub`, `joinClub`, `leaveClub`, `refresh`,
-  `renamePlayer`, `deletePlayer` — thin wrappers around the endpoints above,
-  all folding the returned `club` projection back into the cached state.
+  `renamePlayer`, `deletePlayer`, `rotateToken` — thin wrappers around the
+  endpoints above, all folding the returned `club` projection (including
+  `voice`) back into the cached state.
 - **`recordFinish(state)`** — builds a `FinishedGame` from the current
   `GameState` (`id: state.gameId`, `standings: computeStandings(state.players)`)
   and `POST`s it to `.../games`. Idempotent by `gameId`, so retrying after a
   network failure is safe.
+- **`voiceCredential()`** (`src/useClub.ts:208-212`) — a getter, not a
+  memoised value, returning `{ code, token } | null`: `null` when there's no
+  active club or `voice` is falsy, so `/api/voice` is simply never called for
+  an unentitled club rather than called and refused. It's a getter because
+  `useVoice`'s `send` runs from a `MediaRecorder` `onstop` handler that closed
+  over an older render — after a rotation, reading a captured token value
+  would resend a guaranteed-401 token; reading through the getter always gets
+  what's current.
 - **`leaderboard`** — memoised `computeLeaderboard(history, roster)`.
 
 `src/game/standings.ts` holds the two pure, independently-tested functions
@@ -159,6 +220,52 @@ game concern.
   roster player across `history`, excluding soft-deleted players, and sorts by
   **wins → win rate → average score → name**. A tied rank-1 in a game counts as
   a win for everyone sharing it.
+
+### Session expiry and recovery
+
+Every authenticated call funnels through one helper, `authedFetch`
+(`src/useClub.ts:99-117`), which is where a `401` is interpreted. A `401` on
+an authenticated call means the stored token is no longer the club's — most
+likely another member rotated it — and `authedFetch` maps that to the error
+key `clubSessionExpired` rather than a generic failure, **without** clearing
+the cached club (`src/useClub.ts:107-114`): losing a player's club code
+because their token went stale is a worse outcome than the error itself.
+`ClubContent` in `src/components/ClubModal.tsx` (`sessionExpired`, line 152)
+renders that specific error with a password field that re-authenticates using
+the code it already has — the player never has to retype or relocate the club
+code, only its password (`reauth`, `ClubModal.tsx:154-159`; the recovery UI,
+`ClubModal.tsx:177-203`).
+
+The **rotate** button (`ClubModal.tsx:206-214`, confirmed before firing) is
+the other half of this: any member can invalidate the current token on
+purpose — the recovery path for one they suspect leaked — and every other
+device sees exactly the same `clubSessionExpired` → reauth flow the next time
+it makes an authenticated call.
+
+### The mount refresh
+
+`useClub` also refreshes the cached club once on mount when a club is
+already cached (`src/useClub.ts:149-155`), guarded by a `useRef` rather than
+an empty-deps effect alone so React StrictMode's dev-mode double-invoke can't
+fire it twice. The purpose is narrow: a club just added to `VOICE_CLUBS`
+should reach a member who had already joined, without them having to open the
+club menu first (previously the only other trigger for a refresh) — otherwise
+their cached `voice: false` would hide the mic indefinitely. Revocation needs
+no such push, since it's enforced server-side on the very next `/api/voice`
+call regardless of what's cached.
+
+This call is deliberately **quiet** — it passes `quiet = true` into
+`authedFetch`, which skips every `setError` on a failure path but still
+persists a *successful* response the same as always
+(`src/useClub.ts:99-117, 149-155`). This app is an installable PWA whose
+ordinary cold start is offline solo play, and a device with a cached club can
+just as easily start offline — a loud background call would then surface
+`clubError` (or, worse, `clubSessionExpired`) for a request the user never
+asked for and doesn't know happened, and an earlier version that cleared that
+error unconditionally could just as easily wipe out an error the user's *own*
+concurrent action had just set. A real problem still surfaces normally the
+next time the user does something that calls `authedFetch` on purpose —
+`refresh()` does that loudly, by design.
 
 ## The finish flow (owner writes)
 
@@ -200,8 +307,12 @@ becomes a roster picker (tap a saved, non-deleted roster player to add them
 with a fresh color, or type a new name) instead of only free text; without one,
 it's an entry point into create/join. The header's **Club modal**
 (`src/components/ClubModal.tsx`) has three tabs — **Leaderboard / History /
-Roster** — plus create/join/leave; the Roster tab supports rename and soft
-delete.
+Roster** — plus create/join/leave and a **rotate token** action; the Roster
+tab supports rename and soft delete. The club-code input in the create/join
+form caps at `maxLength={64}` — matching the shape the voice gate checks a
+club code against (`/^[A-Z0-9-]{1,64}$/`, `src/server/voice.ts`) — so a
+hand-typed code can't land in a state where every club endpoint accepts it
+except `/api/voice`.
 
 ## Localization
 
