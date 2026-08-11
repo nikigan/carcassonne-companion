@@ -286,7 +286,10 @@ normalize}.ts`, `src/server/voice.ts` (the `/api/voice` handler, routed in
 `src/server/index.ts`), `src/server/entitlement.ts` (+ its test — the
 `voiceClubs()` allow-list parser the gate is built on), `src/useVoice.ts`
 (mic + request state machine), `src/voiceSettings.ts` (the device-local
-auto-apply preference), `src/components/{VoiceButton, VoiceConfirmModal,
+auto-apply preference), `src/haptics.ts` (+ its test — the guarded
+`navigator.vibrate` wrapper the button's gesture ticks go through; it is a
+no-op on iOS and must never throw, since a throw inside those handlers would
+abort the press), `src/components/{VoiceButton, VoiceConfirmModal,
 VoiceWave}.tsx`, `src/components/{ScoreForms,ScoreFields}.tsx` (shared with
 the scoring sheet), `src/lang.ts`, and `scripts/voice-bench.ts` (a manual,
 non-CI provider comparison; see below).

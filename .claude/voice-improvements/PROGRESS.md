@@ -136,3 +136,32 @@ Docs-only, three files:
 
 No source file touched. Gate: `npm run build && npm run test:run`, both
 green (336 tests, unchanged).
+
+## Follow-up: FAB spinner + haptics (2026-08-11)
+
+- [x] `src/haptics.ts` + `src/haptics.test.ts` — guarded `navigator.vibrate`
+      wrapper. Four patterns (start / threshold / commit / error). Swallows
+      everything: absent on iOS, spec'd to throw in some engines, and it runs
+      inside the press-and-hold handlers, where a throw would abort the
+      gesture and cost the recording. The test pins exactly that.
+- [x] `VoiceButton` — orbiting-arc spinner replaces the static `…` while
+      uploading/thinking; 🎙 stays at 40% underneath. `motion-safe:` so an
+      endless spin is suppressed under prefers-reduced-motion (a static arc
+      remains). Dimming moved off the `disabled:` variant onto a conditional
+      so the *offline* case still fades while the *busy* case keeps the
+      spinner legible.
+- [x] Haptics wired: start + error from a status-transition effect (the mic
+      lags the press by a permission round-trip, so buzzing on pointerdown
+      would promise a recording the browser may refuse); threshold from the
+      pointermove edge crossing, both directions; commit on release-inside,
+      gated on `recording` so a sub-MIN_MS tap that sends nothing stays quiet.
+- [x] Gate green: `npm run build` clean, `npm run test:run` 342/342 (25 files).
+- [x] Visual check in Chrome at 414px (gate + busy temporarily forced, both
+      reverted, tree clean): arc 56×56 on the rim, `spin 1s infinite`, button
+      opacity 1 while busy, icon 0.4, aria-label `Разбираю…`.
+      **This also closed the narrow-viewport gap: 56×56 at 414px** vs the
+      80×80 measured earlier at 1728px.
+
+Still unverified: haptics on any real device (no vibration motor was
+involved), and the reduced-motion rendering of the spinner. Both are in
+`docs/voice.md`'s *What's unverified*.

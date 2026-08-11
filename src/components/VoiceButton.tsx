@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import type { VoiceError, VoiceStatus } from '../useVoice'
+import { haptic } from '../haptics'
 import { VoiceWave } from './VoiceWave'
 
 /** How much the button grows while recording. Pinned by hand to the
@@ -119,6 +120,24 @@ export function VoiceButton({ status, error, disabled, getLevel, onStart, onStop
   const rect = useRef<Rect | null>(null)
   const [outside, setOutside] = useState(false)
 
+  /**
+   * Haptics for the two moments only `status` knows about.
+   *
+   * The start tick deliberately fires here rather than from `pointerdown`: the
+   * press leads the microphone by a whole permission round-trip, and a buzz on
+   * touch would promise a recording the browser may then refuse. Buzzing when
+   * the mic actually opens is the only honest version. The error tick rides
+   * along for the same reason — nothing in the gesture knows the request came
+   * back at all.
+   */
+  const lastStatus = useRef(status)
+  useEffect(() => {
+    if (lastStatus.current === status) return
+    lastStatus.current = status
+    if (status === 'recording') haptic('start')
+    else if (status === 'error') haptic('error')
+  }, [status])
+
   const label = disabled ? t.voiceOffline
     : failed ? errorLabel(error, t)
     : recording && outside ? t.voiceReleaseCancels
@@ -191,6 +210,10 @@ export function VoiceButton({ status, error, disabled, getLevel, onStart, onStop
             if (now === inside.current) return
             inside.current = now
             setOutside(!now)
+            // Both directions: crossing out arms the cancel, crossing back
+            // disarms it, and the point of the tick is to report the change
+            // without the player having to look down at the button.
+            haptic('threshold')
           }}
           onPointerUp={(e) => {
             // Gated on the press ref, NOT on `status`: `status` is still 'idle'
@@ -201,8 +224,14 @@ export function VoiceButton({ status, error, disabled, getLevel, onStart, onStop
             try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* already released */ }
             const wasInside = inside.current
             setOutside(false)
-            if (wasInside) onStop()
-            else onCancel()
+            if (wasInside) {
+              // Gated on `recording`, not just on the release: a tap too short
+              // to have opened the mic sends nothing, and a commit buzz for a
+              // clip that was never recorded is a lie the player would only
+              // discover from the missing score.
+              if (recording) haptic('commit')
+              onStop()
+            } else onCancel()
           }}
           onPointerCancel={(e) => {
             // The browser itself aborted the gesture (e.g. a system edge-swipe) —
@@ -225,8 +254,14 @@ export function VoiceButton({ status, error, disabled, getLevel, onStart, onStop
           }}
           onContextMenu={(e) => e.preventDefault()}
           className={[
-            'pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg transition duration-200 ease-out motion-reduce:transition-none md:h-20 md:w-20 md:text-3xl',
-            'select-none touch-none disabled:opacity-40',
+            'relative pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg transition duration-200 ease-out motion-reduce:transition-none md:h-20 md:w-20 md:text-3xl',
+            'select-none touch-none',
+            // Dimming is conditional rather than a `disabled:` variant because
+            // the button is disabled for two unrelated reasons. Offline means
+            // "unavailable", and fading it says so. Busy means "working", and
+            // fading it would take the spinner below with it — so busy keeps
+            // full contrast and dims only the icon underneath the ring.
+            disabled ? 'opacity-40' : '',
             recording
               ? outside
                 ? 'scale-100 bg-overlay/20 text-fg ring-4 ring-line/30'
@@ -236,7 +271,23 @@ export function VoiceButton({ status, error, disabled, getLevel, onStart, onStop
                 : 'bg-surface text-fg ring-1 ring-line/20',
           ].join(' ')}
         >
-          {busy ? '…' : failed ? '⚠️' : recording && outside ? '✕' : '🎙'}
+          {/* An arc tracing the rim, sized to the button by `inset-0` so it
+              lands exactly on the edge at both breakpoints. The mic stays put
+              underneath, dimmed — the button should still look like a
+              microphone while it thinks, and a static `…` never read as
+              activity at this size. `motion-safe:` because an endless spin is
+              precisely what prefers-reduced-motion is about; the arc alone
+              still marks the state, and `aria-label` carries it for anyone who
+              cannot see either. */}
+          {busy && (
+            <span
+              aria-hidden
+              className="absolute inset-0 rounded-full border-2 border-transparent border-t-fg/70 motion-safe:animate-spin"
+            />
+          )}
+          <span className={busy ? 'opacity-40' : undefined}>
+            {failed ? '⚠️' : recording && outside ? '✕' : '🎙'}
+          </span>
         </button>
       </div>
     </div>

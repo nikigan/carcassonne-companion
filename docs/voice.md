@@ -993,6 +993,57 @@ PWA) could strand a row at `opacity: 0`, genuinely invisible, waiting on an
 for someone who isn't looking, so the hidden case skips straight to the
 bookkeeping and lets the *next* visible change animate instead.
 
+### The busy state spins, and the button stays a microphone
+
+While the clip is uploading or the model is thinking, an arc traces the
+button's rim — an absolutely-positioned `inset-0` circle whose top border is
+the only one painted, spun by `motion-safe:animate-spin`. It replaced a
+static `…`, which at 56–80px read as a typographic accident rather than as
+activity. The 🎙 stays underneath at 40% opacity: the button should still
+look like the thing it is while it works, and swapping the glyph out made it
+briefly unrecognisable.
+
+`motion-safe:` rather than an unconditional spin, because an endless
+rotation is the archetypal thing `prefers-reduced-motion` exists to
+suppress. Under that setting the arc still renders — static, but plainly a
+state change — and `aria-label` carries `voiceThinking` for anyone who sees
+neither.
+
+One knock-on worth knowing: the button is `disabled` while busy, and the
+`disabled:opacity-40` that used to sit in its class list would have taken
+the spinner down to 40% along with everything else. Dimming is now
+conditional on `disabled` (the offline case, where fading correctly says
+"unavailable") instead of on the DOM attribute, so the busy case keeps full
+contrast and dims only the icon. Both reasons still disable the button —
+only the fading differs.
+
+### Haptics, and why iOS probably feels nothing
+
+`src/haptics.ts` is a four-entry pattern table plus one guarded `haptic()`.
+The voice button fires it at four moments: the mic actually opening, the
+finger crossing the button's edge in either direction, a release that
+commits a clip, and a failed attempt (the only multi-pulse pattern — a
+failure should feel different from a success, not merely longer).
+
+Two of those are deliberately *not* where they look like they should be.
+The start tick fires on the transition into `status === 'recording'`, not
+from `pointerdown`: the press leads the microphone by a whole permission
+round-trip, so buzzing on touch would promise a recording the browser may
+then refuse. And the commit tick is gated on `recording`, so a tap too short
+to have opened the mic — under `MIN_MS`, sending nothing — stays silent
+rather than confirming a clip that does not exist.
+
+`haptic()` swallows everything. `navigator.vibrate` is **absent on iOS
+Safari**, so a no-op is the normal path here rather than an error worth
+reporting; support there has been reported and contradicted more than once,
+and the one known polyfill drives off a real `click`, which this
+press-and-hold button never generates (it `preventDefault`s `pointerdown`).
+The API is also spec'd to throw in some engines. Since this runs from inside
+the handlers that own the gesture, a throw escaping would abort the press
+and cost the player their recording — which no missing buzz justifies.
+`src/haptics.test.ts` pins exactly that: absent `vibrate`, absent
+`navigator`, and a throwing `vibrate` all have to stay silent.
+
 ## Why `Lang` lives in `src/lang.ts`
 
 `src/lang.ts` exports nothing but `export type Lang = 'en' | 'ru'`. It exists
@@ -1388,10 +1439,11 @@ few questions and left the rest open. Concretely:
   pointer-driven desktop path — and also its limit. The three gaps below are
   not hedging; they are what one desktop Chrome tab structurally cannot
   exercise.
-- **Not verified: the narrow-viewport (base 56px) button size.** The
-  automation window would not resize during the pass above, so only the md+
-  (80px/100px) sizing was ever actually seen on screen; the base-width
-  Tailwind classes were read, not watched.
+- **Resolved: the narrow-viewport (base 56px) button size.** Measured at a
+  414px viewport during the spinner pass — `56×56`, with
+  `matchMedia('(min-width: 768px)')` false, against the `80×80` measured
+  earlier at 1728px. Both branches of the sizing have now been seen on
+  screen.
 - **Not verified, visually: the FLIP animations.** The automation tab was
   permanently `document.visibilityState === 'hidden'` for the whole pass
   above — precisely the condition `useFlipList` now skips animating under
@@ -1400,8 +1452,21 @@ few questions and left the rest open. Concretely:
   how the hidden-document skip was found in the first place: it's a fix this
   pass produced, not a gap it merely left open.
 - **Not verified: the reduced-motion path.** `prefersReducedMotion()` in
-  `useFlipList` and every `motion-reduce:` variant added on this branch have
-  not been run with the OS-level setting turned on — only read, not watched.
+  `useFlipList`, every `motion-reduce:` variant added on this branch, and the
+  spinner's `motion-safe:animate-spin` have not been run with the OS-level
+  setting turned on — only read, not watched. The spinner is the one worth
+  actually checking, since under that setting it degrades to a *static* arc
+  and nothing else on screen moves; whether that still reads as "working" is
+  a judgement no type-check makes.
+- **Not verified: haptics fire anywhere.** No device with a vibration motor
+  has run this branch. `src/haptics.test.ts` proves `haptic()` stays silent
+  and never throws when `navigator.vibrate` is absent, throwing, or
+  unreachable — which is the property that could break the gesture — but
+  nothing has confirmed that a real Android device buzzes, that the patterns
+  read as ticks rather than as faults at 8–12ms, or that the
+  threshold tick fires often enough to be useful without becoming noise when
+  a finger hovers on the button's edge. On iOS it is expected to do nothing
+  at all (see *haptics, and why iOS probably feels nothing*, above).
 - **Not verified against a real microphone, and in particular not on iOS
   Safari.** Nothing in this branch has run against `getUserMedia` outside a
   desktop Chrome permission grant, so whether `AudioContext.resume()`
