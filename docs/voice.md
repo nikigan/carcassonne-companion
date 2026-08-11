@@ -70,16 +70,29 @@ those failing refuses the request before STT or the LLM ever run.
 - **`VOICE_CLUBS` is a comma-separated allow-list of club codes**, parsed
   fresh on every call by `voiceClubs()` in `src/server/entitlement.ts` rather
   than cached — dropping a code off the list takes effect on the very next
-  request, not on the object's next eviction. It is declared in
-  `wrangler.jsonc` under `"secrets": { "required": ["VOICE_CLUBS"] }`, set in
-  production with `npx wrangler secret put VOICE_CLUBS` (paste the
-  comma-separated codes when prompted), and set locally in `.dev.vars`
-  (gitignored). A missing required secret **fails `wrangler deploy`**, it does
-  not warn — only local dev degrades to a warning — so this must be set
-  before a branch that declares it merges, since `main` auto-deploys on every
-  push. To keep voice off at first without blocking deploys, set it to a
-  placeholder matching no club, e.g. `NONE`; `voiceClubs()` fails closed on
-  anything unrecognized either way.
+  request, not on the object's next eviction. It is set in production with
+  `npx wrangler secret put VOICE_CLUBS` (paste the comma-separated codes when
+  prompted) and locally in `.dev.vars` (gitignored).
+
+  It is **deliberately not declared** in `wrangler.jsonc` under `"secrets": {
+  "required": [...] }`. A required secret that is unset **fails `wrangler
+  deploy`**, it does not warn — only local dev degrades to a warning — and
+  since `main` auto-deploys on every push, declaring it would mean a branch
+  that merges before the secret is set wedges deploys of the whole app, not
+  just voice. Nothing is lost by omitting it: `voiceClubs()` fails closed on
+  `undefined`, so an unset secret already means nobody has voice. Voice can
+  therefore ship dark — merge first, set the secret whenever you want to turn
+  it on for a club, with no placeholder value needed.
+
+  The cost of omitting it is type generation: `wrangler types` falls back to
+  inferring secret names from `.dev.vars`, which is gitignored, so a machine
+  without one (CI, a fresh clone) regenerates `worker-configuration.d.ts` with
+  no `VOICE_CLUBS` and `src/server/club.ts` stops compiling. The committed
+  `src/server/env.d.ts` declares `VOICE_CLUBS?: string` to close that gap —
+  optional, since it genuinely may be absent, which is why `voiceClubs()`
+  takes `string | undefined`. Both states compile: with `.dev.vars` present
+  generation adds `VOICE_CLUBS: string` to the base interface and the optional
+  redeclaration merges cleanly; without it, `env.d.ts` is the only declaration.
 - **It fails closed.** Unset, empty, all-whitespace, or a string of bare
   commas all parse to an empty set — *nobody*, never *everybody*. That
   inversion is the one mistake in this whole feature that costs real money
@@ -1112,18 +1125,28 @@ rest open. Concretely:
   fetch(url)).body`.
 - **Resolved (as not-a-problem): `language: 'ru'`.** Nova-3 supports Russian
   and accepts the plain `ru` code; `multi` is only needed for code-switching.
-- **Resolved: `"secrets": { "required": [...] }` does type the secret.**
-  Declaring `VOICE_CLUBS` that way in `wrangler.jsonc` (rather than under
-  `"vars"`, which would check it into the repo) was a bet that this wrangler
-  version (4.105.0) would still generate an `Env` member for it. It does:
-  `npx wrangler types` put `VOICE_CLUBS: string` straight into
-  `worker-configuration.d.ts`, no hand-written `src/env.d.ts` needed as a
-  fallback. Worth regenerating deliberately rather than assuming the
-  checked-in file is current, though: it had already drifted once before
-  this work touched it — `VOICE_STT` was still typed as the literal
-  `"nova3"`, a value from before the STT default switched to `whisper` — and
-  `npx wrangler types` is not wired into `npm run build`, so nothing catches
-  that kind of drift automatically.
+- **Resolved: `"secrets": { "required": [...] }` types the secret, but the
+  declaration was removed anyway.** Declaring `VOICE_CLUBS` that way (rather
+  than under `"vars"`, which would check it into the repo) was a bet that
+  wrangler 4.105.0 would generate an `Env` member for it, and it does — `npx
+  wrangler types` put `VOICE_CLUBS: string` straight into
+  `worker-configuration.d.ts`. The declaration still came out, because the
+  same field also makes an unset secret **fail** `wrangler deploy`, which on an
+  auto-deploying `main` means an optional feature can take down deploys of the
+  whole app. Both throw sites in `wrangler-dist/cli.js` are gated on
+  `config.secrets?.required` (`addRequiredSecretsInheritBindings` returns early
+  when the list is empty), so removing the entry removes the failure mode
+  entirely. The fallback the original bet was trying to avoid — a hand-written
+  declaration — is now the deliberate mechanism: `src/server/env.d.ts`.
+
+  Regenerate deliberately rather than assuming the checked-in file is current.
+  It had already drifted once before this work touched it — `VOICE_STT` was
+  still typed as the literal `"nova3"`, from before the STT default switched to
+  `whisper` — and `npx wrangler types` is not wired into `npm run build`, so
+  nothing catches that kind of drift automatically. The committed
+  `worker-configuration.d.ts` is now the version a machine **without**
+  `.dev.vars` generates (no `VOICE_CLUBS` member); a regeneration on a machine
+  that has one will re-add it, which is harmless churn that still compiles.
 - **`keyterm` is sent as an ARRAY, and that is unverified.** Deepgram's
   keyterm page says to boost multiple terms you *repeat* the parameter
   (`?keyterm=A&keyterm=B`) so each is processed individually; in a JSON body

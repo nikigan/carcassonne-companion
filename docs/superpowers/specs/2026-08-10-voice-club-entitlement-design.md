@@ -58,18 +58,16 @@ billing will eventually need, because a secret string cannot record *who* paid,
 *when* it expires, or scale to hundreds of rows. It buys nothing while the answer
 is "one club", so it is not built.
 
-The name is declared in `wrangler.jsonc` so it is validated and typed without the
-value entering git:
+The name was originally declared in `wrangler.jsonc` so it would be validated
+and typed without the value entering git:
 
 ```jsonc
 "secrets": { "required": ["VOICE_CLUBS"] }
 ```
 
 Per Cloudflare's Wrangler configuration docs this feeds the generated `Env` in
-`worker-configuration.d.ts`. **Verify on first `npx wrangler types`** — if this
-wrangler (^4.105.0) does not emit the type, fall back to a hand-written
-`declare global { interface Env { VOICE_CLUBS: string } }` in a project
-`.d.ts`, which survives regeneration by declaration merging.
+`worker-configuration.d.ts`, and on `npx wrangler types` it did — `VOICE_CLUBS:
+string`, no fallback needed.
 
 **Spec defect, caught in the final whole-branch review, not here at design
 time:** this section originally also claimed a missing required secret merely
@@ -77,14 +75,26 @@ time:** this section originally also claimed a missing required secret merely
 stands, but the warning half was never checked and doesn't hold. Wrangler
 4.105.0 (`node_modules/wrangler/wrangler-dist/cli.js`) has two throw sites for
 `The following required secrets have not been set:`, plus a
-`handleMissingSecretsError`; only *local dev* degrades to a warning. `main`
-auto-deploys via Cloudflare Workers Builds running `npx wrangler deploy`, so
-merging before `VOICE_CLUBS` is set would fail every deploy of the whole app,
-not just voice — the secret must be set with `npx wrangler secret put
-VOICE_CLUBS` **before** this branch merges. If voice should stay off at
-first, set it to a placeholder matching no club (e.g. `NONE`) instead of
-leaving it unset — `voiceClubs()` fails closed on anything unrecognized, so
-the gate stays shut while deploys keep working.
+`handleMissingSecretsError`; only *local dev* degrades to a warning.
+
+**Superseded (2026-08-11): the declaration was removed.** Requiring the secret
+meant that merging before it was set would fail every deploy of the whole app,
+not just voice — an optional feature holding the deploy pipeline hostage. The
+requirement also bought nothing the code did not already provide: `voiceClubs()`
+fails closed on `undefined`, so an unset secret means no club has voice, which
+is exactly the state the deploy-time check was defending. Both throw sites are
+gated on `config.secrets?.required` (`addRequiredSecretsInheritBindings` returns
+early on an empty list), so dropping the entry removes the failure mode. Voice
+now ships dark by default and the secret is set whenever a club should get it —
+no `NONE` placeholder needed.
+
+What that costs, and how it is paid: without a `secrets.required` entry,
+`wrangler types` infers secret names from `.dev.vars` (gitignored), so CI or a
+fresh clone would regenerate types with no `VOICE_CLUBS` and fail to compile
+`src/server/club.ts`. The fallback this section originally described as a
+contingency is therefore the deliberate mechanism — a committed
+`src/server/env.d.ts` declaring `VOICE_CLUBS?: string`, optional because it
+genuinely may be absent. Both generation states compile.
 
 Local dev reads the value from `.dev.vars`, which must be added to `.gitignore`
 — the existing `*.local` pattern does **not** match it.

@@ -59,23 +59,23 @@
   // spelled-out numbers ("четыре") rather than being handed a digit.
   "vars": { "VOICE_STT": "whisper" },
 
-  // Which club codes may use /api/voice, comma-separated — e.g.
-  // "FRIDAY-KNIGHTS,SUNDAY-ABBOTS". The NAME is declared here so it is
-  // type-generated; the VALUE is set with `npx wrangler secret put
-  // VOICE_CLUBS` and never enters git.
+  // Voice's allow-list secret, VOICE_CLUBS, is deliberately NOT declared here.
   //
-  // A missing required secret FAILS `wrangler deploy` — it does not warn.
-  // (Verified against wrangler 4.105.0: `cli.js` has two throw sites for
-  // "The following required secrets have not been set:"; only local dev
-  // degrades to a warning.) Since `main` auto-deploys via Cloudflare Workers
-  // Builds running `npx wrangler deploy`, this secret must be set BEFORE a
-  // branch that adds it merges, or every deploy of the whole app fails, not
-  // just voice. To keep voice off at first without blocking deploys, set it
-  // to a placeholder matching no club, e.g. "NONE" — voiceClubs() fails
-  // closed on anything unrecognized, so the gate stays shut either way.
+  // It holds comma-separated club codes — e.g. "FRIDAY-KNIGHTS,SUNDAY-ABBOTS"
+  // — set with `npx wrangler secret put VOICE_CLUBS`, and never enters git.
+  // Declaring it under `"secrets": { "required": [...] }` would make an unset
+  // value FAIL `wrangler deploy` rather than warn (verified against wrangler
+  // 4.105.0: `cli.js` has two throw sites for "The following required secrets
+  // have not been set:"; only local dev degrades to a warning). Since `main`
+  // auto-deploys via Cloudflare Workers Builds, that turns a missing optional
+  // feature into a failed deploy of the whole app.
   //
-  // Unset means NO club has voice. See src/server/entitlement.ts.
-  "secrets": { "required": ["VOICE_CLUBS"] },
+  // Nothing is lost by leaving it out: voiceClubs() (src/server/entitlement.ts)
+  // fails closed on `undefined`, so an unset secret already means NO club has
+  // voice — the endpoint refuses everyone and the mic never renders. The name
+  // is typed by the committed src/server/env.d.ts, because without an entry
+  // here `wrangler types` would infer it from the gitignored `.dev.vars` and
+  // drop it on any machine that has none.
 
   // Custom domain on the gankin.xyz zone. Wrangler auto-provisions the DNS record
   // and TLS certificate on first deploy.

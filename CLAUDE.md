@@ -293,17 +293,20 @@ treats anything but the literal `'ok'` as a refusal. `POST
 /api/club/<code>/rotate` mints a fresh write token and invalidates the old
 one — the leaked-token recovery path; any member may call it, since clubs
 have no owner, and every other device's next call 401s into a
-"re-enter the password" prompt rather than losing its cached club. `wrangler.jsonc`
-declares `VOICE_CLUBS` under `secrets.required`, and a missing required secret
-**fails `wrangler deploy` outright** — it does not merely warn (only local dev
-degrades to a warning; verified against wrangler 4.105.0's throw sites for
-`The following required secrets have not been set:`). Since `main` auto-deploys
-via Cloudflare Workers Builds running `npx wrangler deploy`, `VOICE_CLUBS` must
-be set with `npx wrangler secret put VOICE_CLUBS` (comma-separated codes)
-**before this branch merges**, or every deploy of the whole app fails, not just
-voice. Once set, the gate still fails closed — if voice should stay off at
-first, set it to a placeholder matching no club (e.g. `NONE`) rather than
-leaving it unset, and deploys keep working while nobody has voice. See
+"re-enter the password" prompt rather than losing its cached club. `VOICE_CLUBS` is set with
+`npx wrangler secret put VOICE_CLUBS` (comma-separated codes) and is
+**deliberately not declared** under `wrangler.jsonc`'s `secrets.required`:
+a required secret that is unset **fails `wrangler deploy` outright** rather
+than warning (only local dev degrades to a warning; verified against wrangler
+4.105.0's throw sites for `The following required secrets have not been set:`,
+both gated on `config.secrets?.required`), which — since `main` auto-deploys via
+Cloudflare Workers Builds — would turn a missing *optional* feature into a
+failed deploy of the whole app. Leaving it out costs nothing, because
+`voiceClubs()` already fails closed on `undefined`: no secret means no club has
+voice, which is the same end state. The name is typed by the committed
+`src/server/env.d.ts` (`VOICE_CLUBS?: string`) rather than by generation, since
+without a `secrets.required` entry `wrangler types` infers secret names from
+the gitignored `.dev.vars` and omits it on any machine without one. See
 `docs/voice.md`'s *Access* section for the full order of operations, the two
 rate limiters, and what is still unverified about this gate specifically.
 

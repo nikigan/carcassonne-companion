@@ -146,7 +146,10 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
      `VOICE_CLUBS=NONE` placeholder as the way to keep voice off without
      blocking deploys (see the corrected "Next"/"Notes" below — the old
      wording here was itself wrong and has been replaced, not just
-     supplemented).
+     supplemented). **Superseded 2026-08-11** — the finding about `deploy`
+     failing is correct and still holds, but the response changed: rather than
+     satisfy the requirement before merge, the requirement was dropped (see
+     *Secret made optional*). No placeholder needed.
   2. **Rotation recovery UI.** `ClubModal.tsx`'s `ClubContent` (rendered for
      every device with a cached club, which is exactly the device a rotation
      leaves behind) had no error line and no way back in — `clubSessionExpired`
@@ -175,11 +178,10 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
 ## Next
 - No further tasks in this plan — the final fix wave above closes it out.
 - **Outstanding, manual, deliberately not part of this or any commit:**
-  production still needs `npx wrangler secret put VOICE_CLUBS` run by hand
-  (paste the comma-separated club codes) **before this branch merges** — a
-  missing required secret fails `wrangler deploy` for the whole app, it does
-  not just leave voice off. If voice should stay off at first without
-  blocking deploys, set it to a placeholder matching no club, e.g. `NONE`.
+  production needs `npx wrangler secret put VOICE_CLUBS` run by hand (paste the
+  comma-separated club codes) before any club can use voice. This is **no
+  longer a merge blocker** — see *Secret made optional* below. Until it is run,
+  voice is simply off for everyone, which is a valid shipped state.
 
 ## Follow-ups — all done (2026-08-11)
 
@@ -230,9 +232,38 @@ was the false provenance claim, fixed in `66bf781`.
 ## Merged
 Merged into `nikigan/voice-assistant` on 2026-08-11 as a fast-forward (22
 commits, `784a047`..`1312596`), with `npm run build` and `npm run test:run`
-(324 tests) green on the merged tree. Not pushed, and not merged to `main` —
-see *Notes* for the secret that must be set before it goes anywhere near
-`main`, whose push auto-deploys.
+(324 tests) green on the merged tree. Not pushed, and not merged to `main`.
+
+## Secret made optional (2026-08-11, after the merge)
+`VOICE_CLUBS` is no longer declared under `wrangler.jsonc`'s
+`secrets.required`, so an unset secret no longer fails `wrangler deploy` — it
+just means no club has voice, which `voiceClubs()` already guaranteed and
+`entitlement.test.ts` already pinned as its first case. **This removes the
+merge blocker:** the branch can reach `main` with the secret unset, voice
+simply stays off for everyone until `npx wrangler secret put VOICE_CLUBS` is
+run. No `NONE` placeholder needed any more.
+
+Why it was required in the first place: only to get `VOICE_CLUBS` into the
+generated `Env`. Wrangler's schema (`config-schema.json`, wrangler 4.105.0)
+accepts *only* `required` under `secrets` — `additionalProperties: false`,
+there is no optional list — so "make it optional" means removing the entry and
+declaring the name by hand. New file `src/server/env.d.ts` does that
+(`VOICE_CLUBS?: string`), picked up automatically since `tsconfig.worker.json`
+already includes `src/server`.
+
+Verified, not assumed:
+- Both deploy-time throw sites in `wrangler-dist/cli.js` are gated on
+  `config.secrets?.required` — `addRequiredSecretsInheritBindings` returns
+  early on an empty list — so dropping the entry removes the failure path.
+- `npx wrangler types` **with** `.dev.vars` present still emits `VOICE_CLUBS:
+  string` (inferred from that file) and the regenerated output is byte-identical
+  to the previously committed one; **without** `.dev.vars` it omits the member
+  entirely. Both states compile with `env.d.ts` in place (`tsc -b --force`,
+  exit 0 each way) — which is why the hand-written declaration is needed at
+  all: CI and fresh clones have no `.dev.vars`.
+- The committed `worker-configuration.d.ts` is now the no-`.dev.vars` version,
+  so it matches what a clean checkout generates.
+- `npm run build` and `npm run test:run` (324) green after the change.
 
 ## Still unverified in a browser (see docs/voice.md for the full list)
 Nothing in this feature has been exercised through a real UI. The three club
@@ -242,8 +273,7 @@ entitled-club — were verified by type-checking and by reading the render
 conditions, never by rendering them.
 
 ## Notes
-- `VOICE_CLUBS` must be set in production with `npx wrangler secret put VOICE_CLUBS`
-  **before merge** — a missing required secret fails the deploy, it does not
-  warn. Unset = nobody, by design, but unset also means the deploy itself
-  fails once `secrets.required` names it. Use `NONE` as a safe placeholder if
-  voice should stay off at first.
+- `VOICE_CLUBS` is set in production with `npx wrangler secret put VOICE_CLUBS`
+  (comma-separated club codes), whenever voice should be turned on for a club.
+  Unset = nobody, by design, and since the secret is no longer declared
+  required, unset no longer blocks the deploy. See *Secret made optional*.

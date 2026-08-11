@@ -133,6 +133,8 @@ Expected: PASS, 4 tests.
 
 Add a `secrets` block after the `vars` block. Declaring the *name* (never the value) is what gets it validated and typed:
 
+> **Superseded 2026-08-11 — do not restore this block.** It was added as written, then removed: a required-but-unset secret *fails* `wrangler deploy` (it does not warn, as the comment below claims), which on an auto-deploying `main` lets an optional feature break deploys of the whole app. `voiceClubs()` already fails closed on `undefined`, so the requirement guarded nothing. The name is now declared by the committed `src/server/env.d.ts` instead. See `.claude/voice-club-entitlement/PROGRESS.md`, *Secret made optional*.
+
 ```jsonc
   // Which club codes may use /api/voice, comma-separated — e.g.
   // "FRIDAY-KNIGHTS,SUNDAY-ABBOTS". The NAME is declared here so it is
