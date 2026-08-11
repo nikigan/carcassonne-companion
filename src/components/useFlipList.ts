@@ -33,7 +33,14 @@ export function useFlipList(ids: string[]) {
     const nextTops = new Map<string, number>()
     els.current.forEach((el, id) => nextTops.set(id, el.getBoundingClientRect().top))
 
-    if (primed.current && !prefersReducedMotion()) {
+    // rAF never fires while the document is hidden, and the invert above is only
+    // undone from inside a rAF callback — so animating a hidden page can strand a
+    // row at opacity 0 (invisible) until a callback that a frozen page may never
+    // deliver. There is nothing to animate for someone who isn't looking: skip
+    // straight to the bookkeeping and let the next visible change animate.
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+
+    if (primed.current && !hidden && !prefersReducedMotion()) {
       els.current.forEach((el, id) => {
         const next = nextTops.get(id)
         if (next == null) return
