@@ -238,13 +238,14 @@ Shipped 2026-08-11 (implemented 2026-08-10) — deployed and **dark**: the code
 is live, `/api/voice` refuses every caller, and no mic renders anywhere,
 because the `VOICE_CLUBS` allow-list is unset. Turning it on for a club is one
 `npx wrangler secret put VOICE_CLUBS` away, so read `docs/voice.md`'s
-unverified list first: no part of this has been exercised in a browser or
-against real speech. It is entirely **optional**, and since 2026-08-11 it is
-also **gated on a club entitlement**: a press-and-hold mic button
-(`VoiceButton`) only renders once `state.started && !state.finishedAt &&
-game.club?.voice` — solo play and any club not entitled to voice get no mic
-at all, not a locked one, not an upsell — is disabled offline, and its
-absence changes nothing about solo or room play.
+unverified list first: no part of this has run against real speech, and the
+entitlement gate itself hasn't been exercised in a browser. It is entirely
+**optional**, and since 2026-08-11 it is also **gated on a club
+entitlement**: a press-and-hold mic button (`VoiceButton`) only renders once
+`state.started && !state.finishedAt && game.club?.voice` — solo play and any
+club not entitled to voice get no mic at all, not a locked one, not an
+upsell — is disabled offline, and its absence changes nothing about solo or
+room play.
 
 Speak a scoring event or a token award ("красный закрыл дорогу на 6 клеток",
 "Насте бочка вина") and the button POSTs the clip plus a `VoiceContext`

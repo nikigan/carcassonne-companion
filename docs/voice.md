@@ -6,7 +6,10 @@
 > every caller and no mic button renders. The endpoint's refusal path is the
 > only part verified in production (`401` without a credential, `401` with a
 > bogus token, `405` on `GET`). Nothing past the gate has run against real
-> speech, and nothing at all has been exercised in a browser. See the design
+> speech. The client surface — the mic, the press-and-hold gesture, the
+> recording pill and its waveform, the drag-off cancel, the auto-apply
+> toggle — has since been exercised in desktop Chrome, but by an injected
+> tone and an edited-away gate, never by a spoken clip. See the design
 > spec at
 > `docs/superpowers/specs/2026-08-10-voice-assistant-design.md` for the full
 > rationale and the plan at
