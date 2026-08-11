@@ -904,8 +904,15 @@ second run of the same effect from double-dispatching.
 Not covered by auto-apply, and out of scope for this round: `recordTokens`
 writes nothing to the score log, so an auto-applied token award ("Насте
 бочка вина") shows only as a changed goods chip on the player card, with no
-log row to animate and no other feedback either. Accepted for now — per-token
-log entries are separate later work that fixes this for free.
+log row to animate and no other feedback either. This is not just a
+feedback gap — it is an *undo* gap: with no log row there is no per-entry
+cancel to reach it, and the Goods form's `NumberField` clamps its stepper and
+input at `min = 0` with no override (`GoodsFields` passes none), so there is
+no negative delta available even in principle. A mis-heard token award is
+therefore permanent short of a full `resetScores`/`newGame`, and with Traders
+& Builders that stray token can flip a majority worth real points at game
+end. Accepted for now — per-token log entries are separate later work that
+fixes this for free.
 
 ### The waveform: `useVoice` owns the analyser because it owns the mic
 

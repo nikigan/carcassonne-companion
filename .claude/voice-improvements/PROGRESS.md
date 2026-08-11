@@ -104,3 +104,35 @@ Four items from the whole-branch review, all applied:
 
 Gate: `npm run build && npm run test:run`, both green (336 tests, unchanged
 count — none of these fixes is unit-testable here).
+
+## Task 9 — docs-only: an auto-applied token award cannot be undone
+
+Owner decision, post-review: ship the token-award gap as-is (no card
+carve-out, no negative-delta affordance) and instead make the docs state the
+sharper truth plainly — it is not just a missing feedback signal, it is
+unrecoverable. Three legs verified by reading before writing anything:
+`recordTokens` (`src/game/reducer.ts`) is purely additive and appends nothing
+to `log`; `NumberField` (`src/components/ScoreFields.tsx`) defaults `min = 0`
+and clamps both its stepper and its input at `Math.max(min, …)`; `GoodsFields`
+(`src/components/ScoreForms.tsx`) passes no `min` override. So the Goods form
+structurally cannot produce a negative delta, and with no log row there is no
+per-entry cancel to reach it either — a mis-heard token award is permanent
+short of `resetScores`/`newGame`, and with Traders & Builders can flip a
+majority at game end.
+
+Docs-only, three files:
+
+- [x] `docs/superpowers/specs/2026-08-11-voice-improvements-design.md` — the
+  *Explicitly out of scope* bullet on undo affordances now distinguishes
+  scoring rows (log cancel exists, unchanged) from token rows (no log entry,
+  no negative delta, no undo short of a reset — accepted deliberately).
+- [x] `docs/voice.md` — the auto-apply section's token paragraph now names
+  the mechanism (additive `recordTokens`, no log entry, steppers clamped at
+  `min = 0`) and the consequence (permanent short of a reset; can flip a
+  Traders & Builders majority), not just the feedback gap it said before.
+- [x] `CLAUDE.md` — the Finding-3 carve-out clause extended in place: "…no
+  row, no other feedback, and — since the Goods steppers clamp at `min = 0`
+  — no undo short of a reset." Kept to the same sentence; section stays dense.
+
+No source file touched. Gate: `npm run build && npm run test:run`, both
+green (336 tests, unchanged).

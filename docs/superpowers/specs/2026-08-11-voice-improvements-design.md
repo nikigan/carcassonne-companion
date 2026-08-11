@@ -261,7 +261,12 @@ actually sent.
 ## Explicitly out of scope
 
 - Any change to `/api/voice`, the schema, the prompt, or `src/voice/`'s core.
-- Undo affordances for an auto-applied command — the log's per-entry cancel
-  already exists and is unchanged.
+- Undo affordances for an auto-applied **scoring** command — the log's
+  per-entry cancel already exists and is unchanged. This does NOT cover
+  token awards: `recordTokens` writes no log entry, and the Goods form's
+  `NumberField` clamps at `min = 0` with no override, so there is no negative
+  delta to apply even if there were a row. A mis-heard token award is
+  therefore unrecoverable short of `resetScores`/`newGame` — accepted
+  deliberately, not an oversight.
 - A toast or any other notification on auto-apply.
 - Log entries for token awards (deferred, see §1).
