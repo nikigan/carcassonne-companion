@@ -1,12 +1,47 @@
 import { useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import type { VoiceError, VoiceStatus } from '../useVoice'
+import { VoiceWave } from './VoiceWave'
+
+/** How much the button grows while recording. Pinned by hand to the
+ *  `scale-125` class below — Tailwind needs a static class name, so the two
+ *  cannot be derived from one another. Change both or neither. */
+const RECORDING_SCALE = 1.25
+
+export interface Rect { left: number; top: number; right: number; bottom: number }
+
+/**
+ * The button's on-screen rectangle at a given transform scale.
+ *
+ * The rect is cached once per press at `pointerdown`, before the recording
+ * transform applies, so the cached box is the UNSCALED one while the button
+ * on screen is 25% bigger. Inflating about the centre — which is the
+ * transform origin — recovers what the player actually sees, without a layout
+ * read on every `pointermove`.
+ *
+ * While cancel is armed the button renders unscaled but is still tested
+ * against the inflated box, so the region to re-enter is a little larger than
+ * drawn. Both directions therefore err towards "stay inside", the forgiving
+ * one.
+ */
+export function hitBox(rect: Rect, scale: number): Rect {
+  const dx = ((rect.right - rect.left) * (scale - 1)) / 2
+  const dy = ((rect.bottom - rect.top) * (scale - 1)) / 2
+  return {
+    left: rect.left - dx,
+    top: rect.top - dy,
+    right: rect.right + dx,
+    bottom: rect.bottom + dy,
+  }
+}
 
 interface Props {
   status: VoiceStatus
   /** The reason `status === 'error'` fired — drives the announced message. */
   error: VoiceError | null
   disabled: boolean
+  /** Current microphone loudness, 0..1 — polled by the waveform. */
+  getLevel: () => number
   onStart: () => void
   onStop: () => void
   onCancel: () => void
@@ -62,7 +97,7 @@ function errorLabel(error: VoiceError | null, t: ReturnType<typeof useI18n>['t']
  *    in that window (see its `stopRequested`/`cancelled` refs) specifically
  *    so this button can call them unconditionally.
  */
-export function VoiceButton({ status, error, disabled, onStart, onStop, onCancel }: Props) {
+export function VoiceButton({ status, error, disabled, getLevel, onStart, onStop, onCancel }: Props) {
   const { t } = useI18n()
   const busy = status === 'uploading' || status === 'thinking'
   const recording = status === 'recording'
@@ -77,16 +112,11 @@ export function VoiceButton({ status, error, disabled, onStart, onStop, onCancel
    *  distinguishes "pointerleave can't fire" from "pointerleave is our only
    *  signal". Set inside the try/catch below, nowhere else. */
   const captured = useRef(false)
-  /** The button's rect, read once per press, at `pointerdown` — before any
-   *  re-render can apply the recording state's `scale-110` transform.
-   *  `getBoundingClientRect()` DOES include CSS transforms, so once
-   *  recording actually starts the button visually grows to 110% (56px →
-   *  ~61.6px) but this cached rect stays the smaller, unscaled size — the
-   *  hit-test below ends up ~2.8px stricter per side than what's on screen.
-   *  Re-reading the rect on every `pointermove` would fix that at the cost of
-   *  a layout read on every pointer event during a press; a few pixels at
-   *  the very edge of a 56px button is a trade worth keeping the cache for. */
-  const rect = useRef<DOMRect | null>(null)
+  /** The button's hit rectangle, read once per press at `pointerdown` and
+   *  inflated to the size the recording transform will draw (see `hitBox`).
+   *  Cached rather than re-read on every `pointermove` so a press costs one
+   *  layout read, not one per pointer event. */
+  const rect = useRef<Rect | null>(null)
   const [outside, setOutside] = useState(false)
 
   const label = disabled ? t.voiceOffline
@@ -116,80 +146,99 @@ export function VoiceButton({ status, error, disabled, onStart, onStop, onCancel
           {errorLabel(error, t)}
         </p>
       )}
-      <button
-        type="button"
-        aria-label={label}
-        title={label}
-        disabled={disabled || busy}
-        onPointerDown={(e) => {
-          e.preventDefault()
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId)
-            captured.current = true
-          } catch {
-            // Unsupported or rejected — onPointerLeave below is the fallback.
-            captured.current = false
-          }
-          pressing.current = true
-          inside.current = true
-          rect.current = e.currentTarget.getBoundingClientRect()
-          setOutside(false)
-          onStart()
-        }}
-        onPointerMove={(e) => {
-          if (!pressing.current || !rect.current) return
-          const r = rect.current
-          const now = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
-          if (now === inside.current) return
-          inside.current = now
-          setOutside(!now)
-        }}
-        onPointerUp={(e) => {
-          // Gated on the press ref, NOT on `status`: `status` is still 'idle'
-          // for the whole mic-permission round-trip, so a release that lands
-          // in that window must still resolve to stop/cancel.
-          if (!pressing.current) return
-          pressing.current = false
-          try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* already released */ }
-          const wasInside = inside.current
-          setOutside(false)
-          if (wasInside) onStop()
-          else onCancel()
-        }}
-        onPointerCancel={(e) => {
-          // The browser itself aborted the gesture (e.g. a system edge-swipe) —
-          // always a cancel, regardless of the last known position.
-          if (!pressing.current) return
-          pressing.current = false
-          try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* already released */ }
-          setOutside(false)
-          onCancel()
-        }}
-        onPointerLeave={() => {
-          // No-op whenever capture is held — it suppresses this event entirely,
-          // so there is nothing to guard against. Fires only in the capture-
-          // failure fallback, where it is the sole signal that the press left
-          // the button; treat that exactly like a drag-off-and-release: cancel.
-          if (!pressing.current || captured.current) return
-          pressing.current = false
-          setOutside(false)
-          onCancel()
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-        className={[
-          'pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg transition',
-          'select-none touch-none disabled:opacity-40',
-          recording
-            ? outside
-              ? 'scale-100 bg-overlay/20 text-fg ring-4 ring-line/30'
-              : 'scale-110 bg-red-500 text-white ring-4 ring-red-500/30'
-            : failed
-              ? 'bg-surface text-fg ring-2 ring-amber-500/50'
-              : 'bg-surface text-fg ring-1 ring-line/20',
-        ].join(' ')}
-      >
-        {busy ? '…' : failed ? '⚠️' : recording && outside ? '✕' : '🎙'}
-      </button>
+      <div className="flex items-center justify-end gap-2">
+        {/* Always mounted, at zero width: rendering it only while recording
+            would leave it no exit animation, which is the snapping this is
+            meant to remove. The inner box keeps its full width at all times so
+            the contents never reflow mid-transition — the outer box is a mask
+            that opens leftward from the microphone. */}
+        <div
+          aria-hidden
+          className={[
+            'pointer-events-none relative h-11 overflow-hidden rounded-full bg-surface shadow-lg ring-1 ring-line/20 md:h-14',
+            'transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none',
+            recording ? 'w-[min(60vw,18rem)] opacity-100' : 'w-0 opacity-0',
+          ].join(' ')}
+        >
+          <div className="absolute right-0 top-0 flex h-11 w-[min(60vw,18rem)] items-center px-4 md:h-14">
+            <VoiceWave getLevel={getLevel} active={recording} cancelArmed={outside} />
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          disabled={disabled || busy}
+          onPointerDown={(e) => {
+            e.preventDefault()
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              captured.current = true
+            } catch {
+              // Unsupported or rejected — onPointerLeave below is the fallback.
+              captured.current = false
+            }
+            pressing.current = true
+            inside.current = true
+            rect.current = hitBox(e.currentTarget.getBoundingClientRect(), RECORDING_SCALE)
+            setOutside(false)
+            onStart()
+          }}
+          onPointerMove={(e) => {
+            if (!pressing.current || !rect.current) return
+            const r = rect.current
+            const now = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+            if (now === inside.current) return
+            inside.current = now
+            setOutside(!now)
+          }}
+          onPointerUp={(e) => {
+            // Gated on the press ref, NOT on `status`: `status` is still 'idle'
+            // for the whole mic-permission round-trip, so a release that lands
+            // in that window must still resolve to stop/cancel.
+            if (!pressing.current) return
+            pressing.current = false
+            try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* already released */ }
+            const wasInside = inside.current
+            setOutside(false)
+            if (wasInside) onStop()
+            else onCancel()
+          }}
+          onPointerCancel={(e) => {
+            // The browser itself aborted the gesture (e.g. a system edge-swipe) —
+            // always a cancel, regardless of the last known position.
+            if (!pressing.current) return
+            pressing.current = false
+            try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* already released */ }
+            setOutside(false)
+            onCancel()
+          }}
+          onPointerLeave={() => {
+            // No-op whenever capture is held — it suppresses this event entirely,
+            // so there is nothing to guard against. Fires only in the capture-
+            // failure fallback, where it is the sole signal that the press left
+            // the button; treat that exactly like a drag-off-and-release: cancel.
+            if (!pressing.current || captured.current) return
+            pressing.current = false
+            setOutside(false)
+            onCancel()
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          className={[
+            'pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg transition duration-200 ease-out md:h-20 md:w-20 md:text-3xl',
+            'select-none touch-none disabled:opacity-40',
+            recording
+              ? outside
+                ? 'scale-100 bg-overlay/20 text-fg ring-4 ring-line/30'
+                : 'scale-125 bg-red-500 text-white ring-4 ring-red-500/30'
+              : failed
+                ? 'bg-surface text-fg ring-2 ring-amber-500/50'
+                : 'bg-surface text-fg ring-1 ring-line/20',
+          ].join(' ')}
+        >
+          {busy ? '…' : failed ? '⚠️' : recording && outside ? '✕' : '🎙'}
+        </button>
+      </div>
     </div>
   )
 }

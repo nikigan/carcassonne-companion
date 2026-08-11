@@ -422,6 +422,7 @@ export default function App() {
             status={voice.status}
             error={voice.error}
             disabled={!online}
+            getLevel={voice.getLevel}
             onStart={voice.start}
             onStop={voice.stop}
             onCancel={voice.cancel}
