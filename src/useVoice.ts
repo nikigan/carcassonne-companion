@@ -26,6 +26,27 @@ const pickMime = (): string => {
   return ''
 }
 
+/** Gain applied to the raw RMS before clamping. Ordinary speech at arm's
+ *  length sits near 0.1 RMS, which would draw as a flat line. */
+const LEVEL_GAIN = 3.5
+
+/**
+ * Loudness of a block of time-domain samples, 0..1.
+ *
+ * RMS over the waveform, not the frequency bins: it is the measure that tracks
+ * how loud a voice actually is. `getByteTimeDomainData` centres silence on 128,
+ * so each sample is re-centred to ±1 before squaring.
+ */
+export function rmsLevel(samples: Uint8Array): number {
+  if (samples.length === 0) return 0
+  let sum = 0
+  for (let i = 0; i < samples.length; i++) {
+    const v = (samples[i] - 128) / 128
+    sum += v * v
+  }
+  return Math.min(1, Math.sqrt(sum / samples.length) * LEVEL_GAIN)
+}
+
 /**
  * Owns the microphone and the /api/voice round-trip. Deliberately NOT composed
  * into useGame: it produces a proposal, it does not own game state. App.tsx
@@ -42,6 +63,11 @@ export function useVoice({ getState, lang, credential }: {
 
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
+  /** The visualiser's tap on the live stream. Entirely optional: everything
+   *  below is best-effort, and a null analyser just draws a flat pill. */
+  const audioCtx = useRef<AudioContext | null>(null)
+  const analyser = useRef<AnalyserNode | null>(null)
+  const levelBuf = useRef<Uint8Array<ArrayBuffer> | null>(null)
   const startedAt = useRef(0)
   const cancelled = useRef(false)
   /** Set by stop() the instant it's called, independent of recorder state —
@@ -76,10 +102,57 @@ export function useVoice({ getState, lang, credential }: {
   const credentialRef = useRef(credential)
   credentialRef.current = credential
 
+  /**
+   * Taps the recording stream for a loudness reading the waveform can draw.
+   *
+   * Every step is guarded: a browser without Web Audio, a context that refuses
+   * to start, a source node that throws — none of them may break a recording,
+   * which is the thing the player actually asked for. On any failure the
+   * analyser stays null and getLevel returns 0.
+   */
+  const attachAnalyser = useCallback((stream: MediaStream) => {
+    try {
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!Ctor) return
+      const ctx = new Ctor()
+      // iOS Safari can hand back a suspended context even for a stream source.
+      void ctx.resume().catch(() => {})
+      const node = ctx.createAnalyser()
+      node.fftSize = 512
+      ctx.createMediaStreamSource(stream).connect(node)
+      audioCtx.current = ctx
+      analyser.current = node
+      levelBuf.current = new Uint8Array(node.fftSize)
+    } catch {
+      audioCtx.current = null
+      analyser.current = null
+      levelBuf.current = null
+    }
+  }, [])
+
+  /** Current input loudness, 0..1 — polled by the waveform, never subscribed
+   *  to: a subscription would drive re-renders at the audio graph's cadence
+   *  rather than at the one the pill actually draws. Stable identity, so it
+   *  never re-triggers the sampler's effect. */
+  const getLevel = useCallback((): number => {
+    const node = analyser.current
+    const buf = levelBuf.current
+    if (!node || !buf) return 0
+    node.getByteTimeDomainData(buf)
+    return rmsLevel(buf)
+  }, [])
+
   const cleanup = useCallback(() => {
     if (timer.current !== null) { clearTimeout(timer.current); timer.current = null }
     recorder.current?.stream.getTracks().forEach((t) => t.stop())
     recorder.current = null
+    analyser.current = null
+    levelBuf.current = null
+    // An open AudioContext is as much a leak as an open mic.
+    void audioCtx.current?.close().catch(() => {})
+    audioCtx.current = null
     chunks.current = []
   }, [])
 
@@ -171,6 +244,9 @@ export function useVoice({ getState, lang, credential }: {
           setStatus('idle')
           return
         }
+        // After the bail, never before: a press that was already cancelled
+        // must not leave an AudioContext behind either.
+        attachAnalyser(stream)
         const mime = pickMime()
         const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
         chunks.current = []
@@ -199,7 +275,7 @@ export function useVoice({ getState, lang, credential }: {
     } finally {
       starting.current = false
     }
-  }, [cleanup, send, status])
+  }, [attachAnalyser, cleanup, send, status])
 
   const stop = useCallback(() => {
     stopRequested.current = true
@@ -230,9 +306,13 @@ export function useVoice({ getState, lang, credential }: {
       generation.current++
       if (timer.current !== null) { clearTimeout(timer.current); timer.current = null }
       recorder.current?.stream.getTracks().forEach((t) => t.stop())
+      analyser.current = null
+      levelBuf.current = null
+      void audioCtx.current?.close().catch(() => {})
+      audioCtx.current = null
       controller.current?.abort()
     }
   }, [])
 
-  return { status, error, proposal, start, stop, cancel, dismiss }
+  return { status, error, proposal, getLevel, start, stop, cancel, dismiss }
 }
