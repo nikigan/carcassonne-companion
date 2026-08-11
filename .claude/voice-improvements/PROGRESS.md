@@ -9,7 +9,7 @@ score-log enter transition.
 ## Status
 
 - [x] Task 1 — `src/voiceSettings.ts` + test (device-local auto-apply flag, default off)
-- [ ] Task 2 — menu toggle + auto-apply wiring in App.tsx
+- [x] Task 2 — menu toggle + auto-apply wiring in App.tsx
 - [ ] Task 3 — analyser + `getLevel()` in useVoice
 - [ ] Task 4 — `VoiceWave` component
 - [ ] Task 5 — `VoiceButton` pill, sizing, `hitBox`

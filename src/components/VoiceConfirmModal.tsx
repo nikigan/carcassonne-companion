@@ -54,8 +54,11 @@ const goodEmoji = (key: string) => GOODS_EMOJI[key as GoodType] ?? '🟨'
  * zero — a goods row emptied out. The row is flagged (an amber ring + caption,
  * the amber idiom already used here for rejected commands and low-confidence
  * words) and Apply stays disabled until it is fixed or deleted.
+ *
+ * Exported because the auto-apply path in App.tsx drops exactly these rows
+ * before dispatching — the card is not rendered to catch them there.
  */
-function isZero(row: NormalizedCommand): boolean {
+export function isZero(row: NormalizedCommand): boolean {
   return row.action === 'score' ? row.amount === 0 : tokenEntries(row.delta).length === 0
 }
 

@@ -285,6 +285,7 @@ export interface Strings {
   winsPlural: (n: number) => string
 
   // Voice assistant
+  voiceAutoApply: string
   voiceHold: string
   voiceListening: string
   voiceReleaseCancels: string
@@ -587,6 +588,7 @@ export const en: Strings = {
   gamesPlural: (n) => pluralEn(n, 'game', 'games'),
   winsPlural: (n) => pluralEn(n, 'win', 'wins'),
 
+  voiceAutoApply: 'Apply voice instantly',
   voiceHold: 'Hold to speak',
   voiceListening: 'Listening…',
   voiceReleaseCancels: 'Release to cancel',
@@ -897,6 +899,7 @@ export const ru: Strings = {
   gamesPlural: (n) => pluralRu(n, ['игра', 'игры', 'игр']),
   winsPlural: (n) => pluralRu(n, ['победа', 'победы', 'побед']),
 
+  voiceAutoApply: 'Применять голос сразу',
   voiceHold: 'Удерживайте, чтобы говорить',
   voiceListening: 'Слушаю…',
   voiceReleaseCancels: 'Отпустите, чтобы отменить',

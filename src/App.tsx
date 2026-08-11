@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -7,7 +8,9 @@ import {
   type ReactNode,
 } from 'react'
 import { useGame } from './useGame'
-import { useVoice } from './useVoice'
+import { useVoice, type VoiceProposal } from './useVoice'
+import { useVoiceAuto } from './voiceSettings'
+import type { NormalizedCommand } from './voice/normalize'
 import { LANGUAGES, useI18n } from './i18n'
 import { useTheme, type ThemeChoice } from './theme'
 import { PlayerSetup } from './components/PlayerSetup'
@@ -18,7 +21,7 @@ import { ClubModal } from './components/ClubModal'
 import { ResultsModal } from './components/ResultsModal'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { VoiceButton } from './components/VoiceButton'
-import { VoiceConfirmModal } from './components/VoiceConfirmModal'
+import { VoiceConfirmModal, isZero } from './components/VoiceConfirmModal'
 import { useMessageAlerts } from './useMessageAlerts'
 
 export default function App() {
@@ -52,6 +55,36 @@ export default function App() {
   const isOwner = !room || room.isHost
   const isFinished = Boolean(state.finishedAt)
   const [resultsDismissed, setResultsDismissed] = useState(false)
+
+  const [voiceAuto, setVoiceAuto] = useVoiceAuto()
+
+  /** The one place a vetted voice row becomes game state — shared by the
+   *  confirmation card's Apply and by the auto-apply path below, so the two
+   *  cannot dispatch differently. */
+  const applyVoiceRows = useCallback((rows: NormalizedCommand[]) => {
+    for (const r of rows) {
+      if (r.action === 'score') for (const id of r.playerIds) game.addScore(id, r.amount, r.desc)
+      else for (const id of r.playerIds) game.recordTokens(id, r.delta)
+    }
+    // The two actions, not `game`: useGame returns a fresh object every render,
+    // which would re-create this callback — and re-run the effect below — on
+    // every render. Both are useCallbacks over the stable dispatch seam.
+  }, [game.addScore, game.recordTokens])
+
+  /** Auto-apply: dispatch a proposal the moment it lands, without the card.
+   *
+   *  Rows that would do nothing (`isZero`) and commands normalize.ts rejected
+   *  are dropped silently — the score log is the feedback, and a new row there
+   *  animates in. The ref makes double-application impossible even if this
+   *  effect were re-entered with the same proposal object. */
+  const appliedProposal = useRef<VoiceProposal | null>(null)
+  useEffect(() => {
+    const p = voice.proposal
+    if (!p || !voiceAuto || appliedProposal.current === p) return
+    appliedProposal.current = p
+    applyVoiceRows(p.commands.filter((r) => !isZero(r)))
+    voice.dismiss()
+  }, [voice.proposal, voice.dismiss, voiceAuto, applyVoiceRows])
 
   // Reset the dismissal whenever a new game's finished flag flips, so the
   // results modal reappears the next time the game is finished.
@@ -200,6 +233,16 @@ export default function App() {
                         label={`${alerts.soundOn ? '🔔' : '🔕'} ${t.soundLabel}`}
                         onClick={() => alerts.setSoundOn(!alerts.soundOn)}
                       />
+                      {/* Only where the mic itself renders: a club without the
+                          voice entitlement gets no switch for a capability it
+                          does not have. Leaves the menu open, like the sound
+                          toggle above, so several can be flipped at once. */}
+                      {game.club?.voice && !isFinished && (
+                        <MenuItem
+                          label={`🎙 ${t.voiceAutoApply}${voiceAuto ? ' ✓' : ''}`}
+                          onClick={() => setVoiceAuto(!voiceAuto)}
+                        />
+                      )}
                       {state.expansions.tradersBuilders && (
                         <MenuItem
                           label={`${t.scoreTradeGoods} 🛢️`}
@@ -386,17 +429,16 @@ export default function App() {
         </div>
       )}
 
-      {voice.proposal && (
+      {/* Not rendered at all when auto-apply is on — the guard and the effect
+          above commit together, so the card cannot flash for a frame. */}
+      {voice.proposal && !voiceAuto && (
         <VoiceConfirmModal
           proposal={voice.proposal}
           players={state.players}
           expansions={state.expansions}
           endgame={state.endgame}
           onApply={(rows) => {
-            for (const r of rows) {
-              if (r.action === 'score') for (const id of r.playerIds) game.addScore(id, r.amount, r.desc)
-              else for (const id of r.playerIds) game.recordTokens(id, r.delta)
-            }
+            applyVoiceRows(rows)
             voice.dismiss()
           }}
           onCancel={voice.dismiss}
