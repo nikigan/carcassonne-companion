@@ -227,6 +227,13 @@ whole-branch review had triaged as "fine to carry". Four commits:
 Reviewed by a fresh agent across all four; no Critical, and the only Important
 was the false provenance claim, fixed in `66bf781`.
 
+## Merged
+Merged into `nikigan/voice-assistant` on 2026-08-11 as a fast-forward (22
+commits, `784a047`..`1312596`), with `npm run build` and `npm run test:run`
+(324 tests) green on the merged tree. Not pushed, and not merged to `main` —
+see *Notes* for the secret that must be set before it goes anywhere near
+`main`, whose push auto-deploys.
+
 ## Still unverified in a browser (see docs/voice.md for the full list)
 Nothing in this feature has been exercised through a real UI. The three club
 screens added or changed here — the session-expired banner, the one-tap
