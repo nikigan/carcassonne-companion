@@ -181,6 +181,19 @@ Spec: docs/superpowers/specs/2026-08-10-voice-club-entitlement-design.md
   not just leave voice off. If voice should stay off at first without
   blocking deploys, set it to a placeholder matching no club, e.g. `NONE`.
 
+## The rotate button is hidden (2026-08-11)
+
+`SHOW_ROTATE = false` in `src/components/ClubModal.tsx` — the control is built,
+wired and server-verified, but not rendered. Two reasons, both in the comment
+beside the flag: a successful rotation is **silent** (only failures surface, via
+the error line), and the label "Sign out other devices" understates it, since a
+club-wide token also signs out other *people* (the confirm text is accurate; the
+label is what gets read first). Flip the flag once those are fixed.
+
+Nothing else is gated: `POST /api/club/<code>/rotate`, `useClub.rotateToken`, and
+the `clubSessionExpired` recovery block all remain live, so a token rotated by
+any other means still lands a member in the re-auth flow correctly.
+
 ## Follow-ups — all done (2026-08-11)
 
 The parked mount-refresh race is **fixed**, along with every Minor the final

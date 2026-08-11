@@ -18,6 +18,24 @@ function errText(t: Strings, key: string | null): string | null {
   return map[key as ErrKey] ?? t.clubError
 }
 
+/**
+ * The rotate control is built and wired but deliberately not rendered yet. Two
+ * things make it worse than nothing in front of a player:
+ *
+ *   1. A successful rotation is SILENT — the button un-busies and no message
+ *      appears, so there is no way to tell it worked. Only failures surface,
+ *      via the error line below.
+ *   2. `rotateClubToken` reads "Sign out other devices", but the write token is
+ *      club-wide, so it also signs out other PEOPLE in the club. The confirm
+ *      text says so correctly; the label, which is what gets read first, does
+ *      not.
+ *
+ * Everything behind it works and is exercised by `POST /api/club/<code>/rotate`
+ * plus the `clubSessionExpired` recovery block below, so this is one flag to
+ * flip once those two are fixed — not a feature to rebuild.
+ */
+const SHOW_ROTATE = false
+
 interface Props {
   club: ClubView | null
   leaderboard: LeaderRow[]
@@ -204,14 +222,16 @@ function ClubContent(props: Props & { club: ClubView; lang: 'en' | 'ru' }) {
       )}
 
       <div className="flex flex-col gap-2 border-t border-line/10 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <button
-          type="button"
-          disabled={props.busy}
-          onClick={() => { if (confirm(t.rotateClubTokenConfirm)) void props.onRotate() }}
-          className="w-full rounded-xl bg-overlay/5 py-2.5 text-sm font-semibold text-fg/70 hover:bg-overlay/10 disabled:opacity-40"
-        >
-          {t.rotateClubToken}
-        </button>
+        {SHOW_ROTATE && (
+          <button
+            type="button"
+            disabled={props.busy}
+            onClick={() => { if (confirm(t.rotateClubTokenConfirm)) void props.onRotate() }}
+            className="w-full rounded-xl bg-overlay/5 py-2.5 text-sm font-semibold text-fg/70 hover:bg-overlay/10 disabled:opacity-40"
+          >
+            {t.rotateClubToken}
+          </button>
+        )}
         <button
           type="button"
           disabled={props.busy}
