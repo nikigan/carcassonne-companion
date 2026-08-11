@@ -18,22 +18,11 @@ function errText(t: Strings, key: string | null): string | null {
   return map[key as ErrKey] ?? t.clubError
 }
 
-/**
- * The rotate control is built and wired but deliberately not rendered yet. Two
- * things make it worse than nothing in front of a player:
- *
- *   1. A successful rotation is SILENT — the button un-busies and no message
- *      appears, so there is no way to tell it worked. Only failures surface,
- *      via the error line below.
- *   2. `rotateClubToken` reads "Sign out other devices", but the write token is
- *      club-wide, so it also signs out other PEOPLE in the club. The confirm
- *      text says so correctly; the label, which is what gets read first, does
- *      not.
- *
- * Everything behind it works and is exercised by `POST /api/club/<code>/rotate`
- * plus the `clubSessionExpired` recovery block below, so this is one flag to
- * flip once those two are fixed — not a feature to rebuild.
- */
+// TODO(rotate): flip to true once the control can report itself. Two fixes
+// first: a successful rotation is silent (only failures surface, via the error
+// line below), and the label says "other devices" while a club-wide token also
+// signs out other people — the confirm text says so, the label doesn't. The
+// route, the hook and the clubSessionExpired recovery below all stay live.
 const SHOW_ROTATE = false
 
 interface Props {
