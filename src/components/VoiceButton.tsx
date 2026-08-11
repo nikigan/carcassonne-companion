@@ -225,7 +225,7 @@ export function VoiceButton({ status, error, disabled, getLevel, onStart, onStop
           }}
           onContextMenu={(e) => e.preventDefault()}
           className={[
-            'pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg transition duration-200 ease-out md:h-20 md:w-20 md:text-3xl',
+            'pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg transition duration-200 ease-out motion-reduce:transition-none md:h-20 md:w-20 md:text-3xl',
             'select-none touch-none disabled:opacity-40',
             recording
               ? outside

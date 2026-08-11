@@ -68,3 +68,39 @@ clause now describes auto-apply, plus the two new files in *Key files*) and
 `docs/voice.md` (new *Auto-apply, the waveform, and the bigger mic* section,
 plus the *What's unverified* list folded in above rather than duplicated).
 Gate: `npm run build && npm run test:run`, both green (336 tests).
+
+## Task 8 — final-review fixes
+
+Four items from the whole-branch review, all applied:
+
+- [x] **`src/components/useFlipList.ts` — stale FLIP baseline (the real
+  defect).** `prevTops` used to be written only inside the keyed effect, so a
+  layout shift that moves rows without changing the id list (a first token
+  award revealing `GoodsRow`, a message badge appearing) left the baseline
+  stale and the next FLIP inverted from the wrong `prev` — a visible snap.
+  Fixed by (a) measuring with `el.offsetTop` instead of
+  `getBoundingClientRect().top` in both passes (transform-immune, so an
+  in-flight invert can't poison the reading), and (b) adding a second,
+  dependency-less `useLayoutEffect` declared *after* the keyed one that is now
+  the sole writer of `prevTops`, so it re-baselines on every render/commit
+  regardless of whether the id list changed. Verified by reasoning about React's
+  guaranteed per-component hook-order (declared-first runs first, always) plus
+  `tsc -b` — not by a browser or a DOM test; there is no component test
+  harness in this repo and none was added.
+- [x] **`src/components/VoiceButton.tsx` — reduced motion ignored on the mic
+  button.** Added `motion-reduce:transition-none` next to the
+  `transition duration-200 ease-out` this branch added (and paired with the
+  `scale-110 → scale-125` growth bump). The pill and `VoiceWave` already had
+  the guard; only the button itself was missing it.
+- [x] **`CLAUDE.md` — auto-apply sentence omitted the token carve-out.** Added
+  "except for a token award: `recordTokens` writes no log entry, so an
+  auto-applied one produces no row and no other feedback" next to the
+  "score log is the feedback" sentence in the *Voice assistant* section, to
+  match the carve-out `docs/voice.md` already had.
+- [x] **`docs/voice.md` — reduced motion missing from *What's unverified*.**
+  Added a bullet next to the FLIP-animations one: `prefersReducedMotion()` in
+  `useFlipList` and every `motion-reduce:` variant added this branch have not
+  been run with the OS-level setting on.
+
+Gate: `npm run build && npm run test:run`, both green (336 tests, unchanged
+count — none of these fixes is unit-testable here).

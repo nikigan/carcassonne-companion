@@ -265,7 +265,9 @@ skippable: a device-local **Apply voice instantly** toggle in the header menu
 rendered only under the same gate as the mic) dispatches a proposal the moment
 it lands, silently dropping rejected commands and rows that price to zero —
 the score log is the feedback, and a new row there now eases in
-(`src/components/useFlipList.ts`). It is per-device on purpose: a synced flag
+(`src/components/useFlipList.ts`), except for a token award: `recordTokens`
+writes no log entry, so an auto-applied one produces no row and no other
+feedback. It is per-device on purpose: a synced flag
 would let one player in a room disarm every other player's card. Voice field
 keys **are** `ScoreDescriptor` keys (`normalize.ts` spreads the validated
 values into the descriptor), which is why the magnitudes keep per-kind names

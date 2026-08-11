@@ -1392,6 +1392,9 @@ few questions and left the rest open. Concretely:
   log-entry animation ever actually played during it. That dead end is also
   how the hidden-document skip was found in the first place: it's a fix this
   pass produced, not a gap it merely left open.
+- **Not verified: the reduced-motion path.** `prefersReducedMotion()` in
+  `useFlipList` and every `motion-reduce:` variant added on this branch have
+  not been run with the OS-level setting turned on — only read, not watched.
 - **Not verified against a real microphone, and in particular not on iOS
   Safari.** Nothing in this branch has run against `getUserMedia` outside a
   desktop Chrome permission grant, so whether `AudioContext.resume()`
