@@ -111,12 +111,13 @@ export function useVoice({ getState, lang, credential }: {
    * analyser stays null and getLevel returns 0.
    */
   const attachAnalyser = useCallback((stream: MediaStream) => {
+    let ctx: AudioContext | null = null
     try {
       const Ctor =
         window.AudioContext ??
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!Ctor) return
-      const ctx = new Ctor()
+      ctx = new Ctor()
       // iOS Safari can hand back a suspended context even for a stream source.
       void ctx.resume().catch(() => {})
       const node = ctx.createAnalyser()
@@ -126,6 +127,9 @@ export function useVoice({ getState, lang, credential }: {
       analyser.current = node
       levelBuf.current = new Uint8Array(node.fftSize)
     } catch {
+      // A context constructed before the throw is unreachable from the refs —
+      // close it here or it leaks with nothing left holding a handle to it.
+      void ctx?.close().catch(() => {})
       audioCtx.current = null
       analyser.current = null
       levelBuf.current = null
