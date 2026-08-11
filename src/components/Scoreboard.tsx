@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type {
   GameState,
   Player,
@@ -11,6 +11,7 @@ import { formatDescriptor, useI18n } from '../i18n'
 import { FEATURE_EMOJI, GOODS_EMOJI, type FeatureType } from '../scoring'
 import { ScoreModal } from './ScoreModal'
 import { DistributeModal } from './DistributeModal'
+import { useFlipList } from './useFlipList'
 
 interface Props {
   state: GameState
@@ -36,10 +37,6 @@ const RESORT_DELAY = 3000
  * another castle (a scored castle can itself trigger an adjacent one).
  */
 const FEATURE_DESC_KINDS = new Set(['road', 'city', 'cloister', 'field', 'castle'])
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 function sortedIds(players: Player[]): string[] {
   return [...players].sort((a, b) => b.score - a.score).map((p) => p.id)
@@ -109,34 +106,7 @@ export function Scoreboard({
   // Crown the current leader by actual score, even before the list settles.
   const leadScore = state.players.reduce((m, p) => Math.max(m, p.score), 0)
 
-  // FLIP animation: slide each card from its previous position to the new one
-  // whenever the display order changes.
-  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map())
-  const prevTops = useRef<Map<string, number>>(new Map())
-
-  useLayoutEffect(() => {
-    const refs = cardRefs.current
-    const nextTops = new Map<string, number>()
-    refs.forEach((el, id) => nextTops.set(id, el.getBoundingClientRect().top))
-
-    if (!prefersReducedMotion()) {
-      refs.forEach((el, id) => {
-        const prev = prevTops.current.get(id)
-        const next = nextTops.get(id)
-        if (prev == null || next == null || prev === next) return
-        // Invert: jump back to the old spot with no transition…
-        el.style.transition = 'none'
-        el.style.transform = `translateY(${prev - next}px)`
-        // …then play: animate to the natural position on the next frame.
-        requestAnimationFrame(() => {
-          el.style.transition = 'transform 350ms cubic-bezier(0.2, 0, 0, 1)'
-          el.style.transform = ''
-        })
-      })
-    }
-
-    prevTops.current = nextTops
-  }, [orderIds])
+  const cards = useFlipList(orderIds)
 
   const nameById = (id: string) =>
     state.players.find((p) => p.id === id)?.name ?? 'Unknown'
@@ -156,6 +126,12 @@ export function Scoreboard({
       playerColor: colorById(e.playerId),
     }))
 
+  // The log is rendered newest-first and capped; the same slice drives both the
+  // rows and their FLIP keys, so the two can never disagree.
+  const visibleLog = state.log.slice(0, 50)
+
+  const logRows = useFlipList(visibleLog.map((e) => e.id))
+
   return (
     <div className="mx-auto w-full max-w-md px-4 pb-10 pt-4 md:max-w-5xl md:grid md:grid-cols-2 md:items-start md:gap-6">
       <div className="space-y-2.5 md:sticky md:top-[calc(var(--app-header-h,4.5rem)_+_1rem)]">
@@ -164,10 +140,7 @@ export function Scoreboard({
           return (
             <div
               key={p.id}
-              ref={(el) => {
-                if (el) cardRefs.current.set(p.id, el)
-                else cardRefs.current.delete(p.id)
-              }}
+              ref={cards.register(p.id)}
               className="flex items-center gap-3 rounded-2xl bg-overlay/5 p-3 will-change-transform"
             >
               <span className="w-5 text-center text-sm font-bold text-fg/40">
@@ -249,7 +222,7 @@ export function Scoreboard({
           </p>
         ) : (
           <ul className="space-y-1.5">
-            {state.log.slice(0, 50).map((e) => {
+            {visibleLog.map((e) => {
               const cancelled = Boolean(e.cancelled)
               const canDistribute = !readOnly && state.players.length > 1
               const rowInner = (
@@ -285,6 +258,7 @@ export function Scoreboard({
               return (
                 <li
                   key={e.id}
+                  ref={logRows.register(e.id)}
                   className="flex items-center gap-2.5 rounded-lg bg-overlay/5 px-1 text-sm"
                 >
                   {canDistribute ? (

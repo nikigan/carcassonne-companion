@@ -13,7 +13,7 @@ score-log enter transition.
 - [x] Task 3 — analyser + `getLevel()` in useVoice
 - [x] Task 4 — `VoiceWave` component
 - [x] Task 5 — `VoiceButton` pill, sizing, `hitBox`
-- [ ] Task 6 — `useFlipList` + score-log enter transition
+- [x] Task 6 — `useFlipList` + score-log enter transition
 - [ ] Task 7 — docs + manual verification pass
 
 ## Notes
