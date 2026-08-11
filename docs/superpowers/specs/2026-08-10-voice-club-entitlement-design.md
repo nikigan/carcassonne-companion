@@ -1,6 +1,7 @@
 # Voice access: gate `/api/voice` on a club entitlement
 
-**Status:** implemented 2026-08-10.
+**Status:** shipped 2026-08-11 (implemented 2026-08-10). The gate is live in
+production and refusing; `VOICE_CLUBS` is unset, so it refuses everyone.
 
 ## Problem
 

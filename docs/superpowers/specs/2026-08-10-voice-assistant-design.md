@@ -1,7 +1,8 @@
 # Voice assistant — speak a scoring event, confirm, apply
 
 **Date:** 2026-08-10
-**Status:** Design / approved for planning
+**Status:** shipped 2026-08-11 — deployed dark (the `VOICE_CLUBS`
+allow-list is unset, so no club has voice). See `docs/voice.md`.
 
 ## Goal
 

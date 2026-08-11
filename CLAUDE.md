@@ -234,10 +234,13 @@ Architecture notes: [`docs/clubs.md`](docs/clubs.md).
 
 ## Voice assistant
 
-Implemented in code (2026-08-10) on `nikigan/voice-assistant` — **not yet
-deployed**; `/api/voice` has never served a live production request (see
-`docs/voice.md` for the full unverified list before relying on this at a real
-table). It is entirely **optional**, and since 2026-08-11 it is also
+Shipped 2026-08-11 (implemented 2026-08-10) — deployed and **dark**: the code
+is live, `/api/voice` refuses every caller, and no mic renders anywhere,
+because the `VOICE_CLUBS` allow-list is unset. Turning it on for a club is one
+`npx wrangler secret put VOICE_CLUBS` away, so read `docs/voice.md`'s
+unverified list first: no part of this has been exercised in a browser or
+against real speech. It is entirely **optional**, and since 2026-08-11 it is
+also
 **gated on a club entitlement**: a press-and-hold mic button (`VoiceButton`)
 only renders once `state.started && !state.finishedAt && game.club?.voice` —
 solo play and any club not entitled to voice get no mic at all, not a locked

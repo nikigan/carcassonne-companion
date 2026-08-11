@@ -1,7 +1,13 @@
 # Voice assistant
 
-> **Implemented in code, 2026-08-10 — not yet deployed, not yet exercised
-> against a live account.** See the design spec at
+> **Shipped 2026-08-11, and dark.** Implemented 2026-08-10, merged and
+> deployed to production on 2026-08-11 with the `VOICE_CLUBS` allow-list
+> **unset** — so the code is live but no club has voice: `/api/voice` refuses
+> every caller and no mic button renders. The endpoint's refusal path is the
+> only part verified in production (`401` without a credential, `401` with a
+> bogus token, `405` on `GET`). Nothing past the gate has run against real
+> speech, and nothing at all has been exercised in a browser. See the design
+> spec at
 > `docs/superpowers/specs/2026-08-10-voice-assistant-design.md` for the full
 > rationale and the plan at
 > `docs/superpowers/plans/2026-08-10-voice-assistant.md` for how it was built.
@@ -1111,10 +1117,21 @@ what it produces at the end is a MISS that looks like a model failure.
 
 ## What's unverified
 
-This feature has **not been deployed**. `/api/voice` has now served its first
-live requests from a dev tunnel, which resolved a few questions and left the
-rest open. Concretely:
+This feature **is deployed, and off**. What that does and does not prove is the
+whole point of this section: the gate has been exercised in production, nothing
+behind it has. Earlier live requests came from a dev tunnel, which resolved a
+few questions and left the rest open. Concretely:
 
+- **Resolved: the deploy itself, and the refusal path.** Merged to `main` and
+  auto-deployed 2026-08-11 with `VOICE_CLUBS` unset. Verified against
+  `https://carcassonne.gankin.xyz` immediately after: `POST /api/voice` with no
+  credential → `401`, with `?club=NOPE` and a bogus bearer → `401`, `GET
+  /api/voice` → `405`, and the app shell still `200`. This is also the proof
+  that dropping the `secrets.required` declaration worked — the build would
+  have failed outright with an unset required secret, and instead it succeeded
+  and the endpoint fails closed exactly as `voiceClubs()` promises. It proves
+  nothing whatsoever about the paid path, which no production request has yet
+  reached.
 - **Resolved: `audio.body` must be a `ReadableStream`, not an `ArrayBuffer`.**
   The binding types it as the far looser `body: object`, so `await
   audio.arrayBuffer()` type-checked and then failed schema validation at

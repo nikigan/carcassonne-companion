@@ -234,6 +234,25 @@ Merged into `nikigan/voice-assistant` on 2026-08-11 as a fast-forward (22
 commits, `784a047`..`1312596`), with `npm run build` and `npm run test:run`
 (324 tests) green on the merged tree. Not pushed, and not merged to `main`.
 
+## Shipped (2026-08-11)
+PR #5 merged to `main` as `63a285f` (113 commits, 60 files, ~14k insertions)
+and auto-deployed by Cloudflare Workers Builds — check run
+`Workers Builds: carcassonne-companion` → **success**.
+
+Deployed **dark**: `VOICE_CLUBS` was never set, so no club has voice. Verified
+against `https://carcassonne.gankin.xyz` right after the deploy — `GET /` →
+`200`, `POST /api/voice` (no credential) → `401`, `POST /api/voice?club=NOPE`
+with a bogus bearer → `401`, `GET /api/voice` → `405`, `GET
+/api/club/ZZZZZZ` → `404`. Those were the first production requests
+`/api/voice` has ever served.
+
+The successful deploy is itself the proof that dropping `secrets.required`
+worked: with the declaration in place and the secret unset, this build would
+have failed outright.
+
+Still true after shipping: nothing behind the gate has run in production, and
+nothing at all has been exercised in a browser.
+
 ## Secret made optional (2026-08-11, after the merge)
 `VOICE_CLUBS` is no longer declared under `wrangler.jsonc`'s
 `secrets.required`, so an unset secret no longer fails `wrangler deploy` — it

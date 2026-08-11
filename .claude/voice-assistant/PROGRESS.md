@@ -32,8 +32,12 @@ through the existing `addScore` / `recordTokens` actions.
    vocabulary earning its keep". If the two nova-3 arms score the same on
    Russian, `terms.ts` / `vocabulary.ts` are unjustified complexity and should
    be deleted rather than quietly kept.
-4. **No live verification has happened.** Nothing has been deployed; `/api/voice`
-   has never served a request.
+4. **Live verification is still almost entirely open.** Shipped 2026-08-11 (PR
+   #5, `63a285f`) and deployed dark — `VOICE_CLUBS` unset, so `/api/voice`
+   refuses everyone. Only the refusal path is production-verified (`401`
+   without a credential, `401` on a bogus token, `405` on `GET`). Nothing
+   behind the gate has run there, and nothing has been exercised in a browser.
+   See `.claude/voice-club-entitlement/PROGRESS.md`.
 
 ## Status
 
