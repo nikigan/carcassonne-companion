@@ -198,11 +198,21 @@ export function applyAction(s: GameState, action: GameAction): GameState {
       const entry = s.log.find((e) => e.id === action.entryId)
       if (!entry) return s
       if (Boolean(entry.cancelled) === action.cancelled) return s
-      const delta = action.cancelled ? -entry.amount : entry.amount
+      // Cancelling reverses whatever the entry did; restoring re-applies it.
+      // A scoring entry moved `score`; a token entry moved a tally; a cash-in
+      // entry moved both, in opposite directions.
+      const sign = action.cancelled ? -1 : 1
+      const d = entry.desc
       return {
         ...s,
-        players: s.players.map((p) =>
-          p.id === entry.playerId ? { ...p, score: p.score + delta } : p),
+        players: s.players.map((p) => {
+          if (p.id !== entry.playerId) return p
+          const scored = { ...p, score: p.score + sign * entry.amount }
+          if (d.kind === 'token') return moveToken(scored, d.token, sign * d.count)
+          if (d.kind === 'gold') return moveToken(scored, 'gold', -sign * d.ingots)
+          if (d.kind === 'goodsBonus') return moveToken(scored, d.good, -sign * (d.tokens ?? 0))
+          return scored
+        }),
         log: s.log.map((e) =>
           e.id === action.entryId ? { ...e, cancelled: action.cancelled } : e),
       }

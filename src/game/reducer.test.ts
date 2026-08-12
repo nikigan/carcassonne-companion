@@ -83,6 +83,55 @@ describe('applyAction', () => {
     expect(s3).toEqual(s2)
   })
 
+  it('cancelling a token entry takes the tokens back, not points', () => {
+    const s0 = gameWith([{ id: 'a', score: 12 }])
+    const s1 = applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { wine: 2 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'tk-0', cancelled: true })
+    expect(s2.players[0].goods.wine).toBe(0)
+    expect(s2.players[0].score).toBe(12)
+    const s3 = applyAction(s2, { type: 'setEntryCancelled', entryId: 'tk-0', cancelled: false })
+    expect(s3.players[0].goods.wine).toBe(2)
+    expect(s3.players[0].score).toBe(12)
+  })
+
+  it('cancelling a gold payout refunds the ingots so they can be re-scored', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    const s1 = applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { gold: 5 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'scoreGoldIngots', id: 'g', timestamp: 2 })
+    expect(s2.players[0].score).toBe(10) // 5 ingots at rate 2
+    expect(s2.players[0].gold).toBe(0)
+    const s3 = applyAction(s2, { type: 'setEntryCancelled', entryId: 'g-0', cancelled: true })
+    expect(s3.players[0].score).toBe(0)
+    expect(s3.players[0].gold).toBe(5)
+    // Re-scoring now yields exactly the same payout.
+    const s4 = applyAction(s3, { type: 'scoreGoldIngots', id: 'g2', timestamp: 3 })
+    expect(s4.players[0].score).toBe(10)
+    expect(s4.players[0].gold).toBe(0)
+  })
+
+  // Built by hand rather than through `scoreTradeGoods`, which does not write
+  // `tokens` until Task 5 — this pins the cancel branch on its own.
+  it('cancelling a goods majority refunds the goods it consumed', () => {
+    const s0 = gameWith([{ id: 'a', score: 10 }])
+    s0.log = [{ id: 'gb', playerId: 'a', amount: 10, timestamp: 1, desc: { kind: 'goodsBonus', good: 'wine', tokens: 3 } }]
+    const s1 = applyAction(s0, { type: 'setEntryCancelled', entryId: 'gb', cancelled: true })
+    expect(s1.players[0].score).toBe(0)
+    expect(s1.players[0].goods.wine).toBe(3)
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'gb', cancelled: false })
+    expect(s2.players[0].score).toBe(10)
+    expect(s2.players[0].goods.wine).toBe(0)
+  })
+
+  // A goodsBonus entry written before the log became a token ledger carries no
+  // `tokens`; cancelling it must refund nothing rather than crash or drift.
+  it('refunds nothing for a pre-ledger goods entry', () => {
+    const s0 = gameWith([{ id: 'a', score: 10 }])
+    s0.log = [{ id: 'old', playerId: 'a', amount: 10, timestamp: 1, desc: { kind: 'goodsBonus', good: 'wine' } }]
+    const s1 = applyAction(s0, { type: 'setEntryCancelled', entryId: 'old', cancelled: true })
+    expect(s1.players[0].score).toBe(0)
+    expect(s1.players[0].goods.wine).toBe(0)
+  })
+
   it('copyEntry copies desc + amount to each target and adds to their score', () => {
     const s0 = gameWith([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
     const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 8, desc: { kind: 'city', tiles: 4, pennants: 0, completed: true, cathedral: false, magic: 'none' }, timestamp: 1 })
