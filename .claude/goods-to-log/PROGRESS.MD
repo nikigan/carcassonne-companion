@@ -64,13 +64,24 @@ tally non-negative. It fails against the pre-guard reducer and passes after.
 
 ## Known, left undone on purpose
 
-- **A score batched with a token award skips its 📜 Messenger alert.**
-  `useMessageAlerts` only judges a log that grew by exactly one entry. A voice
-  proposal carrying both a score and a token row — or a two-type token award —
-  grows it by two. This is **new**, not inherited: before this work
-  `recordTokens` wrote nothing, so the case could not arise. It costs a missed
-  notification, never a wrong score. Widening the detector to judge every
-  newly-appeared entry is separate work.
+- **A voice utterance carrying both a score and a token award skips the score's
+  📜 Messenger alert.** `useMessageAlerts` only judges a log that grew by
+  exactly one entry, and `applyVoiceRows` dispatches every row of a proposal in
+  one handler, so React commits them together. It costs one missed
+  notification, never a wrong score, and `prevLen` resyncs on the next commit.
+
+  **Narrow, and unreachable today.** `applyVoiceRows` is the only path that
+  dispatches a score and a token in a single commit — the scoring sheet's
+  Features and Goods tabs are separate gestures, hence separate commits — and
+  voice is dark while `VOICE_CLUBS` is unset. It also cannot touch the
+  end-of-game payouts at all: **tokens are scored once messages are no longer
+  being received**, and `useMessageAlerts` gates on
+  `expansions.messages && !endgame` (`src/useMessageAlerts.ts:112`), so alerts
+  are off before `scoreTradeGoods` / `scoreGoldIngots` ever write a row —
+  independently of `token`/`gold`/`goodsBonus` all sitting in `END_GAME_KINDS`.
+
+  Worth revisiting only if voice is switched on for a club. Widening the
+  detector to judge every newly-appeared entry is the fix.
 - **A stale room client can mint `undefined-0` entry ids.** `recordTokens` now
   carries `id`/`timestamp`; a PWA client that declined the update prompt sends
   neither. Same exposure the earlier `scoreTradeGoods` id change already
