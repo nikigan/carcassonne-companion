@@ -513,28 +513,9 @@ git commit -m "Log every collected trade good and gold ingot"
 
 - [ ] **Step 1: Write the failing tests**
 
-Add to `src/game/reducer.test.ts`. The first helper pair is the ledger invariant, reused by the last test:
+Add to `src/game/reducer.test.ts`:
 
 ```ts
-  /** The tally the log says a player holds: collected, less what was cashed in. */
-  function ledgerOf(s: GameState, playerId: string, token: TokenType): number {
-    return s.log
-      .filter((e) => e.playerId === playerId && !e.cancelled)
-      .reduce((n, e) => {
-        const d = e.desc
-        if (d.kind === 'token' && d.token === token) return n + d.count
-        if (d.kind === 'gold' && token === 'gold') return n - d.ingots
-        if (d.kind === 'goodsBonus' && d.good === token) return n - (d.tokens ?? 0)
-        return n
-      }, 0)
-  }
-
-  /** The tally the player record actually holds. */
-  function heldOf(s: GameState, playerId: string, token: TokenType): number {
-    const p = s.players.find((x) => x.id === playerId)!
-    return token === 'gold' ? p.gold : p.goods[token]
-  }
-
   it('cancelling a token entry takes the tokens back, not points', () => {
     const s0 = gameWith([{ id: 'a', score: 12 }])
     const s1 = applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { wine: 2 }, timestamp: 1 })
@@ -561,19 +542,17 @@ Add to `src/game/reducer.test.ts`. The first helper pair is the ledger invariant
     expect(s4.players[0].gold).toBe(0)
   })
 
+  // Built by hand rather than through `scoreTradeGoods`, which does not write
+  // `tokens` until Task 5 — this pins the cancel branch on its own.
   it('cancelling a goods majority refunds the goods it consumed', () => {
-    const s0 = gameWith([{ id: 'a' }])
-    s0.players[0].goods = { wine: 3, grain: 0, cloth: 0 }
-    const s1 = applyAction(s0, { type: 'scoreTradeGoods', id: 'tg', timestamp: 2 })
-    expect(s1.players[0].score).toBe(10)
-    expect(s1.players[0].goods.wine).toBe(0)
-    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'tg-0', cancelled: true })
-    expect(s2.players[0].score).toBe(0)
-    expect(s2.players[0].goods.wine).toBe(3)
-    // Re-scoring now yields exactly the same payout.
-    const s3 = applyAction(s2, { type: 'scoreTradeGoods', id: 'tg2', timestamp: 3 })
-    expect(s3.players[0].score).toBe(10)
-    expect(s3.players[0].goods.wine).toBe(0)
+    const s0 = gameWith([{ id: 'a', score: 10 }])
+    s0.log = [{ id: 'gb', playerId: 'a', amount: 10, timestamp: 1, desc: { kind: 'goodsBonus', good: 'wine', tokens: 3 } }]
+    const s1 = applyAction(s0, { type: 'setEntryCancelled', entryId: 'gb', cancelled: true })
+    expect(s1.players[0].score).toBe(0)
+    expect(s1.players[0].goods.wine).toBe(3)
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'gb', cancelled: false })
+    expect(s2.players[0].score).toBe(10)
+    expect(s2.players[0].goods.wine).toBe(0)
   })
 
   // A goodsBonus entry written before the log became a token ledger carries no
@@ -586,32 +565,14 @@ Add to `src/game/reducer.test.ts`. The first helper pair is the ledger invariant
     expect(s1.players[0].goods.wine).toBe(0)
   })
 
-  it('holds the ledger invariant across collect, cash-in, cancel and restore', () => {
-    let s = gameWith([{ id: 'a' }, { id: 'b' }])
-    s = applyAction(s, { type: 'recordTokens', id: 't1', playerId: 'a', delta: { wine: 3, gold: 2 }, timestamp: 1 })
-    s = applyAction(s, { type: 'recordTokens', id: 't2', playerId: 'b', delta: { wine: 1 }, timestamp: 2 })
-    s = applyAction(s, { type: 'setEntryCancelled', entryId: 't1-0', cancelled: true })
-    s = applyAction(s, { type: 'setEntryCancelled', entryId: 't1-0', cancelled: false })
-    s = applyAction(s, { type: 'scoreTradeGoods', id: 'tg', timestamp: 3 })
-    s = applyAction(s, { type: 'scoreGoldIngots', id: 'g', timestamp: 4 })
-    s = applyAction(s, { type: 'setEntryCancelled', entryId: 'g-0', cancelled: true })
-
-    for (const id of ['a', 'b']) {
-      for (const token of ['wine', 'grain', 'cloth', 'gold'] as const) {
-        expect([id, token, heldOf(s, id, token)]).toEqual([id, token, ledgerOf(s, id, token)])
-      }
-    }
-  })
 ```
 
-Add `TokenType` to the type import at the top of `reducer.test.ts`.
+No new imports are needed — every type used here is already imported by the file.
 
 - [ ] **Step 2: Run them to verify they fail**
 
 Run: `npx vitest run src/game/reducer.test.ts`
 Expected: FAIL — cancelling a token entry currently subtracts `amount` (0) from the score and never touches a tally, so `goods.wine` stays 2 in the first test.
-
-Two of these tests (`goods majority`, and the invariant) also depend on Task 5 and will not fully pass until it lands. That is expected: implement Step 3 now, then re-run at the end of Task 5.
 
 - [ ] **Step 3: Branch the cancel on what the entry moved**
 
@@ -643,10 +604,10 @@ In `src/game/reducer.ts`, replace the whole `case 'setEntryCancelled':` block:
     }
   ```
 
-- [ ] **Step 4: Run the tests**
+- [ ] **Step 4: Run tests and build**
 
-Run: `npx vitest run src/game/reducer.test.ts`
-Expected: the token and gold tests PASS. The `goods majority` test and the invariant test still FAIL — `scoreTradeGoods` does not yet write `tokens`, so there is nothing to refund. Task 5 closes them.
+Run: `npm run test:run && npm run build`
+Expected: both green.
 
 - [ ] **Step 5: Commit**
 
@@ -654,8 +615,6 @@ Expected: the token and gold tests PASS. The `goods majority` test and the invar
 git add src/game/reducer.ts src/game/reducer.test.ts
 git commit -m "Reverse the tally when a token or payout entry is cancelled"
 ```
-
-Note in the commit body that two trade-goods tests are red pending the next task, so a reviewer reading history is not surprised by a red commit.
 
 ---
 
@@ -689,6 +648,64 @@ Add to `src/game/reducer.test.ts`:
     })
   })
 ```
+
+Then the end-to-end round trip through the real payout, and the ledger invariant. Its two helpers are what make the invariant readable — they compute the same tally two ways and assert the two agree:
+
+```ts
+  it('a cancelled goods payout hands the goods back, re-scorable', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    s0.players[0].goods = { wine: 3, grain: 0, cloth: 0 }
+    const s1 = applyAction(s0, { type: 'scoreTradeGoods', id: 'tg', timestamp: 2 })
+    expect(s1.players[0].score).toBe(10)
+    expect(s1.players[0].goods.wine).toBe(0)
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'tg-0', cancelled: true })
+    expect(s2.players[0].score).toBe(0)
+    expect(s2.players[0].goods.wine).toBe(3)
+    // Re-scoring now yields exactly the same payout.
+    const s3 = applyAction(s2, { type: 'scoreTradeGoods', id: 'tg2', timestamp: 3 })
+    expect(s3.players[0].score).toBe(10)
+    expect(s3.players[0].goods.wine).toBe(0)
+  })
+
+  /** The tally the log says a player holds: collected, less what was cashed in. */
+  function ledgerOf(s: GameState, playerId: string, token: TokenType): number {
+    return s.log
+      .filter((e) => e.playerId === playerId && !e.cancelled)
+      .reduce((n, e) => {
+        const d = e.desc
+        if (d.kind === 'token' && d.token === token) return n + d.count
+        if (d.kind === 'gold' && token === 'gold') return n - d.ingots
+        if (d.kind === 'goodsBonus' && d.good === token) return n - (d.tokens ?? 0)
+        return n
+      }, 0)
+  }
+
+  /** The tally the player record actually holds. */
+  function heldOf(s: GameState, playerId: string, token: TokenType): number {
+    const p = s.players.find((x) => x.id === playerId)!
+    return token === 'gold' ? p.gold : p.goods[token]
+  }
+
+  it('holds the ledger invariant across collect, cash-in, cancel and restore', () => {
+    let s = gameWith([{ id: 'a' }, { id: 'b' }])
+    s = applyAction(s, { type: 'recordTokens', id: 't1', playerId: 'a', delta: { wine: 3, gold: 2 }, timestamp: 1 })
+    s = applyAction(s, { type: 'recordTokens', id: 't2', playerId: 'b', delta: { wine: 1 }, timestamp: 2 })
+    s = applyAction(s, { type: 'setEntryCancelled', entryId: 't1-0', cancelled: true })
+    s = applyAction(s, { type: 'setEntryCancelled', entryId: 't1-0', cancelled: false })
+    s = applyAction(s, { type: 'scoreTradeGoods', id: 'tg', timestamp: 3 })
+    s = applyAction(s, { type: 'scoreGoldIngots', id: 'g', timestamp: 4 })
+    s = applyAction(s, { type: 'setEntryCancelled', entryId: 'g-0', cancelled: true })
+
+    for (const id of ['a', 'b']) {
+      for (const token of ['wine', 'grain', 'cloth', 'gold'] as const) {
+        // Compared as tuples so a failure names the player and token it broke on.
+        expect([id, token, heldOf(s, id, token)]).toEqual([id, token, ledgerOf(s, id, token)])
+      }
+    }
+  })
+```
+
+Add `TokenType` to the type import at the top of `reducer.test.ts` (`GameState` is already imported).
 
 Also extend the existing `'scoreTradeGoods awards majorities with deterministic entry ids; ties shared'` test — with `a: {wine:3, grain:1}` and `b: {wine:3, grain:2}`, every good is held by both players, so it now writes four rows rather than three:
 
