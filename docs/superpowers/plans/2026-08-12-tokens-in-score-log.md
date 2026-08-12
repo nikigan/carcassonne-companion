@@ -602,7 +602,7 @@ In `src/game/reducer.ts`, replace the whole `case 'setEntryCancelled':` block:
           e.id === action.entryId ? { ...e, cancelled: action.cancelled } : e),
       }
     }
-  ```
+```
 
 - [ ] **Step 4: Run tests and build**
 
