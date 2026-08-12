@@ -226,6 +226,11 @@ export function applyAction(s: GameState, action: GameAction): GameState {
     case 'copyEntry': {
       const src = s.log.find((e) => e.id === action.entryId)
       if (!src) return s
+      // A cash-in row carries the tokens it consumed. Copying one would award
+      // points while debiting tokens the target never held, so it is not a
+      // thing that can be distributed — refused here, not just hidden in the UI,
+      // because an older client in a room can still send the action.
+      if (src.desc.kind === 'gold' || src.desc.kind === 'goodsBonus') return s
       const targets = [...new Set(action.targetIds)].filter((id) => s.players.some((p) => p.id === id))
       if (targets.length === 0) return s
       const entries: ScoreEntry[] = targets.map((playerId, i) => ({
@@ -235,10 +240,15 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         desc: { ...src.desc },
         timestamp: action.timestamp,
       }))
-      const add = new Map(entries.map((e) => [e.playerId, e.amount]))
+      const token = src.desc.kind === 'token' ? src.desc : null
+      const targetSet = new Set(targets)
       return {
         ...s,
-        players: s.players.map((p) => ({ ...p, score: p.score + (add.get(p.id) ?? 0) })),
+        players: s.players.map((p) => {
+          if (!targetSet.has(p.id)) return p
+          const scored = { ...p, score: p.score + src.amount }
+          return token ? moveToken(scored, token.token, token.count) : scored
+        }),
         log: [...entries, ...s.log],
       }
     }

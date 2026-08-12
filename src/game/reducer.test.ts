@@ -170,6 +170,24 @@ describe('applyAction', () => {
     expect(s2.log.filter((e) => e.playerId === 'b')).toHaveLength(1)
   })
 
+  it('copyEntry hands a token row\'s tokens to the targets, and no points', () => {
+    const s0 = gameWith([{ id: 'a' }, { id: 'b' }])
+    const s1 = applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { wine: 2 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'tk-0', targetIds: ['b'], timestamp: 2 })
+    const b = s2.players.find((p) => p.id === 'b')!
+    expect(b.goods.wine).toBe(2)
+    expect(b.score).toBe(0)
+    expect(s2.players.find((p) => p.id === 'a')!.goods.wine).toBe(2) // source untouched
+    expect(s2.log.filter((e) => e.playerId === 'b')).toHaveLength(1)
+  })
+
+  it('copyEntry refuses a cash-in row, which carries a spend', () => {
+    const s0 = gameWith([{ id: 'a' }, { id: 'b' }])
+    s0.players[0].gold = 3
+    const s1 = applyAction(s0, { type: 'scoreGoldIngots', id: 'g', timestamp: 1 })
+    expect(applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'g-0', targetIds: ['b'], timestamp: 2 })).toBe(s1)
+  })
+
   it('scoreTradeGoods awards majorities with deterministic entry ids; ties shared', () => {
     const s0: GameState = { ...gameWith([{ id: 'a' }, { id: 'b' }]) }
     s0.players[0].goods = { wine: 3, grain: 1, cloth: 0 }
