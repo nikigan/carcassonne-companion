@@ -944,6 +944,16 @@ function magicSuffix(magic: MagicFigure): string {
   return ''
 }
 
+/** Russian token names, lowercase — they appear mid-phrase in the goods
+ *  majority label and capitalized in the token label. Official rule terms. */
+const RU_GOOD_NAMES: Record<GoodType, string> = {
+  wine: 'вино',
+  grain: 'зерно',
+  cloth: 'ткань',
+}
+
+const RU_TOKEN_NAMES: Record<TokenType, string> = { ...RU_GOOD_NAMES, gold: 'золото' }
+
 function formatEn(d: ScoreDescriptor): string {
   switch (d.kind) {
     case 'road': {
@@ -1061,23 +1071,10 @@ function formatRu(d: ScoreDescriptor): string {
       return d.bonus === 1
         ? `${FEATURE_EMOJI.fairy} Фея +1 (начало хода)`
         : `${FEATURE_EMOJI.fairy} Фея +3 (объект)`
-    case 'goodsBonus': {
-      const names: Record<typeof d.good, string> = {
-        wine: 'вино',
-        grain: 'зерно',
-        cloth: 'ткань',
-      }
-      return `${GOODS_EMOJI[d.good]} Большинство: ${names[d.good]}`
-    }
-    case 'token': {
-      const names: Record<TokenType, string> = {
-        wine: 'Вино',
-        grain: 'Зерно',
-        cloth: 'Ткань',
-        gold: 'Золото',
-      }
-      return `${TOKEN_EMOJI[d.token]} ${names[d.token]} ×${d.count}`
-    }
+    case 'goodsBonus':
+      return `${GOODS_EMOJI[d.good]} Большинство: ${RU_GOOD_NAMES[d.good]}`
+    case 'token':
+      return `${TOKEN_EMOJI[d.token]} ${capitalize(RU_TOKEN_NAMES[d.token])} ×${d.count}`
     case 'manual':
       return `${FEATURE_EMOJI.manual} Вручную ${d.amount > 0 ? '+' : ''}${d.amount}`
   }
