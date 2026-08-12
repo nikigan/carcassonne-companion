@@ -58,6 +58,20 @@ function moveToken(p: Player, token: TokenType, by: number): Player {
     : { ...p, goods: { ...p.goods, [token]: p.goods[token] + by } }
 }
 
+/**
+ * The tally move an entry's `desc` implies when applied with the given sign
+ * (+1 to apply/restore, -1 to reverse/cancel) — `null` for a kind that never
+ * touches a tally (an ordinary score, a manual entry, …). Shared by
+ * `setEntryCancelled`'s refusal check and the mutation it guards, so the two
+ * can never drift apart.
+ */
+function tallyMove(d: ScoreDescriptor, sign: number): [TokenType, number] | null {
+  if (d.kind === 'token') return [d.token, sign * d.count]
+  if (d.kind === 'gold') return ['gold', -sign * d.ingots]
+  if (d.kind === 'goodsBonus') return [d.good, -sign * (d.tokens ?? 0)]
+  return null
+}
+
 function applyManual(
   s: GameState, playerId: string, amount: number, now: number, newId: string,
 ): GameState {
@@ -209,15 +223,24 @@ export function applyAction(s: GameState, action: GameAction): GameState {
       // entry moved both, in opposite directions.
       const sign = action.cancelled ? -1 : 1
       const d = entry.desc
+      // Refuse rather than clamp: if reversing this entry would drive its
+      // player's tally below zero, the tokens it once held were already
+      // consumed by a later payout, and there is nothing left to give back —
+      // the whole cancel/restore is refused, unchanged, rather than letting
+      // the tally (and the ledger invariant it stands for) go negative.
+      const move = tallyMove(d, sign)
+      if (move) {
+        const [token, by] = move
+        const player = s.players.find((p) => p.id === entry.playerId)
+        const current = player ? (token === 'gold' ? player.gold : player.goods[token]) : 0
+        if (current + by < 0) return s
+      }
       return {
         ...s,
         players: s.players.map((p) => {
           if (p.id !== entry.playerId) return p
           const scored = { ...p, score: p.score + sign * entry.amount }
-          if (d.kind === 'token') return moveToken(scored, d.token, sign * d.count)
-          if (d.kind === 'gold') return moveToken(scored, 'gold', -sign * d.ingots)
-          if (d.kind === 'goodsBonus') return moveToken(scored, d.good, -sign * (d.tokens ?? 0))
-          return scored
+          return move ? moveToken(scored, move[0], move[1]) : scored
         }),
         log: s.log.map((e) =>
           e.id === action.entryId ? { ...e, cancelled: action.cancelled } : e),

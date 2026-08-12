@@ -233,6 +233,63 @@ describe('applyAction', () => {
     expect(s3.players[0].goods.wine).toBe(0)
   })
 
+  // Regression: collect → cash in → cancel → cash in again → restore the
+  // first (now-stale) cash-in. Before the refusal guard this double-paid the
+  // 10 points and drove wine to -3.
+  it('refuses to restore a trade-goods cash-in once its tokens were spent by a later payout', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    let s = applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { wine: 3 }, timestamp: 1 })
+    s = applyAction(s, { type: 'scoreTradeGoods', id: 'tg', timestamp: 2 })
+    expect(s.players[0].score).toBe(10)
+    s = applyAction(s, { type: 'setEntryCancelled', entryId: 'tg-0', cancelled: true })
+    expect(s.players[0].score).toBe(0)
+    expect(s.players[0].goods.wine).toBe(3)
+    s = applyAction(s, { type: 'scoreTradeGoods', id: 'tg2', timestamp: 3 })
+    expect(s.players[0].score).toBe(10)
+    expect(s.players[0].goods.wine).toBe(0)
+    const restored = applyAction(s, { type: 'setEntryCancelled', entryId: 'tg-0', cancelled: false })
+    expect(restored.players[0].score).toBe(10) // not 20
+    expect(restored.players[0].goods.wine).toBe(0) // not -3
+  })
+
+  // The gold equivalent of the regression above.
+  it('refuses to restore a gold cash-in once its ingots were spent by a later payout', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    let s = applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { gold: 5 }, timestamp: 1 })
+    s = applyAction(s, { type: 'scoreGoldIngots', id: 'g', timestamp: 2 })
+    expect(s.players[0].score).toBe(10) // 5 ingots at rate 2
+    s = applyAction(s, { type: 'setEntryCancelled', entryId: 'g-0', cancelled: true })
+    expect(s.players[0].score).toBe(0)
+    expect(s.players[0].gold).toBe(5)
+    s = applyAction(s, { type: 'scoreGoldIngots', id: 'g2', timestamp: 3 })
+    expect(s.players[0].score).toBe(10)
+    expect(s.players[0].gold).toBe(0)
+    const restored = applyAction(s, { type: 'setEntryCancelled', entryId: 'g-0', cancelled: false })
+    expect(restored.players[0].score).toBe(10) // not 20
+    expect(restored.players[0].gold).toBe(0) // not -5
+  })
+
+  it('refuses to cancel a token row once its tokens were already cashed in', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    let s = applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { wine: 3 }, timestamp: 1 })
+    s = applyAction(s, { type: 'scoreTradeGoods', id: 'tg', timestamp: 2 })
+    const attempted = applyAction(s, { type: 'setEntryCancelled', entryId: 'tk-0', cancelled: true })
+    expect(attempted).toBe(s) // refused, state unchanged
+  })
+
+  // Guard-doesn't-overreach: a token row with nothing spent against it yet
+  // still cancels and restores exactly as it always has.
+  it('still cancels and restores a token row that has not yet been cashed in', () => {
+    const s0 = gameWith([{ id: 'a', score: 12 }])
+    const s1 = applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { wine: 2 }, timestamp: 1 })
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'tk-0', cancelled: true })
+    expect(s2.players[0].goods.wine).toBe(0)
+    expect(s2.players[0].score).toBe(12)
+    const s3 = applyAction(s2, { type: 'setEntryCancelled', entryId: 'tk-0', cancelled: false })
+    expect(s3.players[0].goods.wine).toBe(2)
+    expect(s3.players[0].score).toBe(12)
+  })
+
   /** The tally the log says a player holds: collected, less what was cashed in. */
   function ledgerOf(s: GameState, playerId: string, token: TokenType): number {
     return s.log
@@ -261,6 +318,12 @@ describe('applyAction', () => {
     s = applyAction(s, { type: 'scoreTradeGoods', id: 'tg', timestamp: 3 })
     s = applyAction(s, { type: 'scoreGoldIngots', id: 'g', timestamp: 4 })
     s = applyAction(s, { type: 'setEntryCancelled', entryId: 'g-0', cancelled: true })
+    // t1-0 (a's wine) was already consumed by the trade-goods payout above —
+    // an attempt to cancel it must be refused, and the invariant must survive
+    // the attempt (not just the actions that actually applied).
+    const spentCancelAttempt = applyAction(s, { type: 'setEntryCancelled', entryId: 't1-0', cancelled: true })
+    expect(spentCancelAttempt).toBe(s)
+    s = spentCancelAttempt
 
     for (const id of ['a', 'b']) {
       for (const token of ['wine', 'grain', 'cloth', 'gold'] as const) {
