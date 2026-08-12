@@ -33,6 +33,9 @@ export function amountOf(d: ScoreDescriptor): number {
     case 'acrobats': return scoreAcrobats(d.count)
     case 'ringmaster': return scoreRingmaster(d.tiles)
     case 'fairy': return d.bonus === 1 ? FAIRY_TURN_BONUS : FAIRY_FEATURE_BONUS
+    // Unconditionally the full majority bonus — never called on the
+    // zero-point rows `scoreTradeGoods` writes for non-winning holders,
+    // which exist only to account for the spend, not to be priced.
     case 'goodsBonus': return GOODS_MAJORITY_BONUS
     // Collected tokens score nothing here — they are paid out later by
     // `scoreTradeGoods` / `scoreGoldIngots`, which log their own entries.

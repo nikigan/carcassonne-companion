@@ -154,11 +154,15 @@ function migrateEntry(entry: ScoreEntry): ScoreEntry {
   return entry
 }
 
-/** Ensure players from older saves have trade-goods and gold tallies. */
+/** Ensure players from older saves have trade-goods and gold tallies. Merges
+ *  over the defaults rather than only filling in a wholly-absent `goods`, so a
+ *  save whose `goods` is present but missing an individual key (an older
+ *  partial shape) still gets a number for every good — otherwise a later
+ *  `undefined + n` reaches the score log as `NaN`. */
 function migratePlayer(player: Player): Player {
   return {
     ...player,
-    goods: player.goods ?? emptyGoods(),
+    goods: { ...emptyGoods(), ...player.goods },
     gold: player.gold ?? 0,
   }
 }
