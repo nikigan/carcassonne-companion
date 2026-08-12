@@ -188,6 +188,15 @@ describe('applyAction', () => {
     expect(applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'g-0', targetIds: ['b'], timestamp: 2 })).toBe(s1)
   })
 
+  // A `gold`-only refusal check would pass even if a `goodsBonus` cash-in row
+  // slipped through the guard, so this pins the other cash-in kind on its own.
+  it('copyEntry refuses a goodsBonus row, which carries a spend', () => {
+    const s0 = gameWith([{ id: 'a' }, { id: 'b' }])
+    s0.players[0].goods = { wine: 3, grain: 0, cloth: 0 }
+    const s1 = applyAction(s0, { type: 'scoreTradeGoods', id: 'tg', timestamp: 1 })
+    expect(applyAction(s1, { type: 'copyEntry', id: 'cp', entryId: 'tg-0', targetIds: ['b'], timestamp: 2 })).toBe(s1)
+  })
+
   it('scoreTradeGoods awards majorities with deterministic entry ids; ties shared', () => {
     const s0: GameState = { ...gameWith([{ id: 'a' }, { id: 'b' }]) }
     s0.players[0].goods = { wine: 3, grain: 1, cloth: 0 }
