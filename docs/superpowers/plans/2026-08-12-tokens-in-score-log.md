@@ -861,71 +861,55 @@ git commit -m "Distribute a token row as tokens; refuse to copy a payout"
 
 ### Task 7: Localized labels
 
-`formatDescriptor` takes `lang`, not the `Strings` table, so it cannot reach `t.goodNames`; its label text is inline per language, as every other case there already is. Lift the Russian good names the `goodsBonus` case declares inline to module scope so the new `token` case shares one copy.
+**Most of this task is already done.** Adding the `token` variant in Task 2 broke `formatEn`/`formatRu`'s exhaustiveness, so `tsc` forced the labels in there and then, and a fix round collapsed the Russian names into module-scope `RU_GOOD_NAMES` / `RU_TOKEN_NAMES`. Already in `src/i18n.ts` and **not to be re-done**:
+
+- `RU_GOOD_NAMES: Record<GoodType, string>` = `{wine:'вино', grain:'зерно', cloth:'ткань'}` and `RU_TOKEN_NAMES: Record<TokenType, string>` = `{...RU_GOOD_NAMES, gold: 'золото'}`, declared above `formatEn`.
+- `formatEn`'s token case: `` `${TOKEN_EMOJI[d.token]} ${capitalize(d.token)} ×${d.count}` `` → `🛢️ Wine ×2`.
+- `formatRu`'s token case: `` `${TOKEN_EMOJI[d.token]} ${capitalize(RU_TOKEN_NAMES[d.token])} ×${d.count}` `` → `🛢️ Вино ×2`.
+- `formatRu`'s `goodsBonus` case already reads `RU_GOOD_NAMES[d.good]`.
+
+What is left is the one thing Task 2 had no reason to add: the **consumed count** on the `goodsBonus` label, which Task 5 now writes into the descriptor.
 
 **Files:**
-- Modify: `src/i18n.ts` (`formatEn` and `formatRu`, plus a module-scope name record)
+- Modify: `src/i18n.ts` (the `goodsBonus` case in `formatEn` and in `formatRu`)
 
-- [ ] **Step 1: Add the Russian name records**
+- [ ] **Step 1: Append the count in English**
 
-In `src/i18n.ts`, directly above `function formatEn(d: ScoreDescriptor): string`:
-
-```ts
-/** Russian token names, lowercase — they appear mid-phrase in the goods
- *  majority label and capitalized in the token label. Official rule terms. */
-const RU_GOOD_NAMES: Record<GoodType, string> = {
-  wine: 'вино',
-  grain: 'зерно',
-  cloth: 'ткань',
-}
-
-const RU_TOKEN_NAMES: Record<TokenType, string> = { ...RU_GOOD_NAMES, gold: 'золото' }
-```
-
-Add `TokenType` to the type import from `./types`, and `TOKEN_EMOJI` to the value import from `./scoring`.
-
-- [ ] **Step 2: Add the English cases**
-
-In `formatEn`, replace the `goodsBonus` case and add `token` beside it:
+In `formatEn`, replace the `goodsBonus` case:
 
 ```ts
     case 'goodsBonus':
-      // The count is what cancelling this entry hands back. Pre-ledger entries
-      // have none and read exactly as they always did.
+      // The count is what cancelling this entry hands back. Entries written
+      // before the log became a token ledger have none and read as they always
+      // did.
       return d.tokens
         ? `${GOODS_EMOJI[d.good]} ${capitalize(d.good)} majority (${d.tokens})`
         : `${GOODS_EMOJI[d.good]} ${capitalize(d.good)} majority`
-    case 'token':
-      return `${TOKEN_EMOJI[d.token]} ${capitalize(d.token)} ×${d.count}`
 ```
 
-`capitalize` is declared between `formatEn` and `formatRu` at module scope, so both can call it.
+- [ ] **Step 2: Append the count in Russian**
 
-- [ ] **Step 3: Add the Russian cases**
-
-In `formatRu`, replace the `goodsBonus` case (deleting its inline `names` record, now redundant) and add `token`:
+In `formatRu`, replace the `goodsBonus` case:
 
 ```ts
     case 'goodsBonus':
       return d.tokens
         ? `${GOODS_EMOJI[d.good]} Большинство: ${RU_GOOD_NAMES[d.good]} (${d.tokens})`
         : `${GOODS_EMOJI[d.good]} Большинство: ${RU_GOOD_NAMES[d.good]}`
-    case 'token':
-      return `${TOKEN_EMOJI[d.token]} ${capitalize(RU_TOKEN_NAMES[d.token])} ×${d.count}`
 ```
 
-No `pluralRu` here: the label is a token name and a count (`Вино ×2`), not a counted noun phrase, so nothing needs to agree.
+No `pluralRu` in either: the suffix is a bare parenthesised count, not a counted noun phrase, so nothing needs to agree.
 
-- [ ] **Step 4: Run tests and build**
+- [ ] **Step 3: Run tests and build**
 
 Run: `npm run test:run && npm run build`
-Expected: both green. `tsc` will flag the `token` case if either switch is missed.
+Expected: both green.
 
-- [ ] **Step 5: Verify both languages in the app**
+- [ ] **Step 4: Verify both languages in the app**
 
 Run `npm run dev`. Record 2 wine and 1 gold; the log reads `🛢️ Wine ×2` and `🟨 Gold ×1`. Toggle the language in the header: the same rows re-render as `🛢️ Вино ×2` and `🟨 Золото ×1` without a reload. Score the trade goods from the menu and confirm the majority row shows its count in both languages.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add src/i18n.ts
