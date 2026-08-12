@@ -993,7 +993,7 @@ function formatEn(d: ScoreDescriptor): string {
     case 'castle':
       return `${FEATURE_EMOJI.castle} Castle (${d.value})`
     case 'gold':
-      return `${FEATURE_EMOJI.gold} Gold (${d.ingots} ${pluralEn(d.ingots, 'ingot', 'ingots')})`
+      return `${FEATURE_EMOJI.gold} Gold`
     case 'message':
       return `${FEATURE_EMOJI.message} Message`
     case 'circus':
@@ -1007,12 +1007,9 @@ function formatEn(d: ScoreDescriptor): string {
         ? `${FEATURE_EMOJI.fairy} Fairy +1 (start of turn)`
         : `${FEATURE_EMOJI.fairy} Fairy +3 (feature)`
     case 'goodsBonus':
-      // The count is what cancelling this entry hands back. Entries written
-      // before the log became a token ledger have none and read as they always
-      // did.
-      return d.tokens
-        ? `${GOODS_EMOJI[d.good]} ${capitalize(d.good)} majority (${d.tokens})`
-        : `${GOODS_EMOJI[d.good]} ${capitalize(d.good)} majority`
+      // How many tokens this consumed is shown by the log row's own debit chip
+      // (`tokenSpend`), not spelled into the label.
+      return `${GOODS_EMOJI[d.good]} ${capitalize(d.good)} majority`
     case 'token':
       return `${TOKEN_EMOJI[d.token]} ${capitalize(d.token)} ×${d.count}`
     case 'manual':
@@ -1063,7 +1060,7 @@ function formatRu(d: ScoreDescriptor): string {
     case 'castle':
       return `${FEATURE_EMOJI.castle} Замок (${d.value})`
     case 'gold':
-      return `${FEATURE_EMOJI.gold} Золото (${d.ingots} ${pluralRu(d.ingots, ['слиток', 'слитка', 'слитков'])})`
+      return `${FEATURE_EMOJI.gold} Золото`
     case 'message':
       return `${FEATURE_EMOJI.message} Послание`
     case 'circus':
@@ -1077,9 +1074,7 @@ function formatRu(d: ScoreDescriptor): string {
         ? `${FEATURE_EMOJI.fairy} Фея +1 (начало хода)`
         : `${FEATURE_EMOJI.fairy} Фея +3 (объект)`
     case 'goodsBonus':
-      return d.tokens
-        ? `${GOODS_EMOJI[d.good]} Большинство: ${RU_GOOD_NAMES[d.good]} (${d.tokens})`
-        : `${GOODS_EMOJI[d.good]} Большинство: ${RU_GOOD_NAMES[d.good]}`
+      return `${GOODS_EMOJI[d.good]} Большинство: ${RU_GOOD_NAMES[d.good]}`
     case 'token':
       return `${TOKEN_EMOJI[d.token]} ${capitalize(RU_TOKEN_NAMES[d.token])} ×${d.count}`
     case 'manual':

@@ -5,7 +5,7 @@ import { emptyGoods } from '../types'
 import type { ExpansionId } from '../expansions'
 import { BASE_ONLY } from '../expansions'
 import { GOODS_MAJORITY_BONUS, scoreGold } from '../scoring'
-import { tokenEntries } from './tokens'
+import { tokenEntries, tokenSpend } from './tokens'
 
 /** Fresh empty game (base game only). Lives here so the pure reducer and the
  *  browser-only storage layer can both use it without a circular import. */
@@ -67,9 +67,13 @@ function moveToken(p: Player, token: TokenType, by: number): Player {
  */
 function tallyMove(d: ScoreDescriptor, sign: number): [TokenType, number] | null {
   if (d.kind === 'token') return [d.token, sign * d.count]
-  if (d.kind === 'gold') return ['gold', -sign * d.ingots]
-  if (d.kind === 'goodsBonus') return [d.good, -sign * (d.tokens ?? 0)]
-  return null
+  // A payout moves the tally the other way: it consumed those tokens, so
+  // reversing it hands them back. `tokenSpend` is shared with the log row that
+  // renders the same debit, so the two can never disagree about what an entry
+  // took. It answers `null` for a payout that consumed nothing — a pre-ledger
+  // `goodsBonus` — which is no move at all rather than a move of zero.
+  const spend = tokenSpend(d)
+  return spend ? [spend.token, -sign * spend.count] : null
 }
 
 function applyManual(

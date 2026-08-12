@@ -132,6 +132,21 @@ describe('applyAction', () => {
     expect(s1.players[0].goods.wine).toBe(0)
   })
 
+  // A pre-ledger entry moves no tally at all, so the negative-tally guard has
+  // nothing to weigh and must not block its score-only reversal. The tally here
+  // is already negative — only reachable from a save written by an older,
+  // buggier reducer, which is exactly the state a player would need to undo out
+  // of rather than be locked into.
+  it('still reverses a pre-ledger goods entry when the tally is negative', () => {
+    const s0 = gameWith([{ id: 'a', score: 10 }])
+    s0.players[0].goods = { wine: -1, grain: 0, cloth: 0 }
+    s0.log = [{ id: 'old', playerId: 'a', amount: 10, timestamp: 1, desc: { kind: 'goodsBonus', good: 'wine' } }]
+    const s1 = applyAction(s0, { type: 'setEntryCancelled', entryId: 'old', cancelled: true })
+    expect(s1.players[0].score).toBe(0)
+    expect(s1.players[0].goods.wine).toBe(-1)
+    expect(s1.log[0].cancelled).toBe(true)
+  })
+
   it('copyEntry copies desc + amount to each target and adds to their score', () => {
     const s0 = gameWith([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
     const s1 = applyAction(s0, { type: 'addScore', id: 'e1', playerId: 'a', amount: 8, desc: { kind: 'city', tiles: 4, pennants: 0, completed: true, cathedral: false, magic: 'none' }, timestamp: 1 })

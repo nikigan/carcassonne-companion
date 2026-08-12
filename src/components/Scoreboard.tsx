@@ -8,7 +8,8 @@ import type {
 } from '../types'
 import { contrastText } from '../colors'
 import { formatDescriptor, useI18n } from '../i18n'
-import { FEATURE_EMOJI, GOODS_EMOJI, type FeatureType } from '../scoring'
+import { FEATURE_EMOJI, GOODS_EMOJI, TOKEN_EMOJI, type FeatureType } from '../scoring'
+import { tokenSpend } from '../game/tokens'
 import { ScoreModal } from './ScoreModal'
 import { DistributeModal } from './DistributeModal'
 import { useFlipList } from './useFlipList'
@@ -234,6 +235,11 @@ export function Scoreboard({
               // spend pays none. A column of "+0" down a Traders & Builders log
               // would make the real scores harder to find, so it stays empty.
               const amountLabel = e.amount === 0 ? '' : `${e.amount > 0 ? '+' : ''}${e.amount}`
+              // An end-of-game payout is an exchange: it consumed tokens to pay
+              // those points, and cancelling it hands the tokens back. Shown as
+              // the trade it is — `(3🛢️ → +10)` — which also explains a row that
+              // paid nothing: a non-majority holder spent tokens for +0.
+              const spend = tokenSpend(e.desc)
               const rowInner = (
                 <>
                   <span
@@ -250,7 +256,27 @@ export function Scoreboard({
                   >
                     {formatDescriptor(e.desc, lang)}
                   </span>
-                  {amountLabel && (
+                  {spend ? (
+                    <span
+                      className={`shrink-0 tabular-nums ${
+                        cancelled ? 'text-fg/25 line-through' : 'text-fg/45'
+                      }`}
+                    >
+                      {spend.count} {TOKEN_EMOJI[spend.token]} →{' '}
+                      <span
+                        className={
+                          cancelled
+                            ? ''
+                            : e.amount > 0
+                              ? 'font-bold text-emerald-400'
+                              : 'font-bold text-fg/45'
+                        }
+                      >
+                        {e.amount > 0 ? '+' : ''}
+                        {e.amount}
+                      </span>
+                    </span>
+                  ) : amountLabel && (
                     <span
                       className={`shrink-0 font-bold tabular-nums ${
                         cancelled

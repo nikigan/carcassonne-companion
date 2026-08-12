@@ -1,4 +1,4 @@
-import type { TokenDelta, TokenType } from '../types'
+import type { ScoreDescriptor, TokenDelta, TokenType } from '../types'
 
 /**
  * Canonical token order. Fixed rather than derived from a delta's own key
@@ -19,4 +19,20 @@ export function tokenEntries(delta: TokenDelta): { good: TokenType; count: numbe
   return TOKEN_TYPES
     .map((good) => ({ good, count: delta[good] ?? 0 }))
     .filter(({ count }) => count !== 0)
+}
+
+/**
+ * The tokens an end-of-game payout consumed — what cancelling it hands back,
+ * and what its log row shows as a debit. `null` for every other kind, and for
+ * a payout that consumed nothing: a `goodsBonus` entry written before the log
+ * became a token ledger carries no `tokens` at all, and there is no debit to
+ * show or refund for it.
+ *
+ * A `token` row is not a spend — it is the credit these are drawn against — so
+ * it answers `null` here and is handled on its own terms.
+ */
+export function tokenSpend(d: ScoreDescriptor): { token: TokenType; count: number } | null {
+  if (d.kind === 'gold') return d.ingots ? { token: 'gold', count: d.ingots } : null
+  if (d.kind === 'goodsBonus') return d.tokens ? { token: d.good, count: d.tokens } : null
+  return null
 }
