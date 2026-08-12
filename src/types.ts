@@ -91,7 +91,12 @@ export type ScoreDescriptor =
   | { kind: 'acrobats'; count: number }
   | { kind: 'ringmaster'; tiles: number }
   | { kind: 'fairy'; bonus: 1 | 3 }
-  | { kind: 'goodsBonus'; good: GoodType }
+  /** A cash-in entry: `tokens` is how many of that good it consumed, so
+   *  cancelling it hands them back. Optional — entries written before the log
+   *  became a token ledger have none, and read as 0. */
+  | { kind: 'goodsBonus'; good: GoodType; tokens?: number }
+  /** Tokens collected during play. Worth no points; moves a tally. */
+  | { kind: 'token'; token: TokenType; count: number }
   | { kind: 'manual'; amount: number }
 
 export interface ScoreEntry {

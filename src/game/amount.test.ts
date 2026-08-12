@@ -42,10 +42,18 @@ describe('amountOf', () => {
     expect(amountOf({ kind: 'manual', amount: -5 })).toBe(-5)
   })
 
-  // These two are produced by the reducer's end-of-game payouts rather than by
-  // a form, but they are part of the descriptor union and must still price.
+  // These are produced by the reducer rather than by a form, but they are part
+  // of the descriptor union and must still price.
   it('prices the reducer-only descriptors', () => {
     expect(amountOf({ kind: 'gold', ingots: 4 })).toBe(8)
     expect(amountOf({ kind: 'goodsBonus', good: 'wine' })).toBe(10)
+    expect(amountOf({ kind: 'goodsBonus', good: 'wine', tokens: 3 })).toBe(10)
+  })
+
+  // A collected token is worth nothing at the moment it is collected; its value
+  // arrives later, through the cash-in entry that consumes it.
+  it('prices a collected token at zero', () => {
+    expect(amountOf({ kind: 'token', token: 'wine', count: 2 })).toBe(0)
+    expect(amountOf({ kind: 'token', token: 'gold', count: 5 })).toBe(0)
   })
 })

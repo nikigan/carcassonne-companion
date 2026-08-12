@@ -17,6 +17,7 @@ import {
   INN_EMOJI,
   MAGE_EMOJI,
   PIG_EMOJI,
+  TOKEN_EMOJI,
   WITCH_EMOJI,
   type FeatureType,
 } from './scoring'
@@ -25,6 +26,7 @@ import type {
   GoodType,
   MagicFigure,
   ScoreDescriptor,
+  TokenType,
 } from './types'
 
 import type { Lang } from './lang'
@@ -996,6 +998,8 @@ function formatEn(d: ScoreDescriptor): string {
         : `${FEATURE_EMOJI.fairy} Fairy +3 (feature)`
     case 'goodsBonus':
       return `${GOODS_EMOJI[d.good]} ${capitalize(d.good)} majority`
+    case 'token':
+      return `${TOKEN_EMOJI[d.token]} ${capitalize(d.token)} ×${d.count}`
     case 'manual':
       return `${FEATURE_EMOJI.manual} Manual ${d.amount > 0 ? '+' : ''}${d.amount}`
   }
@@ -1064,6 +1068,15 @@ function formatRu(d: ScoreDescriptor): string {
         cloth: 'ткань',
       }
       return `${GOODS_EMOJI[d.good]} Большинство: ${names[d.good]}`
+    }
+    case 'token': {
+      const names: Record<TokenType, string> = {
+        wine: 'Вино',
+        grain: 'Зерно',
+        cloth: 'Ткань',
+        gold: 'Золото',
+      }
+      return `${TOKEN_EMOJI[d.token]} ${names[d.token]} ×${d.count}`
     }
     case 'manual':
       return `${FEATURE_EMOJI.manual} Вручную ${d.amount > 0 ? '+' : ''}${d.amount}`

@@ -18,13 +18,15 @@ export function messageQualifies(amount: number, total: number): boolean {
 /**
  * Fields, trade goods and gold are all scored at game *end* — fields only count
  * when the game is over, and goods/gold are tallied in one batch via the menu —
- * so they never move a figure during play and must not draw a message. Every
- * other score is an in-play feature/manual move that can.
+ * so they never move a figure during play and must not draw a message.
+ * Collecting a token is not a score at all. Every other entry is an in-play
+ * feature/manual move that can.
  */
 const END_GAME_KINDS = new Set<ScoreDescriptor['kind']>([
   'field',
   'gold',
   'goodsBonus',
+  'token',
 ])
 
 /** Whether a score of this kind can draw a message (i.e. is an in-play move). */

@@ -12,7 +12,8 @@ import { SURROUNDING_FULL } from '../scoring'
 export type VoiceKind =
   // `gold` and `goodsBonus` are excluded on purpose: those descriptors exist in
   // the log but are produced by the reducer's end-of-game payouts, never named
-  // by a speaker.
+  // by a speaker. `token` is spelled out because it is spoken — it reaches the
+  // game through `recordTokens`, not through `addScore`.
   | Exclude<ScoreDescriptor['kind'], 'gold' | 'goodsBonus'>
   // Hands a player trade goods or ingots. Moves a counter, scores nothing.
   | 'token'

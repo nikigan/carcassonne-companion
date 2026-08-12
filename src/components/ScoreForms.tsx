@@ -472,7 +472,9 @@ export function DescriptorFields({ value, onChange, expansions, endgame }: Field
       return <ManualFields value={value} onChange={onChange} min={-100} />
     case 'gold':
     case 'goodsBonus':
-      // End-of-game payouts the reducer produces; never spoken, never tapped.
+    case 'token':
+      // Reducer-written entries: end-of-game payouts and collected tokens.
+      // Never spoken into this form, never tapped into it.
       return null
     default:
       return noFields(value)

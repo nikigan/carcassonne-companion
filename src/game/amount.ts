@@ -34,6 +34,9 @@ export function amountOf(d: ScoreDescriptor): number {
     case 'ringmaster': return scoreRingmaster(d.tiles)
     case 'fairy': return d.bonus === 1 ? FAIRY_TURN_BONUS : FAIRY_FEATURE_BONUS
     case 'goodsBonus': return GOODS_MAJORITY_BONUS
+    // Collected tokens score nothing here — they are paid out later by
+    // `scoreTradeGoods` / `scoreGoldIngots`, which log their own entries.
+    case 'token': return 0
     case 'manual': return d.amount
   }
 }

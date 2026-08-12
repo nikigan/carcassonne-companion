@@ -45,4 +45,11 @@ describe('kindCanTriggerMessage', () => {
       expect(kindCanTriggerMessage(kind)).toBe(true)
     }
   })
+
+  // A token row sits in the log at amount 0, so `messageQualifies` already
+  // refuses it — but only incidentally. Excluding the kind outright keeps that
+  // true if a token row ever carries points.
+  it('never lets a collected token draw a message', () => {
+    expect(kindCanTriggerMessage('token')).toBe(false)
+  })
 })
