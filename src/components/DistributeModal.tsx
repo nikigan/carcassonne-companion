@@ -28,6 +28,10 @@ export function DistributeModal({ entry, players, onClose, onCopy }: DistributeM
     onClose()
   }
 
+  // A collected token is worth no points — an empty-string label (not `0`,
+  // which React would render literally) keeps it out of the emerald column.
+  const amountLabel = entry.amount === 0 ? '' : `${entry.amount > 0 ? '+' : ''}${entry.amount}`
+
   return (
     <div
       className="fixed inset-0 z-40 flex items-end justify-center bg-scrim/60 sm:items-center"
@@ -64,14 +68,15 @@ export function DistributeModal({ entry, players, onClose, onCopy }: DistributeM
           >
             {formatDescriptor(entry.desc, lang)}
           </span>
-          <span
-            className={`shrink-0 font-bold tabular-nums ${
-              entry.cancelled ? 'line-through text-fg/30' : 'text-emerald-400'
-            }`}
-          >
-            {entry.amount > 0 ? '+' : ''}
-            {entry.amount}
-          </span>
+          {amountLabel && (
+            <span
+              className={`shrink-0 font-bold tabular-nums ${
+                entry.cancelled ? 'line-through text-fg/30' : 'text-emerald-400'
+              }`}
+            >
+              {amountLabel}
+            </span>
+          )}
         </div>
 
         {others.length === 0 ? (
