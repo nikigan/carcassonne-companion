@@ -9,14 +9,12 @@ import { SURROUNDING_FULL } from '../scoring'
  * confirmation card — so a future expansion is one entry here plus its terms,
  * exactly as `EXPANSIONS` already drives the picker and the gating.
  */
-export type VoiceKind =
-  // `gold` and `goodsBonus` are excluded on purpose: those descriptors exist in
-  // the log but are produced by the reducer's end-of-game payouts, never named
-  // by a speaker. `token` is spelled out because it is spoken — it reaches the
-  // game through `recordTokens`, not through `addScore`.
-  | Exclude<ScoreDescriptor['kind'], 'gold' | 'goodsBonus'>
-  // Hands a player trade goods or ingots. Moves a counter, scores nothing.
-  | 'token'
+// `gold` and `goodsBonus` are excluded on purpose: those descriptors exist in
+// the log but are produced by the reducer's end-of-game payouts, never named
+// by a speaker. `token` — collected trade goods or ingots, moving a counter
+// and scoring nothing — stays in: it *is* spoken, and reaches the game
+// through `recordTokens` rather than `addScore`.
+export type VoiceKind = Exclude<ScoreDescriptor['kind'], 'gold' | 'goodsBonus'>
 
 export interface EnumOption {
   value: string | number
