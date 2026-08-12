@@ -38,6 +38,10 @@ const RESORT_DELAY = 3000
  */
 const FEATURE_DESC_KINDS = new Set(['road', 'city', 'cloister', 'field', 'castle'])
 
+/** Cash-in rows carry the tokens they consumed, so copying one would award
+ *  points while debiting tokens the target never held. Not distributable. */
+const SPEND_DESC_KINDS = new Set(['gold', 'goodsBonus'])
+
 function sortedIds(players: Player[]): string[] {
   return [...players].sort((a, b) => b.score - a.score).map((p) => p.id)
 }
@@ -224,7 +228,12 @@ export function Scoreboard({
           <ul className="space-y-1.5">
             {visibleLog.map((e) => {
               const cancelled = Boolean(e.cancelled)
-              const canDistribute = !readOnly && state.players.length > 1
+              const canDistribute =
+                !readOnly && state.players.length > 1 && !SPEND_DESC_KINDS.has(e.desc.kind)
+              // A collected token is worth no points, and a non-majority goods
+              // spend pays none. A column of "+0" down a Traders & Builders log
+              // would make the real scores harder to find, so it stays empty.
+              const amountLabel = e.amount === 0 ? '' : `${e.amount > 0 ? '+' : ''}${e.amount}`
               const rowInner = (
                 <>
                   <span
@@ -241,18 +250,19 @@ export function Scoreboard({
                   >
                     {formatDescriptor(e.desc, lang)}
                   </span>
-                  <span
-                    className={`shrink-0 font-bold tabular-nums ${
-                      cancelled
-                        ? 'text-fg/30 line-through'
-                        : e.amount >= 0
-                          ? 'text-emerald-400'
-                          : 'text-red-400'
-                    }`}
-                  >
-                    {e.amount > 0 ? '+' : ''}
-                    {e.amount}
-                  </span>
+                  {amountLabel && (
+                    <span
+                      className={`shrink-0 font-bold tabular-nums ${
+                        cancelled
+                          ? 'text-fg/30 line-through'
+                          : e.amount > 0
+                            ? 'text-emerald-400'
+                            : 'text-red-400'
+                      }`}
+                    >
+                      {amountLabel}
+                    </span>
+                  )}
                 </>
               )
               return (
@@ -266,7 +276,7 @@ export function Scoreboard({
                       onClick={() => setDistributeId(e.id)}
                       className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left transition hover:bg-overlay/10 active:scale-[0.99]"
                       aria-label={t.distributeAria(
-                        `${nameById(e.playerId)} ${formatDescriptor(e.desc, lang)} ${e.amount > 0 ? '+' : ''}${e.amount}`,
+                        `${nameById(e.playerId)} ${formatDescriptor(e.desc, lang)} ${amountLabel}`.trim(),
                       )}
                     >
                       {rowInner}
