@@ -240,6 +240,10 @@ export function Scoreboard({
               // the trade it is — `(3🛢️ → +10)` — which also explains a row that
               // paid nothing: a non-majority holder spent tokens for +0.
               const spend = tokenSpend(e.desc)
+              // Only a goods majority is a contest someone wins — every holder
+              // gets a row, and the ones that paid are the ones that took it.
+              // (Gold is no contest: each player scores their own ingots.)
+              const wonMajority = e.desc.kind === 'goodsBonus' && e.amount > 0
               const rowInner = (
                 <>
                   <span
@@ -249,12 +253,25 @@ export function Scoreboard({
                   <span className={`font-medium ${cancelled ? 'text-fg/40 line-through' : ''}`}>
                     {nameById(e.playerId)}
                   </span>
-                  <span
-                    className={`min-w-0 flex-1 truncate ${
-                      cancelled ? 'text-fg/30 line-through' : 'text-fg/50'
-                    }`}
-                  >
-                    {formatDescriptor(e.desc, lang)}
+                  {/* Label and crown share the flexible cell so the crown sits
+                      against the text rather than drifting to the points, and
+                      stays visible when a long label truncates. */}
+                  <span className="flex min-w-0 flex-1 items-center gap-1">
+                    <span
+                      className={`min-w-0 truncate ${
+                        cancelled ? 'text-fg/30 line-through' : 'text-fg/50'
+                      }`}
+                    >
+                      {formatDescriptor(e.desc, lang)}
+                    </span>
+                    {wonMajority && (
+                      <span
+                        className={`shrink-0 ${cancelled ? 'opacity-40' : ''}`}
+                        title={t.majorityWonTitle}
+                      >
+                        👑
+                      </span>
+                    )}
                   </span>
                   {spend ? (
                     <span

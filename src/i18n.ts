@@ -175,6 +175,8 @@ export interface Strings {
   distributeAria: (entry: string) => string
   noOtherPlayers: string
   leadingTitle: string
+  /** Tooltip on the 👑 marking the winner of a trade-goods majority. */
+  majorityWonTitle: string
   leads: (name: string, score: number) => string
 
   colors: Record<ColorKey, string>
@@ -475,6 +477,7 @@ export const en: Strings = {
   distributeAria: (entry) => `Copy to other players: ${entry}`,
   noOtherPlayers: 'No other players to copy to.',
   leadingTitle: 'Leading',
+  majorityWonTitle: 'Took this majority',
   leads: (name, score) =>
     `${name} leads with ${score} ${pluralEn(score, 'pt', 'pts')}`,
 
@@ -786,6 +789,7 @@ export const ru: Strings = {
   distributeAria: (entry) => `Скопировать другим игрокам: ${entry}`,
   noOtherPlayers: 'Нет других игроков для копирования.',
   leadingTitle: 'Лидер',
+  majorityWonTitle: 'Забрал большинство',
   leads: (name, score) =>
     `${name} лидирует: ${score} ${pluralRu(score, ['очко', 'очка', 'очков'])}`,
 
