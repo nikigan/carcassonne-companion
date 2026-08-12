@@ -259,7 +259,7 @@ export function Scoreboard({
                   <span className="flex min-w-0 flex-1 items-center gap-1">
                     <span
                       className={`min-w-0 truncate ${
-                        cancelled ? 'text-fg/30 line-through' : 'text-fg/50'
+                        cancelled ? 'text-fg/30 line-through' : 'text-fg/70'
                       }`}
                     >
                       {formatDescriptor(e.desc, lang)}
@@ -276,7 +276,7 @@ export function Scoreboard({
                   {spend ? (
                     <span
                       className={`shrink-0 tabular-nums ${
-                        cancelled ? 'text-fg/25 line-through' : 'text-fg/45'
+                        cancelled ? 'text-fg/25 line-through' : 'text-fg/65'
                       }`}
                     >
                       {spend.count} {TOKEN_EMOJI[spend.token]} →{' '}
@@ -286,7 +286,7 @@ export function Scoreboard({
                             ? ''
                             : e.amount > 0
                               ? 'font-bold text-emerald-400'
-                              : 'font-bold text-fg/45'
+                              : 'font-bold text-fg/65'
                         }
                       >
                         {e.amount > 0 ? '+' : ''}
@@ -374,7 +374,7 @@ function GoodsRow({ goods, gold }: { goods: TradeGoods; gold: number }) {
   const hasGoods = goods.wine + goods.grain + goods.cloth > 0
   if (!hasGoods && gold === 0) return null
   return (
-    <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-fg/50">
+    <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-fg/70">
       {hasGoods && (
         <>
           <span>

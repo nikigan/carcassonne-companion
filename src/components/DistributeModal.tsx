@@ -63,7 +63,7 @@ export function DistributeModal({ entry, players, onClose, onCopy }: DistributeM
           <span className="font-medium">{owner?.name ?? '—'}</span>
           <span
             className={`min-w-0 flex-1 truncate ${
-              entry.cancelled ? 'line-through text-fg/30' : 'text-fg/50'
+              entry.cancelled ? 'line-through text-fg/30' : 'text-fg/70'
             }`}
           >
             {formatDescriptor(entry.desc, lang)}
