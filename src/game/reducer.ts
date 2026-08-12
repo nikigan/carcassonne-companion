@@ -179,11 +179,17 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         const max = s.players.reduce((m, p) => Math.max(m, p.goods[good]), 0)
         if (max <= 0) continue
         for (const p of s.players) {
-          if (p.goods[good] !== max) continue
-          bonus[p.id] = (bonus[p.id] ?? 0) + GOODS_MAJORITY_BONUS
+          // Every holder gets a row, not only the majority. The payout clears
+          // all tallies, so a non-winner's tokens need an entry to be spent
+          // into — without one they would vanish, and cancelling could never
+          // hand them back.
+          const held = p.goods[good]
+          if (held <= 0) continue
+          const amount = held === max ? GOODS_MAJORITY_BONUS : 0
+          bonus[p.id] = (bonus[p.id] ?? 0) + amount
           entries.push({
-            id: `${action.id}-${entries.length}`, playerId: p.id,
-            amount: GOODS_MAJORITY_BONUS, desc: { kind: 'goodsBonus', good }, timestamp: action.timestamp,
+            id: `${action.id}-${entries.length}`, playerId: p.id, amount,
+            desc: { kind: 'goodsBonus', good, tokens: held }, timestamp: action.timestamp,
           })
         }
       }

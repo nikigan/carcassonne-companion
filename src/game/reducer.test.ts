@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyAction, emptyGame, type GameAction } from './reducer'
-import type { GameState } from '../types'
+import type { GameState, TokenType } from '../types'
 import { emptyGoods } from '../types'
 import { ALL_ON } from '../expansions'
 
@@ -180,6 +180,76 @@ describe('applyAction', () => {
     expect(s1.players[1].score).toBe(20)
     expect(s1.players[0].goods).toEqual(emptyGoods())
     expect(s1.log.every((e) => e.id.startsWith('tg-'))).toBe(true)
+    expect(s1.log).toHaveLength(4) // wine ×2 (tie, both paid), grain ×2 (b paid, a not)
+  })
+
+  it('scoreTradeGoods logs a zero-point row for a holder who wins no majority', () => {
+    const s0 = gameWith([{ id: 'a' }, { id: 'b' }])
+    s0.players[0].goods = { wine: 3, grain: 0, cloth: 0 }
+    s0.players[1].goods = { wine: 1, grain: 0, cloth: 0 }
+    const s1 = applyAction(s0, { type: 'scoreTradeGoods', id: 'tg', timestamp: 5 })
+    expect(s1.players[0].score).toBe(10)
+    expect(s1.players[1].score).toBe(0)
+    const rows = s1.log.filter((e) => e.desc.kind === 'goodsBonus')
+    expect(rows).toHaveLength(2)
+    expect(rows.find((e) => e.playerId === 'a')).toMatchObject({
+      amount: 10, desc: { kind: 'goodsBonus', good: 'wine', tokens: 3 },
+    })
+    expect(rows.find((e) => e.playerId === 'b')).toMatchObject({
+      amount: 0, desc: { kind: 'goodsBonus', good: 'wine', tokens: 1 },
+    })
+  })
+
+  it('a cancelled goods payout hands the goods back, re-scorable', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    s0.players[0].goods = { wine: 3, grain: 0, cloth: 0 }
+    const s1 = applyAction(s0, { type: 'scoreTradeGoods', id: 'tg', timestamp: 2 })
+    expect(s1.players[0].score).toBe(10)
+    expect(s1.players[0].goods.wine).toBe(0)
+    const s2 = applyAction(s1, { type: 'setEntryCancelled', entryId: 'tg-0', cancelled: true })
+    expect(s2.players[0].score).toBe(0)
+    expect(s2.players[0].goods.wine).toBe(3)
+    // Re-scoring now yields exactly the same payout.
+    const s3 = applyAction(s2, { type: 'scoreTradeGoods', id: 'tg2', timestamp: 3 })
+    expect(s3.players[0].score).toBe(10)
+    expect(s3.players[0].goods.wine).toBe(0)
+  })
+
+  /** The tally the log says a player holds: collected, less what was cashed in. */
+  function ledgerOf(s: GameState, playerId: string, token: TokenType): number {
+    return s.log
+      .filter((e) => e.playerId === playerId && !e.cancelled)
+      .reduce((n, e) => {
+        const d = e.desc
+        if (d.kind === 'token' && d.token === token) return n + d.count
+        if (d.kind === 'gold' && token === 'gold') return n - d.ingots
+        if (d.kind === 'goodsBonus' && d.good === token) return n - (d.tokens ?? 0)
+        return n
+      }, 0)
+  }
+
+  /** The tally the player record actually holds. */
+  function heldOf(s: GameState, playerId: string, token: TokenType): number {
+    const p = s.players.find((x) => x.id === playerId)!
+    return token === 'gold' ? p.gold : p.goods[token]
+  }
+
+  it('holds the ledger invariant across collect, cash-in, cancel and restore', () => {
+    let s = gameWith([{ id: 'a' }, { id: 'b' }])
+    s = applyAction(s, { type: 'recordTokens', id: 't1', playerId: 'a', delta: { wine: 3, gold: 2 }, timestamp: 1 })
+    s = applyAction(s, { type: 'recordTokens', id: 't2', playerId: 'b', delta: { wine: 1 }, timestamp: 2 })
+    s = applyAction(s, { type: 'setEntryCancelled', entryId: 't1-0', cancelled: true })
+    s = applyAction(s, { type: 'setEntryCancelled', entryId: 't1-0', cancelled: false })
+    s = applyAction(s, { type: 'scoreTradeGoods', id: 'tg', timestamp: 3 })
+    s = applyAction(s, { type: 'scoreGoldIngots', id: 'g', timestamp: 4 })
+    s = applyAction(s, { type: 'setEntryCancelled', entryId: 'g-0', cancelled: true })
+
+    for (const id of ['a', 'b']) {
+      for (const token of ['wine', 'grain', 'cloth', 'gold'] as const) {
+        // Compared as tuples so a failure names the player and token it broke on.
+        expect([id, token, heldOf(s, id, token)]).toEqual([id, token, ledgerOf(s, id, token)])
+      }
+    }
   })
 
   it('recordTokens moves the tally and logs one zero-point entry per token', () => {
