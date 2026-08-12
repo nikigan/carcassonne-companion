@@ -41,6 +41,9 @@ export interface TokenDelta {
   gold?: number
 }
 
+/** Anything a player holds a tally of: the three trade goods, plus gold. */
+export type TokenType = GoodType | 'gold'
+
 export interface Player {
   id: string
   name: string

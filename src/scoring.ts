@@ -1,4 +1,4 @@
-import type { CircusAnimal, FieldMode, GoodType, MagicFigure } from './types'
+import type { CircusAnimal, FieldMode, GoodType, MagicFigure, TokenType } from './types'
 
 /**
  * Carcassonne scoring math (base game + Inns & Cathedrals, Traders & Builders,
@@ -56,6 +56,13 @@ export const GOODS_EMOJI: Record<GoodType, string> = {
   wine: '🛢️',
   grain: '🌾',
   cloth: '🧣',
+}
+
+/** Emoji for any collectable token. Gold is an ingot, not a trade good, so it
+ *  is absent from `GOODS_EMOJI`; this is the lookup that covers both. */
+export const TOKEN_EMOJI: Record<TokenType, string> = {
+  ...GOODS_EMOJI,
+  gold: FEATURE_EMOJI.gold,
 }
 
 /** Points awarded to each player holding the majority of a trade good. */

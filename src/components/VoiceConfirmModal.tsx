@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { GoodType, Player, ScoreDescriptor, TokenDelta } from '../types'
+import type { Player, ScoreDescriptor, TokenDelta, TokenType } from '../types'
 import type { ExpansionConfig } from '../expansions'
 import type { NormalizedCommand } from '../voice/normalize'
 import type { VoiceProposal } from '../useVoice'
 import { amountOf } from '../game/amount'
+import { tokenEntries } from '../game/tokens'
 import { formatDescriptor, useI18n, type Strings } from '../i18n'
-import { GOODS_EMOJI } from '../scoring'
+import { TOKEN_EMOJI } from '../scoring'
 import { contrastText } from '../colors'
 import { DescriptorFields, GoodsFields } from './ScoreForms'
 
@@ -22,27 +23,12 @@ interface Props {
   onCancel: () => void
 }
 
-type TokenGood = keyof TokenDelta
-
-/** The goods a token row is actually handing out, zeroes dropped.
- *
- *  `normalize.ts` builds a spoken row as `{ [good]: count }` — a single good —
- *  but the row is edited with the scoring sheet's goods form, which offers a
- *  stepper per good, so an edited row can carry several. */
-export function tokenEntries(delta: TokenDelta): { good: TokenGood; count: number }[] {
-  return (Object.entries(delta) as [TokenGood, number | undefined][])
-    .filter(([, n]) => typeof n === 'number' && n !== 0)
-    .map(([good, n]) => ({ good, count: n as number }))
-}
-
-/** Localized label for a token-row good — `gold` isn't a `GoodType` (it's not
- *  a trade good), so it's handled separately from `t.goodNames`. */
-function tokenLabel(key: string, t: Strings): string {
+/** Localized label for a token row's token — `gold` isn't a `GoodType` (it's
+ *  not a trade good), so it's handled separately from `t.goodNames`. */
+function tokenLabel(key: TokenType, t: Strings): string {
   if (key === 'gold') return t.goldIngots
-  return t.goodNames[key as GoodType] ?? key
+  return t.goodNames[key]
 }
-
-const goodEmoji = (key: string) => GOODS_EMOJI[key as GoodType] ?? '🟨'
 
 /**
  * A row that would do nothing if applied.
@@ -62,10 +48,10 @@ export function isZero(row: NormalizedCommand): boolean {
   return row.action === 'score' ? row.amount === 0 : tokenEntries(row.delta).length === 0
 }
 
-/** A token row's one-line summary: every good it hands out. */
+/** A token row's one-line summary: every token it hands out. */
 export function tokenSummary(delta: TokenDelta, t: Strings): string {
   return tokenEntries(delta)
-    .map(({ good, count }) => t.voiceTokenRow(`${goodEmoji(good)} ${tokenLabel(good, t)}`, count))
+    .map(({ good, count }) => t.voiceTokenRow(`${TOKEN_EMOJI[good]} ${tokenLabel(good, t)}`, count))
     .join(', ')
 }
 

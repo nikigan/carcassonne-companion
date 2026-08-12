@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tokenEntries, tokenSummary } from './VoiceConfirmModal'
+import { tokenSummary } from './VoiceConfirmModal'
 import type { Strings } from '../i18n'
 
 /**
@@ -15,33 +15,6 @@ const t = {
   goodNames: { wine: 'Wine', grain: 'Grain', cloth: 'Cloth' },
   goldIngots: 'Gold ingots',
 } as unknown as Strings
-
-describe('tokenEntries', () => {
-  it('reads the single good a normalized row carries', () => {
-    expect(tokenEntries({ wine: 2 })).toEqual([{ good: 'wine', count: 2 }])
-    expect(tokenEntries({ gold: 5 })).toEqual([{ good: 'gold', count: 5 }])
-  })
-
-  // The goods form writes every stepper it renders, so an untouched good sits
-  // in the delta as 0 — reporting it would hand out a good nobody collected.
-  it('skips a zeroed good rather than reporting it', () => {
-    expect(tokenEntries({ wine: 0, cloth: 3 })).toEqual([{ good: 'cloth', count: 3 }])
-  })
-
-  it('reports every good on an edited multi-good row', () => {
-    expect(tokenEntries({ wine: 2, grain: 1 })).toEqual([
-      { good: 'wine', count: 2 },
-      { good: 'grain', count: 1 },
-    ])
-  })
-
-  // An emptied row is what `isZero` flags: applying it would move no counter
-  // while looking like it did.
-  it('reports nothing for an empty or all-zero delta', () => {
-    expect(tokenEntries({})).toEqual([])
-    expect(tokenEntries({ wine: 0, gold: 0 })).toEqual([])
-  })
-})
 
 describe('tokenSummary', () => {
   it('names the good and its count', () => {
