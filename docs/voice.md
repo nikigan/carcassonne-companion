@@ -901,18 +901,15 @@ and it now eases in rather than appearing mid-frame (see *the score log*,
 below). An `appliedProposal` ref keyed on the proposal object itself keeps a
 second run of the same effect from double-dispatching.
 
-Not covered by auto-apply, and out of scope for this round: `recordTokens`
-writes nothing to the score log, so an auto-applied token award ("Насте
-бочка вина") shows only as a changed goods chip on the player card, with no
-log row to animate and no other feedback either. This is not just a
-feedback gap — it is an *undo* gap: with no log row there is no per-entry
-cancel to reach it, and the Goods form's `NumberField` clamps its stepper and
-input at `min = 0` with no override (`GoodsFields` passes none), so there is
-no negative delta available even in principle. A mis-heard token award is
-therefore permanent short of a full `resetScores`/`newGame`, and with Traders
-& Builders that stray token can flip a majority worth real points at game
-end. Accepted for now — per-token log entries are separate later work that
-fixes this for free.
+This now covers token awards too. `recordTokens` fans its delta into one
+`amount: 0` log entry per token type, so an auto-applied "Насте бочка вина"
+lands as a visible row that eases in like any other, and cancelling that row
+hands the tokens back. That closes what used to be an *undo* gap as much as a
+feedback one: the Goods form's `NumberField` still clamps at `min = 0`, so
+there is no negative delta even in principle, and before the log carried
+tokens a mis-heard award was permanent short of a full `resetScores`. With
+Traders & Builders a stray token can flip a majority worth real points at game
+end, which is what made it worth fixing.
 
 ### The waveform: `useVoice` owns the analyser because it owns the mic
 

@@ -129,7 +129,10 @@ first paint (fixes the refresh flash) — **keep its hexes in sync** with
 5. `ScoreForms.tsx`: add the controlled field body + its `DescriptorFields`
    case (also exhaustive). Then `ScoreModal.tsx`: add the kind to the Features
    grid, `initialDesc` and `hintFor`. Collected-then-scored tokens go on the
-   Goods tab + a menu action in `App.tsx` instead, like trade goods / gold.
+   Goods tab + a menu action in `App.tsx` instead, like trade goods / gold —
+   both the collection and the payout write log entries, and a tally is
+   exactly the sum of its active rows less what the payouts consumed
+   (`src/game/tokens.ts`, `moveToken` in `src/game/reducer.ts`).
    **Never lay out a control that only one of the two scoring surfaces sees** —
    a control the sheet hides is a value the sheet cannot produce, and voice
    would then mint descriptors from outside the reachable set (see
@@ -264,11 +267,11 @@ skippable: a device-local **Apply voice instantly** toggle in the header menu
 (`src/voiceSettings.ts`, `carcassonne-companion:voice-auto`, default **off**,
 rendered only under the same gate as the mic) dispatches a proposal the moment
 it lands, silently dropping rejected commands and rows that price to zero —
-the score log is the feedback, and a new row there now eases in
-(`src/components/useFlipList.ts`), except for a token award: `recordTokens`
-writes no log entry, so an auto-applied one produces no row, no other
-feedback, and — since the Goods steppers clamp at `min = 0` — no undo short
-of a reset. It is per-device on purpose: a synced flag
+the score log is the feedback, and a new row there eases in
+(`src/components/useFlipList.ts`) — including a token award, since
+`recordTokens` writes one `amount: 0` entry per token type, so a mis-heard
+"Насте бочка вина" is one cancel away rather than permanent.
+It is per-device on purpose: a synced flag
 would let one player in a room disarm every other player's card. Voice field
 keys **are** `ScoreDescriptor` keys (`normalize.ts` spreads the validated
 values into the descriptor), which is why the magnitudes keep per-kind names
