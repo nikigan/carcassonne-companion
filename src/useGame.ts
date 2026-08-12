@@ -70,7 +70,7 @@ export function useGame() {
   }, [dispatch])
 
   const recordTokens = useCallback((playerId: string, delta: TokenDelta) =>
-    dispatch({ type: 'recordTokens', playerId, delta }), [dispatch])
+    dispatch({ type: 'recordTokens', id: uid(), playerId, delta, timestamp: Date.now() }), [dispatch])
 
   const scoreTradeGoods = useCallback(() =>
     dispatch({ type: 'scoreTradeGoods', id: uid(), timestamp: Date.now() }), [dispatch])

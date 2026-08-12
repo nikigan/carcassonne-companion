@@ -1,10 +1,11 @@
 import type {
-  GameState, GoodType, Player, ScoreDescriptor, ScoreEntry, TokenDelta,
+  GameState, GoodType, Player, ScoreDescriptor, ScoreEntry, TokenDelta, TokenType,
 } from '../types'
 import { emptyGoods } from '../types'
 import type { ExpansionId } from '../expansions'
 import { BASE_ONLY } from '../expansions'
 import { GOODS_MAJORITY_BONUS, scoreGold } from '../scoring'
+import { tokenEntries } from './tokens'
 
 /** Fresh empty game (base game only). Lives here so the pure reducer and the
  *  browser-only storage layer can both use it without a circular import. */
@@ -32,7 +33,7 @@ export type GameAction =
   | { type: 'setExpansion'; expansion: ExpansionId; on: boolean }
   | { type: 'setEndgame'; on: boolean }
   | { type: 'addScore'; id: string; playerId: string; amount: number; desc: ScoreDescriptor; timestamp: number }
-  | { type: 'recordTokens'; playerId: string; delta: TokenDelta }
+  | { type: 'recordTokens'; id: string; playerId: string; delta: TokenDelta; timestamp: number }
   | { type: 'scoreTradeGoods'; id: string; timestamp: number }
   | { type: 'scoreGoldIngots'; id: string; timestamp: number }
   | { type: 'setEntryCancelled'; entryId: string; cancelled: boolean }
@@ -46,6 +47,16 @@ export type GameAction =
   | { type: 'earnMessage'; playerId: string }
   | { type: 'dismissMessage'; playerId: string }
   | { type: 'resolveMessages' }
+
+/**
+ * Move one of a player's tallies. The single place a `TokenType` is turned into
+ * a field, so the goods/gold split lives here and nowhere else.
+ */
+function moveToken(p: Player, token: TokenType, by: number): Player {
+  return token === 'gold'
+    ? { ...p, gold: p.gold + by }
+    : { ...p, goods: { ...p.goods, [token]: p.goods[token] + by } }
+}
 
 function applyManual(
   s: GameState, playerId: string, amount: number, now: number, newId: string,
@@ -123,19 +134,27 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         log: [entry, ...s.log],
       }
     }
-    case 'recordTokens':
+    case 'recordTokens': {
+      if (!s.players.some((p) => p.id === action.playerId)) return s
+      const parts = tokenEntries(action.delta)
+      if (parts.length === 0) return s
+      const entries: ScoreEntry[] = parts.map(({ good, count }, i) => ({
+        id: `${action.id}-${i}`,
+        playerId: action.playerId,
+        amount: 0,
+        desc: { kind: 'token', token: good, count },
+        timestamp: action.timestamp,
+      }))
       return {
         ...s,
-        players: s.players.map((p) => p.id === action.playerId ? {
-          ...p,
-          goods: {
-            wine: p.goods.wine + (action.delta.wine ?? 0),
-            grain: p.goods.grain + (action.delta.grain ?? 0),
-            cloth: p.goods.cloth + (action.delta.cloth ?? 0),
-          },
-          gold: p.gold + (action.delta.gold ?? 0),
-        } : p),
+        players: s.players.map((p) => (
+          p.id === action.playerId
+            ? parts.reduce((acc, { good, count }) => moveToken(acc, good, count), p)
+            : p
+        )),
+        log: [...entries, ...s.log],
       }
+    }
     case 'scoreGoldIngots': {
       const entries: ScoreEntry[] = []
       s.players.forEach((p) => {

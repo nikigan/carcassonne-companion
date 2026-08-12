@@ -133,6 +133,33 @@ describe('applyAction', () => {
     expect(s1.log.every((e) => e.id.startsWith('tg-'))).toBe(true)
   })
 
+  it('recordTokens moves the tally and logs one zero-point entry per token', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    const s1 = applyAction(s0, {
+      type: 'recordTokens', id: 'tk', playerId: 'a',
+      delta: { wine: 2, gold: 1 }, timestamp: 7,
+    })
+    expect(s1.players[0].goods.wine).toBe(2)
+    expect(s1.players[0].gold).toBe(1)
+    expect(s1.players[0].score).toBe(0)
+    expect(s1.log).toHaveLength(2)
+    expect(s1.log.map((e) => e.id)).toEqual(['tk-0', 'tk-1'])
+    expect(s1.log.every((e) => e.amount === 0)).toBe(true)
+    expect(s1.log[0].desc).toEqual({ kind: 'token', token: 'wine', count: 2 })
+    expect(s1.log[1].desc).toEqual({ kind: 'token', token: 'gold', count: 1 })
+  })
+
+  it('recordTokens ignores a delta that hands out nothing', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    expect(applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: {}, timestamp: 7 })).toBe(s0)
+    expect(applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'a', delta: { wine: 0 }, timestamp: 7 })).toBe(s0)
+  })
+
+  it('recordTokens ignores an unknown player', () => {
+    const s0 = gameWith([{ id: 'a' }])
+    expect(applyAction(s0, { type: 'recordTokens', id: 'tk', playerId: 'ghost', delta: { wine: 1 }, timestamp: 7 })).toBe(s0)
+  })
+
   it('scoreGoldIngots scores progressively then clears gold', () => {
     const s0 = gameWith([{ id: 'a' }])
     s0.players[0].gold = 5 // 5 * rate(2) = 10
