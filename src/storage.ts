@@ -19,7 +19,14 @@ export function loadGame(): GameState {
       started: Boolean(parsed.started),
       // Saves predating the expansion config had every feature available, so
       // default a missing config to all-on to preserve that game's UI.
-      expansions: normalizeConfig(parsed.expansions, ALL_ON),
+      //
+      // The Tower is the exception, and the reason is the difference between
+      // the two kinds of missing key. A pre-picker save is missing EVERY key,
+      // and all-on is what that game actually looked like. A save written last
+      // week is missing only `tower`, because the expansion did not exist yet —
+      // and defaulting that to on would switch a feature on in a game whose
+      // players never chose it, silently, on their next reload.
+      expansions: normalizeConfig(parsed.expansions, { ...ALL_ON, tower: false }),
       // The 📜 badge set predates older saves; default to none pending.
       pendingMessages: Array.isArray(parsed.pendingMessages) ? parsed.pendingMessages : [],
       // The endgame flag predates older saves; default to off.

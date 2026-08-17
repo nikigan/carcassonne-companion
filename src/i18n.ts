@@ -152,6 +152,18 @@ export interface Strings {
   fairyFeatureBonus: string
   fairyHint: string
 
+  // The Tower
+  ransomHint: string
+  /** Label over the picker choosing who the ransom is paid TO. */
+  ransomCaptorLabel: string
+  /** Shown instead of the Apply bar when the player cannot afford a buy-back. */
+  ransomNeedsPoints: (cost: number) => string
+  payRansom: (cost: number, name: string) => string
+  /** A ransom's one-line summary on the voice confirmation card. */
+  ransomTo: (name: string) => string
+  /** Voice card: a ransom row with nobody to pay yet. */
+  ransomNoCaptor: string
+
   // Expansion configuration
   expansionsTitle: string
   expansionsHint: string
@@ -354,6 +366,7 @@ export const en: Strings = {
     fairy: 'Fairy',
     garden: 'Garden',
     abbey: 'Abbey',
+    ransom: 'Ransom',
   },
   tiles: 'Tiles',
   pennants: 'Coat of arms',
@@ -433,6 +446,17 @@ export const en: Strings = {
   fairyHint:
     '+1 when the fairy starts your turn beside your meeple; +3 when a feature scores with the fairy.',
 
+  ransomHint:
+    'Buy one captured meeple back: pay 3 points to the player holding it. An exchange of prisoners is free.',
+  ransomCaptorLabel: 'Paid to',
+  ransomNeedsPoints: (cost) => `Needs at least ${cost} ${pluralEn(cost, 'point', 'points')} to buy back.`,
+  payRansom: (cost, name) => `Pay ${cost} to ${name}`,
+  // An arrow rather than "paid to <name>": the row below already names the
+  // payer, so the two lines read as "Никита — ransom → Кристина", and the
+  // arrow form needs no grammatical case in either language.
+  ransomTo: (name) => `${FEATURE_EMOJI.ransom} Ransom → ${name}`,
+  ransomNoCaptor: 'Pick who is being paid.',
+
   expansionsTitle: 'Expansions',
   expansionsHint: 'Pick what you’re playing — the rest stays out of the way.',
   expansionNames: {
@@ -446,6 +470,7 @@ export const en: Strings = {
     circus: 'Circus & Artists',
     abbot: 'The Abbot',
     abbeyMayor: 'Abbey & Mayor',
+    tower: 'The Tower',
   },
   expansionDescriptions: {
     innsCathedrals: 'Inns on roads, cathedrals in cities.',
@@ -458,6 +483,7 @@ export const en: Strings = {
     circus: 'Big Top animals, acrobats and the ringmaster.',
     abbot: 'Gardens, scored like a monastery.',
     abbeyMayor: 'Abbey tiles and barns.',
+    tower: 'Buying a captured meeple back for 3 points.',
   },
 
   scoreBtn: 'Score',
@@ -660,6 +686,7 @@ export const ru: Strings = {
     fairy: 'Фея',
     garden: 'Сад',
     abbey: 'Аббатство',
+    ransom: 'Выкуп',
   },
   tiles: 'Тайлы',
   pennants: 'Щиты',
@@ -744,6 +771,16 @@ export const ru: Strings = {
   fairyHint:
     '+1, если в начале хода фея рядом с вашим миплом; +3 при подсчёте объекта с феей.',
 
+  ransomHint:
+    'Выкуп одного пленника: 3 очка тому, кто его захватил. Обмен пленниками бесплатен.',
+  ransomCaptorLabel: 'Кому платим',
+  ransomNeedsPoints: (cost) =>
+    `Для выкупа нужно минимум ${cost} ${pluralRu(cost, ['очко', 'очка', 'очков'])}.`,
+  payRansom: (cost, name) =>
+    `Заплатить ${cost} ${pluralRu(cost, ['очко', 'очка', 'очков'])}: ${name}`,
+  ransomTo: (name) => `${FEATURE_EMOJI.ransom} Выкуп → ${name}`,
+  ransomNoCaptor: 'Выберите, кому платить.',
+
   expansionsTitle: 'Дополнения',
   expansionsHint: 'Выберите, во что играете — лишнее не будет мешать.',
   expansionNames: {
@@ -757,6 +794,7 @@ export const ru: Strings = {
     circus: 'Цирк',
     abbot: 'Аббат',
     abbeyMayor: 'Аббатство и мэр',
+    tower: 'Башня',
   },
   expansionDescriptions: {
     innsCathedrals: 'Трактиры на дорогах, соборы в городах.',
@@ -769,6 +807,7 @@ export const ru: Strings = {
     circus: 'Животные шатра, акробаты и директор цирка.',
     abbot: 'Сады, считаются как монастырь.',
     abbeyMayor: 'Тайлы аббатств и амбары.',
+    tower: 'Выкуп захваченного мипла за 3 очка.',
   },
 
   scoreBtn: 'Счёт',
@@ -1016,6 +1055,13 @@ function formatEn(d: ScoreDescriptor): string {
       return `${GOODS_EMOJI[d.good]} ${capitalize(d.good)} majority`
     case 'token':
       return `${TOKEN_EMOJI[d.token]} ${capitalize(d.token)} ×${d.count}`
+    case 'ransom':
+      // Two rows, one on each player. Which side this is has to be in the
+      // label: the amounts alone (−3 and +3) read as an unrelated deduction
+      // and an unrelated award once other entries land between them.
+      return d.role === 'paid'
+        ? `${FEATURE_EMOJI.ransom} Ransom paid`
+        : `${FEATURE_EMOJI.ransom} Ransom received`
     case 'manual':
       return `${FEATURE_EMOJI.manual} Manual ${d.amount > 0 ? '+' : ''}${d.amount}`
   }
@@ -1081,6 +1127,10 @@ function formatRu(d: ScoreDescriptor): string {
       return `${GOODS_EMOJI[d.good]} Большинство: ${RU_GOOD_NAMES[d.good]}`
     case 'token':
       return `${TOKEN_EMOJI[d.token]} ${capitalize(RU_TOKEN_NAMES[d.token])} ×${d.count}`
+    case 'ransom':
+      return d.role === 'paid'
+        ? `${FEATURE_EMOJI.ransom} Выкуп пленника`
+        : `${FEATURE_EMOJI.ransom} Выкуп получен`
     case 'manual':
       return `${FEATURE_EMOJI.manual} Вручную ${d.amount > 0 ? '+' : ''}${d.amount}`
   }

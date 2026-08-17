@@ -18,6 +18,8 @@ interface Props {
   state: GameState
   onScore: (playerId: string, amount: number, desc: ScoreDescriptor) => void
   onRecordTokens: (playerId: string, delta: TokenDelta) => void
+  /** The Tower: `payerId` buys a follower back from `captorId` for 3 points. */
+  onRansom: (payerId: string, captorId: string) => void
   onCancel: (entryId: string, cancelled: boolean) => void
   onCopy: (entryId: string, targetIds: string[]) => void
   /** Player ids with an unresolved 📜 message (The Messengers). */
@@ -40,8 +42,10 @@ const RESORT_DELAY = 3000
 const FEATURE_DESC_KINDS = new Set(['road', 'city', 'cloister', 'field', 'castle'])
 
 /** Cash-in rows carry the tokens they consumed, so copying one would award
- *  points while debiting tokens the target never held. Not distributable. */
-const SPEND_DESC_KINDS = new Set(['gold', 'goodsBonus'])
+ *  points while debiting tokens the target never held. A ransom row is half of
+ *  a transfer, so copying it would mint points nobody paid. Not distributable —
+ *  `copyEntry` refuses all three, and this keeps the log from offering it. */
+const SPEND_DESC_KINDS = new Set(['gold', 'goodsBonus', 'ransom'])
 
 function sortedIds(players: Player[]): string[] {
   return [...players].sort((a, b) => b.score - a.score).map((p) => p.id)
@@ -52,6 +56,7 @@ export function Scoreboard({
   state,
   onScore,
   onRecordTokens,
+  onRansom,
   onCancel,
   onCopy,
   messagePending,
@@ -346,6 +351,7 @@ export function Scoreboard({
       {active && (
         <ScoreModal
           player={active}
+          players={state.players}
           recentFeatures={recentFeatures}
           expansions={state.expansions}
           endgame={state.endgame}
@@ -353,6 +359,7 @@ export function Scoreboard({
           onClose={() => setActiveId(null)}
           onScore={(amount, desc) => onScore(active.id, amount, desc)}
           onRecordTokens={(delta) => onRecordTokens(active.id, delta)}
+          onRansom={(captorId) => onRansom(active.id, captorId)}
         />
       )}
 

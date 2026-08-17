@@ -2,7 +2,7 @@ import type { ScoreDescriptor } from '../types'
 import {
   applyMagic, scoreAcrobats, scoreCastle, scoreCircus, scoreCity, scoreCloister,
   scoreField, scoreGold, scoreMessage, scoreRingmaster, scoreRoad,
-  FAIRY_TURN_BONUS, FAIRY_FEATURE_BONUS, GOODS_MAJORITY_BONUS,
+  FAIRY_TURN_BONUS, FAIRY_FEATURE_BONUS, GOODS_MAJORITY_BONUS, RANSOM_COST,
 } from '../scoring'
 
 /**
@@ -33,6 +33,9 @@ export function amountOf(d: ScoreDescriptor): number {
     case 'acrobats': return scoreAcrobats(d.count)
     case 'ringmaster': return scoreRingmaster(d.tiles)
     case 'fairy': return d.bonus === 1 ? FAIRY_TURN_BONUS : FAIRY_FEATURE_BONUS
+    // The two halves of a buy-back, priced from one constant so they can never
+    // disagree about how much moved.
+    case 'ransom': return d.role === 'paid' ? -RANSOM_COST : RANSOM_COST
     // Unconditionally the full majority bonus — never called on the
     // zero-point rows `scoreTradeGoods` writes for non-winning holders,
     // which exist only to account for the spend, not to be priced.

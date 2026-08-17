@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { amountOf } from './amount'
-import { SURROUNDING_FULL } from '../scoring'
+import { RANSOM_COST, SURROUNDING_FULL } from '../scoring'
 
 /**
  * `amountOf` is the one place a `ScoreDescriptor` becomes points, and both
@@ -55,5 +55,15 @@ describe('amountOf', () => {
   it('prices a collected token at zero', () => {
     expect(amountOf({ kind: 'token', token: 'wine', count: 2 })).toBe(0)
     expect(amountOf({ kind: 'token', token: 'gold', count: 5 })).toBe(0)
+  })
+
+  // The Tower's buy-back is a transfer, so its two halves must be exact
+  // opposites — anything else would leak or mint points across the table.
+  it('prices the two halves of a ransom as opposites', () => {
+    expect(amountOf({ kind: 'ransom', role: 'paid' })).toBe(-RANSOM_COST)
+    expect(amountOf({ kind: 'ransom', role: 'received' })).toBe(RANSOM_COST)
+    expect(
+      amountOf({ kind: 'ransom', role: 'paid' }) + amountOf({ kind: 'ransom', role: 'received' }),
+    ).toBe(0)
   })
 })

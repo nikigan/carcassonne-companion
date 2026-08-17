@@ -17,6 +17,7 @@ export type ExpansionId =
   | 'circus'
   | 'abbot'
   | 'abbeyMayor'
+  | 'tower'
 
 export interface ExpansionMeta {
   id: ExpansionId
@@ -36,6 +37,7 @@ export const EXPANSIONS: ExpansionMeta[] = [
   { id: 'circus', emoji: '🎪' },
   { id: 'abbot', emoji: '🌷' },
   { id: 'abbeyMayor', emoji: '🏛️' },
+  { id: 'tower', emoji: '🗼' },
 ]
 
 /** Which expansions are active in the current game. */

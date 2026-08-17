@@ -91,6 +91,18 @@ export type ScoreDescriptor =
   | { kind: 'acrobats'; count: number }
   | { kind: 'ringmaster'; tiles: number }
   | { kind: 'fairy'; bonus: 1 | 3 }
+  /**
+   * The Tower: one half of a buy-back. A ransom moves 3 points from the player
+   * whose follower was captured to the player holding it, so it is written as
+   * TWO entries — `paid` on one player, `received` on the other — linked by the
+   * `groupId` below.
+   *
+   * The counterpart's id is deliberately NOT here. A descriptor is rendered by
+   * `formatDescriptor(desc, lang)`, which has no way to resolve a player id
+   * into a name, and the two rows already sit side by side in the log under
+   * their own players. `role` is what the label needs, and all it needs.
+   */
+  | { kind: 'ransom'; role: 'paid' | 'received' }
   /** A cash-in entry: `tokens` is how many of that good it consumed, so
    *  cancelling it hands them back. Optional — entries written before the log
    *  became a token ledger have none, and read as 0. */
@@ -110,6 +122,18 @@ export interface ScoreEntry {
    *  active. Reversible via the `setEntryCancelled` action. Optional so old
    *  saves/rooms read it as falsy — no migration needed. */
   cancelled?: boolean
+  /**
+   * Entries that must be cancelled and restored TOGETHER share a group id.
+   *
+   * A ransom is the case that needs it: it moves points between two players, so
+   * cancelling one half alone would mint or destroy the three points the other
+   * half still carries. `setEntryCancelled` therefore flips a whole group.
+   *
+   * The other multi-entry actions (`recordTokens`, the two payouts) deliberately
+   * leave this unset — their rows are independent, and each one is reversible on
+   * its own. Optional, so old saves and rooms read it as absent.
+   */
+  groupId?: string
 }
 
 export interface GameState {

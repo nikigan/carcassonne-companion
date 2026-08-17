@@ -64,12 +64,15 @@ export default function App() {
   const applyVoiceRows = useCallback((rows: NormalizedCommand[]) => {
     for (const r of rows) {
       if (r.action === 'score') for (const id of r.playerIds) game.addScore(id, r.amount, r.desc)
+      // A ransom's `playerIds` is the single payer (the schema caps it at one),
+      // so this loop dispatches exactly one buy-back per row.
+      else if (r.action === 'ransom') for (const id of r.playerIds) game.ransom(id, r.captorId)
       else for (const id of r.playerIds) game.recordTokens(id, r.delta)
     }
-    // The two actions, not `game`: useGame returns a fresh object every render,
+    // The actions, not `game`: useGame returns a fresh object every render,
     // which would re-create this callback — and re-run the effect below — on
-    // every render. Both are useCallbacks over the stable dispatch seam.
-  }, [game.addScore, game.recordTokens])
+    // every render. All three are useCallbacks over the stable dispatch seam.
+  }, [game.addScore, game.recordTokens, game.ransom])
 
   /** Auto-apply: dispatch a proposal the moment it lands, without the card.
    *
@@ -314,6 +317,7 @@ export default function App() {
             state={state}
             onScore={game.addScore}
             onRecordTokens={game.recordTokens}
+            onRansom={game.ransom}
             onCancel={game.cancelEntry}
             onCopy={game.copyEntry}
             readOnly={isFinished}

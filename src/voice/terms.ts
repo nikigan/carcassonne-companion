@@ -41,6 +41,14 @@ export const KIND_TERMS: Partial<Record<VoiceKind, Terms>> = {
   acrobats: { ru: ['акробаты', 'канатоходцы'], en: ['acrobats'] },
   ringmaster: { ru: ['директор', 'шпрехшталмейстер', 'конферансье'], en: ['ringmaster'] },
   fairy: { ru: ['фея'], en: ['fairy'] },
+  // A buy-back is named by the ACT, not by a piece — so these are verbs and the
+  // words around them ("выкупил", "забрал пленника") rather than "башня",
+  // which a player is at least as likely to say while placing a tower floor,
+  // an event that scores nothing at all.
+  ransom: {
+    ru: ['выкупил', 'выкуп', 'выкупить', 'пленник', 'пленника'],
+    en: ['ransom', 'ransomed', 'buy back', 'bought back', 'prisoner'],
+  },
 }
 
 /** Terms for modifier FIELDS, keyed `<kind>.<field>` or `<field>` when shared. */
@@ -51,6 +59,12 @@ export const FIELD_TERMS: Record<string, Terms> = {
   'field.pig': { ru: ['свинья'], en: ['pig'] },
   'field.mode': { ru: ['амбар'], en: ['barn'] },
   magic: { ru: ['маг', 'волшебник', 'ведьма'], en: ['mage', 'witch'] },
+  // `ransom.captor` deliberately has NO entry. What marks it in speech is a
+  // preposition — «у Кристины», "from Kristina" — and this table feeds the STT
+  // vocabulary, where a function word buys nothing (the models have every
+  // prior for "у" already) and costs budget that player names need. The
+  // preposition is taught in `FIELD_HINTS`, which the LLM reads and STT
+  // never sees.
   completed: { ru: ['закрыл', 'закрыт', 'достроил'], en: ['completed', 'finished', 'closed'] },
 }
 

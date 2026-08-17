@@ -184,3 +184,34 @@ describe('buildResponseSchema', () => {
     expect((s as any).required).toEqual(['commands'])
   })
 })
+
+/**
+ * A `player`-typed field is the only one whose value set is not in `fields.ts`:
+ * it comes from the roster in the context, exactly as `players` does. If the
+ * two ever disagreed, a ransom could name a captor who is not in the game.
+ */
+describe('a second player in a role of its own', () => {
+  const towered = () => buildResponseSchema(ctx({ expansions: ['tower'] }))
+
+  it('enumerates the same roster refs `players` offers', () => {
+    const captor = props(towered(), 'ransom').captor
+    expect(captor).toEqual({ type: 'string', enum: ['p1', 'p2'] })
+    expect(captor.enum).toEqual(props(towered(), 'ransom').players.items.enum)
+  })
+
+  it('keeps the captor mandatory — a buy-back with nobody to pay is not one', () => {
+    expect(props(towered(), 'ransom').captor.type).toBe('string')
+    expect(branch(towered(), 'ransom').required).toContain('captor')
+  })
+
+  // The payer and the captor are opposite sides of one transfer, so `players`
+  // holds exactly one name and the other goes in `captor`.
+  it('caps the payer list at one', () => {
+    expect(props(towered(), 'ransom').players.maxItems).toBe(1)
+  })
+
+  it('is absent entirely when The Tower is off', () => {
+    expect(activeKinds([])).not.toContain('ransom')
+    expect(branch(buildResponseSchema(ctx()), 'ransom')).toBeUndefined()
+  })
+})

@@ -1,3 +1,4 @@
+import { contrastText } from '../colors'
 import { useI18n } from '../i18n'
 
 /**
@@ -169,6 +170,68 @@ export function EmojiGridField<T extends string>({
           {o.caption}
         </button>
       ))}
+    </div>
+  )
+}
+
+/** Just enough of a player to be picked. Structural rather than `Player`, so
+ *  this control never depends on the rest of a player's state. */
+interface PickablePlayer {
+  id: string
+  name: string
+  color: string
+}
+
+/**
+ * Pick one of the other players — the counterpart to a transfer.
+ *
+ * A `SegmentedField` cannot do this job: players are identified by their meeple
+ * COLOR at the table ("I'm paying red"), which a text segment throws away, and
+ * six names in equal columns truncate to nothing on a phone. Swatch plus name,
+ * wrapping, is how the rest of the app names a player.
+ *
+ * Single-select on purpose: a buy-back is paid to exactly one captor.
+ */
+export function PlayerPicker({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: readonly PickablePlayer[]
+  value: string | null
+  onChange: (id: string) => void
+}) {
+  return (
+    <div className="py-1.5">
+      <span className="mb-1 block text-sm text-fg/80">{label}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((p) => {
+          const chosen = p.id === value
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={chosen}
+              onClick={() => onChange(p.id)}
+              className={`flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-sm font-medium transition active:scale-[0.98] ${
+                chosen
+                  ? 'bg-overlay/15 ring-2 ring-emerald-500'
+                  : 'bg-overlay/5 text-fg/70 hover:bg-overlay/10'
+              }`}
+            >
+              <span
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                style={{ backgroundColor: p.color, color: contrastText(p.color) }}
+              >
+                {p.name.charAt(0).toUpperCase() || '?'}
+              </span>
+              <span className="max-w-[7rem] truncate">{p.name}</span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

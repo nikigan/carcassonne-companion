@@ -171,7 +171,7 @@ the session needs refreshing.
 `scripts/voice-bench.ts` now requires `VOICE_BENCH_CLUB` and
 `VOICE_BENCH_TOKEN`, checked at module load right after `BASE` — before the
 first request — and exits 1 with a usage message if either is missing.
-Running the bench unauthenticated would report all fourteen fixtures as a
+Running the bench unauthenticated would report all fifteen fixtures as a
 MISS, which reads exactly like a model regression rather than a forgotten
 env var. Find a token in the app's own devtools:
 
@@ -424,6 +424,47 @@ mistaken for arity — most plausibly a clause *inside* the per-player rule
 ("each player then appears exactly once for that feature") rather than a new
 top-level one, since that is scoped to the case and cannot be read as a global
 statement about command counts.
+
+### A second player can be the other END of a command, not another scorer
+
+Every rule above is about people scoring the *same* thing — `players` has always
+meant "everyone this command is for". The Tower's buy-back is the first command
+where that is not the shape at all: it names two players on opposite sides of
+one transfer, three points moving from the one who lost a follower to the one
+holding it. Both names in `players` is the obvious misreading, and it would
+charge them both and pay nobody.
+
+Three pieces, none of them a special case by name:
+
+- **A `player` field type** (`VoiceField`), whose value set is not in
+  `fields.ts` at all — it is the roster from the context, so `schema.ts` emits
+  the same ref enum `players` gets. A captor who is not in the game is
+  structurally impossible, which is the guarantee the context-generated schema
+  exists for. It carries no `default`, so an omitted captor is rejected exactly
+  as an omitted magnitude is: a buy-back with nobody to pay is not a buy-back,
+  and there is no opponent worth inventing.
+- **`effect: 'ransom'`** on the kind, alongside the existing `effect: 'token'`.
+  Both mean "these fields do not become a `ScoreDescriptor`" — a token moves a
+  counter, a ransom moves points between two players — and `normalize.ts`
+  diverts them into a command of their own rather than a descriptor.
+- **A generated prompt rule** (`rolePlayerRule`), built from the field type, so
+  a future kind with a second role gets the sentence without anyone remembering
+  to write it. `singlePlayer` and the schema's `maxItems: 1` pin the arity; what
+  prose has to carry is *which* player belongs in which slot.
+
+`normalize.ts` also rejects a self-ransom, which the schema cannot express —
+"any ref except the one in `players`" is not a JSON Schema enum — and the
+confirmation card's own no-op guard flags one reached by editing.
+
+The descriptor stays free of player ids. It carries only
+`role: 'paid' | 'received'`, because `formatDescriptor(desc, lang)` has no way
+to resolve an id into a name, and the pair already sits in the log under the two
+players it names. The counterpart lives on the action instead — which is also
+why the card edits it with `RansomFields` rather than through
+`DescriptorFields`, and why that body is shared with the scoring sheet like
+every other one.
+
+Fixture **ru-15** guards the whole shape.
 
 ### The pig never rides the barn
 
@@ -1314,6 +1355,15 @@ few questions and left the rest open. Concretely:
   and the endpoint fails closed exactly as `voiceClubs()` promises. It proves
   nothing whatsoever about the paid path, which no production request has yet
   reached.
+- **Unverified: the ransom command, end to end.** The pure half is covered —
+  schema, prompt, `normalizeCommands`, and the ru-15 fixture all run on every
+  `test:run` — but no model has ever been asked to produce one, so whether
+  gpt-oss actually reads «выкупил мипла **у** Кристины» as payer-then-captor
+  rather than two scorers is exactly the kind of question only the bench
+  answers. The confirmation card's ransom row is likewise unexercised: the card
+  cannot be reached without a mic, and no mic renders while voice is dark. The
+  scoring sheet's half of the same shared control *has* been driven in a
+  browser, which is some evidence for the picker but none for the row around it.
 - **Resolved: `audio.body` must be a `ReadableStream`, not an `ArrayBuffer`.**
   The binding types it as the far looser `body: object`, so `await
   audio.arrayBuffer()` type-checked and then failed schema validation at
@@ -1382,7 +1432,7 @@ few questions and left the rest open. Concretely:
   build and the parameter can genuinely repeat.
 
 - **No audio clips exist yet.** The answer key is real now —
-  `fixtures/voice/expected.json` holds fourteen Russian fixtures, one per
+  `fixtures/voice/expected.json` holds fifteen Russian fixtures, one per
   regression this feature has actually hit, validated against
   `normalizeCommands` on every `test:run`. What is missing is the audio:
   `fixtures/audio/` is empty (and gitignored — these are real voices), so

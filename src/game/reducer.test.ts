@@ -3,6 +3,7 @@ import { applyAction, emptyGame, type GameAction } from './reducer'
 import type { GameState, TokenType } from '../types'
 import { emptyGoods } from '../types'
 import { ALL_ON } from '../expansions'
+import { RANSOM_COST } from '../scoring'
 
 function gameWith(players: Array<{ id: string; score?: number }>): GameState {
   return {
@@ -548,5 +549,86 @@ describe('applyAction', () => {
     s = applyAction(s, { type: 'finishGame', at: 5 })
     const reset = applyAction(s, { type: 'resetScores' })
     expect(reset.finishedAt).toBeUndefined()
+  })
+
+  describe('ransom (The Tower)', () => {
+    const ransom = (over: Partial<GameAction & { type: 'ransom' }> = {}): GameAction => ({
+      type: 'ransom', id: 'r1', payerId: 'a', captorId: 'b', timestamp: 1000, ...over,
+    })
+
+    it('moves the price from the payer to the captor', () => {
+      const s0 = gameWith([{ id: 'a', score: 10 }, { id: 'b', score: 4 }])
+      const s1 = applyAction(s0, ransom())
+      expect(s1.players[0].score).toBe(10 - RANSOM_COST)
+      expect(s1.players[1].score).toBe(4 + RANSOM_COST)
+    })
+
+    it('leaves the table total unchanged — it is a transfer, not a score', () => {
+      const s0 = gameWith([{ id: 'a', score: 10 }, { id: 'b', score: 4 }, { id: 'c', score: 7 }])
+      const total = (s: GameState) => s.players.reduce((n, p) => n + p.score, 0)
+      expect(total(applyAction(s0, ransom()))).toBe(total(s0))
+    })
+
+    it('writes one entry per side, linked by a shared groupId', () => {
+      const s1 = applyAction(gameWith([{ id: 'a', score: 10 }, { id: 'b' }]), ransom())
+      expect(s1.log).toHaveLength(2)
+      expect(s1.log[0]).toMatchObject({
+        playerId: 'a', amount: -RANSOM_COST, desc: { kind: 'ransom', role: 'paid' }, groupId: 'r1',
+      })
+      expect(s1.log[1]).toMatchObject({
+        playerId: 'b', amount: RANSOM_COST, desc: { kind: 'ransom', role: 'received' }, groupId: 'r1',
+      })
+    })
+
+    // The rulebook: "If you do not have at least 3 points, you may not buy back
+    // a meeple (this would drop your score below 0, which is not allowed)."
+    it('refuses a payer who cannot afford the price', () => {
+      const s0 = gameWith([{ id: 'a', score: RANSOM_COST - 1 }, { id: 'b' }])
+      expect(applyAction(s0, ransom())).toBe(s0)
+    })
+
+    it('allows a payer with exactly the price, landing them on zero', () => {
+      const s0 = gameWith([{ id: 'a', score: RANSOM_COST }, { id: 'b' }])
+      expect(applyAction(s0, ransom()).players[0].score).toBe(0)
+    })
+
+    it('refuses a self-ransom and an unknown counterpart', () => {
+      const s0 = gameWith([{ id: 'a', score: 10 }, { id: 'b' }])
+      expect(applyAction(s0, ransom({ captorId: 'a' }))).toBe(s0)
+      expect(applyAction(s0, ransom({ captorId: 'nobody' }))).toBe(s0)
+      expect(applyAction(s0, ransom({ payerId: 'nobody' }))).toBe(s0)
+    })
+
+    // The point of the groupId: half a cancelled transfer would leave three
+    // points minted out of nothing on the captor's side.
+    it('cancels both halves together, from either side', () => {
+      const s0 = gameWith([{ id: 'a', score: 10 }, { id: 'b', score: 4 }])
+      const s1 = applyAction(s0, ransom())
+      for (const entryId of ['r1-0', 'r1-1']) {
+        const cancelled = applyAction(s1, { type: 'setEntryCancelled', entryId, cancelled: true })
+        expect(cancelled.players[0].score).toBe(10)
+        expect(cancelled.players[1].score).toBe(4)
+        expect(cancelled.log.every((e) => e.cancelled)).toBe(true)
+      }
+    })
+
+    it('restores both halves together', () => {
+      const s1 = applyAction(gameWith([{ id: 'a', score: 10 }, { id: 'b', score: 4 }]), ransom())
+      const off = applyAction(s1, { type: 'setEntryCancelled', entryId: 'r1-0', cancelled: true })
+      const on = applyAction(off, { type: 'setEntryCancelled', entryId: 'r1-1', cancelled: false })
+      expect(on.players[0].score).toBe(10 - RANSOM_COST)
+      expect(on.players[1].score).toBe(4 + RANSOM_COST)
+      expect(on.log.some((e) => e.cancelled)).toBe(false)
+    })
+
+    // A copy would award three points nobody paid, and carry no groupId to
+    // cancel it back out with.
+    it('copyEntry refuses a ransom row', () => {
+      const s1 = applyAction(gameWith([{ id: 'a', score: 10 }, { id: 'b' }, { id: 'c' }]), ransom())
+      const copied = applyAction(s1, {
+        type: 'copyEntry', id: 'c1', entryId: 'r1-1', targetIds: ['c'], timestamp: 2000,
+      })
+      expect(copied).toBe(s1)
+    })
   })
 })

@@ -4,7 +4,7 @@ import type {
 import { emptyGoods } from '../types'
 import type { ExpansionId } from '../expansions'
 import { BASE_ONLY } from '../expansions'
-import { GOODS_MAJORITY_BONUS, scoreGold } from '../scoring'
+import { GOODS_MAJORITY_BONUS, RANSOM_COST, scoreGold } from '../scoring'
 import { tokenEntries, tokenSpend } from './tokens'
 
 /** Fresh empty game (base game only). Lives here so the pure reducer and the
@@ -35,6 +35,11 @@ export type GameAction =
   | { type: 'addScore'; id: string; playerId: string; amount: number; desc: ScoreDescriptor; timestamp: number }
   | { type: 'recordTokens'; id: string; playerId: string; delta: TokenDelta; timestamp: number }
   | { type: 'scoreTradeGoods'; id: string; timestamp: number }
+  // The Tower: buying a captured follower back. One action rather than two
+  // `addScore`s, so the debit and the credit can never be applied by halves —
+  // and so the two entries can be written with the shared `groupId` that makes
+  // cancelling them atomic.
+  | { type: 'ransom'; id: string; payerId: string; captorId: string; timestamp: number }
   | { type: 'scoreGoldIngots'; id: string; timestamp: number }
   | { type: 'setEntryCancelled'; entryId: string; cancelled: boolean }
   | { type: 'copyEntry'; id: string; entryId: string; targetIds: string[]; timestamp: number }
@@ -218,6 +223,38 @@ export function applyAction(s: GameState, action: GameAction): GameState {
         log: [...entries, ...s.log],
       }
     }
+    case 'ransom': {
+      const payer = s.players.find((p) => p.id === action.payerId)
+      const captor = s.players.find((p) => p.id === action.captorId)
+      // A buy-back needs two DIFFERENT players, and the rulebook forbids it
+      // outright below the price: "If you do not have at least 3 points, you
+      // may not buy back a meeple (this would drop your score below 0, which
+      // is not allowed)". Refused here rather than only in the sheet, because
+      // an older client in a room can still send the action.
+      if (!payer || !captor || payer.id === captor.id) return s
+      if (payer.score < RANSOM_COST) return s
+      const entries: ScoreEntry[] = [
+        {
+          id: `${action.id}-0`, playerId: payer.id, amount: -RANSOM_COST,
+          desc: { kind: 'ransom', role: 'paid' },
+          timestamp: action.timestamp, groupId: action.id,
+        },
+        {
+          id: `${action.id}-1`, playerId: captor.id, amount: RANSOM_COST,
+          desc: { kind: 'ransom', role: 'received' },
+          timestamp: action.timestamp, groupId: action.id,
+        },
+      ]
+      return {
+        ...s,
+        players: s.players.map((p) => {
+          if (p.id === payer.id) return { ...p, score: p.score - RANSOM_COST }
+          if (p.id === captor.id) return { ...p, score: p.score + RANSOM_COST }
+          return p
+        }),
+        log: [...entries, ...s.log],
+      }
+    }
     case 'setEntryCancelled': {
       const entry = s.log.find((e) => e.id === action.entryId)
       if (!entry) return s
@@ -226,28 +263,48 @@ export function applyAction(s: GameState, action: GameAction): GameState {
       // A scoring entry moved `score`; a token entry moved a tally; a cash-in
       // entry moved both, in opposite directions.
       const sign = action.cancelled ? -1 : 1
-      const d = entry.desc
-      // Refuse rather than clamp: if reversing this entry would drive its
+      // Entries written as one indivisible move share a `groupId` and flip
+      // together. A ransom is the case: its two halves moved three points
+      // BETWEEN two players, so cancelling one alone would leave the other
+      // half's points minted out of nothing. Members already in the target
+      // state are skipped, so a group can never be double-applied.
+      const group = entry.groupId
+        ? s.log.filter((e) => e.groupId === entry.groupId
+          && Boolean(e.cancelled) !== action.cancelled)
+        : [entry]
+      // Refuse rather than clamp: if reversing an entry would drive its
       // player's tally below zero, the tokens it once held were already
       // consumed by a later payout, and there is nothing left to give back —
       // the whole cancel/restore is refused, unchanged, rather than letting
       // the tally (and the ledger invariant it stands for) go negative.
-      const move = tallyMove(d, sign)
-      if (move) {
+      // (Grouped entries move no tallies today — only a ransom is grouped, and
+      // it is pure score — so this loop is the single-entry check generalised,
+      // not a new rule.)
+      const moves = new Map<string, [TokenType, number]>()
+      for (const e of group) {
+        const move = tallyMove(e.desc, sign)
+        if (!move) continue
         const [token, by] = move
-        const player = s.players.find((p) => p.id === entry.playerId)
+        const player = s.players.find((p) => p.id === e.playerId)
         const current = player ? (token === 'gold' ? player.gold : player.goods[token]) : 0
         if (current + by < 0) return s
+        moves.set(e.id, move)
       }
+      const flipped = new Set(group.map((e) => e.id))
       return {
         ...s,
         players: s.players.map((p) => {
-          if (p.id !== entry.playerId) return p
-          const scored = { ...p, score: p.score + sign * entry.amount }
-          return move ? moveToken(scored, move[0], move[1]) : scored
+          let next = p
+          for (const e of group) {
+            if (e.playerId !== p.id) continue
+            next = { ...next, score: next.score + sign * e.amount }
+            const move = moves.get(e.id)
+            if (move) next = moveToken(next, move[0], move[1])
+          }
+          return next
         }),
         log: s.log.map((e) =>
-          e.id === action.entryId ? { ...e, cancelled: action.cancelled } : e),
+          flipped.has(e.id) ? { ...e, cancelled: action.cancelled } : e),
       }
     }
     case 'copyEntry': {
@@ -257,7 +314,11 @@ export function applyAction(s: GameState, action: GameAction): GameState {
       // points while debiting tokens the target never held, so it is not a
       // thing that can be distributed — refused here, not just hidden in the UI,
       // because an older client in a room can still send the action.
+      // A ransom half is refused for a neighbouring reason: it is one side of a
+      // transfer, so copying "+3 received" would mint three points nobody paid,
+      // and the copy would carry no `groupId` to be cancelled back out with.
       if (src.desc.kind === 'gold' || src.desc.kind === 'goodsBonus') return s
+      if (src.desc.kind === 'ransom') return s
       const targets = [...new Set(action.targetIds)].filter((id) => s.players.some((p) => p.id === id))
       if (targets.length === 0) return s
       const entries: ScoreEntry[] = targets.map((playerId, i) => ({

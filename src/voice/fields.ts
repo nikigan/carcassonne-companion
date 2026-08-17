@@ -65,10 +65,27 @@ export type VoiceField =
   | (FieldBase & { type: 'int'; min: number; max: number })
   | (FieldBase & { type: 'bool' })
   | (FieldBase & { type: 'enum'; options: readonly EnumOption[] })
+  /**
+   * A SECOND player, in a role of its own — distinct from the command's
+   * `players`, which lists everyone the command scores identically.
+   *
+   * A ransom is the reason: it names two players on opposite sides of one
+   * transfer, so neither can be folded into the other's list. Its value set is
+   * the context's player refs, which are not knowable from this static table —
+   * `schema.ts` fills them in, exactly as it already does for `players`.
+   */
+  | (FieldBase & { type: 'player' })
 
 export interface VoiceKindSpec {
-  /** Absent = a scoring kind. `token` marks the counter-only kind. */
-  effect?: 'token'
+  /**
+   * Absent = a scoring kind, whose fields become a `ScoreDescriptor`.
+   *
+   * The others do not produce a descriptor at all, and say so here rather than
+   * being special-cased by name downstream: `token` moves a counter, `ransom`
+   * moves points between two players. In both cases `normalize.ts` diverts the
+   * validated fields into a command of their own.
+   */
+  effect?: 'token' | 'ransom'
   requires?: ExpansionId
   /**
    * This kind scores exactly ONE player per command.
@@ -216,6 +233,24 @@ export const VOICE_KINDS: Record<VoiceKind, VoiceKindSpec> = {
   manual: {
     // The whole score. No default.
     fields: [{ key: 'amount', type: 'int', min: -100, max: 100 }],
+  },
+  ransom: {
+    requires: 'tower',
+    // Not a descriptor: three points move BETWEEN two players, so the row
+    // becomes a `ransom` command carrying both, and the reducer writes the
+    // paid/received pair.
+    effect: 'ransom',
+    // `players` is the ONE player buying their follower back. The captor is
+    // the `captor` field below, and giving them separate slots is the whole
+    // point: they are the two sides of the transfer, not two players scoring
+    // the same thing. Without the cap, "Никита выкупил мипла у Кристины" has
+    // an obvious wrong reading — both names in `players` — which would charge
+    // them both three points and pay nobody.
+    singlePlayer: true,
+    // No `default`: a buy-back with nobody to pay is not a buy-back. Omitting
+    // it rejects the command rather than inventing an opponent, exactly as an
+    // omitted magnitude does.
+    fields: [{ key: 'captor', type: 'player' }],
   },
   token: {
     effect: 'token',

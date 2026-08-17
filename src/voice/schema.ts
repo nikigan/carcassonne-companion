@@ -55,13 +55,21 @@ export function activeKinds(expansions: ExpansionId[]): VoiceKind[] {
 const optional = (_kind: VoiceKind, f: VoiceField): boolean =>
   f.default !== undefined || f.key === 'completed'
 
-const jsonType = (f: VoiceField, nullable: boolean): object => {
+const jsonType = (f: VoiceField, nullable: boolean, ctx: VoiceContext): object => {
   const t = (base: string) => (nullable ? [base, 'null'] : base)
   // `minimum`/`maximum` are supported under strict mode, so the bounds in
   // fields.ts become structural rather than something normalize.ts has to
   // catch after the fact.
   if (f.type === 'int') return { type: t('integer'), minimum: f.min, maximum: f.max }
   if (f.type === 'bool') return { type: t('boolean') }
+  // A second player, in its own role. Its value set is the same ref enum
+  // `players` gets, so an invented opponent is structurally impossible rather
+  // than something normalize.ts has to catch — the guarantee the whole
+  // context-generated schema exists for.
+  if (f.type === 'player') {
+    const refs = ctx.players.map((p) => p.ref)
+    return { type: t('string'), enum: nullable ? [...refs, null] : refs }
+  }
   const values = f.options.map((o) => o.value)
   // `enum` constrains the value set independently of `type`, so a nullable
   // enum has to list null as well or null would be excluded right back out.
@@ -93,7 +101,7 @@ function commandSchema(kind: VoiceKind, ctx: VoiceContext): object {
     },
   }
   for (const f of activeFields(kind, ctx.expansions)) {
-    properties[f.key] = jsonType(f, optional(kind, f))
+    properties[f.key] = jsonType(f, optional(kind, f), ctx)
   }
   return {
     type: 'object',

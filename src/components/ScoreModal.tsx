@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BigChoiceField } from './ScoreFields'
-import { DescriptorFields, GoodsFields, ManualFields, fairyBonuses } from './ScoreForms'
+import { DescriptorFields, GoodsFields, ManualFields, RansomFields, fairyBonuses } from './ScoreForms'
 import type { Player, ScoreDescriptor, TokenDelta } from '../types'
 import type { ExpansionConfig } from '../expansions'
 import { contrastText } from '../colors'
@@ -10,6 +10,7 @@ import {
   FAIRY_FEATURE_BONUS,
   FEATURE_EMOJI,
   GOODS_EMOJI,
+  RANSOM_COST,
   SURROUNDING_FULL,
   type FeatureType,
 } from '../scoring'
@@ -25,6 +26,8 @@ export interface CastleEntry {
 
 interface Props {
   player: Player
+  /** Everyone in the game — the ransom pays one of the others. */
+  players: Player[]
   /** Recent feature scores the castle can borrow its value from. */
   recentFeatures: CastleEntry[]
   /** Active expansions — gates which scoring inputs appear. */
@@ -36,6 +39,9 @@ interface Props {
   onClose: () => void
   onScore: (amount: number, desc: ScoreDescriptor) => void
   onRecordTokens: (delta: TokenDelta) => void
+  /** The Tower: this player buys a follower back from `captorId`. Its own
+   *  action rather than an `onScore`, because it moves two players' scores. */
+  onRansom: (captorId: string) => void
 }
 
 type Tab = 'preset' | 'goods' | 'manual' | 'recent'
@@ -43,6 +49,7 @@ type Tab = 'preset' | 'goods' | 'manual' | 'recent'
 /** Modal for adding points to a player via Carcassonne presets or manual entry. */
 export function ScoreModal({
   player,
+  players,
   recentFeatures,
   expansions,
   endgame,
@@ -50,6 +57,7 @@ export function ScoreModal({
   onClose,
   onScore,
   onRecordTokens,
+  onRansom,
 }: Props) {
   const { t } = useI18n()
   const [tab, setTab] = useState<Tab>('preset')
@@ -123,6 +131,12 @@ export function ScoreModal({
             expansions={expansions}
             endgame={endgame}
             initialFeature={initialFeature}
+            player={player}
+            players={players}
+            onRansom={(captorId) => {
+              onRansom(captorId)
+              onClose()
+            }}
           />
         )}
         {tab === 'goods' && showGoodsTab && (
@@ -151,12 +165,18 @@ function PresetForms({
   expansions,
   endgame,
   initialFeature,
+  player,
+  players,
+  onRansom,
 }: {
   onApply: ApplyFn
   recentFeatures: CastleEntry[]
   expansions: ExpansionConfig
   endgame: boolean
   initialFeature?: FeatureType
+  player: Player
+  players: Player[]
+  onRansom: (captorId: string) => void
 }) {
   const { t } = useI18n()
   const [feature, setFeature] = useState<FeatureType>(initialFeature ?? 'road')
@@ -174,6 +194,9 @@ function PresetForms({
     ...(expansions.circus
       ? (['circus', 'acrobats', 'ringmaster'] as const)
       : []),
+    // A buy-back happens on your turn, so it is gone from end-of-game scoring —
+    // the same reason The Messengers' tile is.
+    ...(expansions.tower && !endgame ? (['ransom'] as const) : []),
   ]
 
   // The selected feature may have been hidden by an expansion toggle; fall back.
@@ -204,6 +227,8 @@ function PresetForms({
           re-keyed so switching features starts from that feature's defaults. */}
       {active === 'fairy' ? (
         <FairyForm onApply={onApply} endgame={endgame} />
+      ) : active === 'ransom' ? (
+        <RansomForm player={player} players={players} onRansom={onRansom} />
       ) : (
         <FeatureForm
           key={active}
@@ -255,6 +280,10 @@ function initialDesc(feature: FeatureType, endgame: boolean): ScoreDescriptor {
     case 'fairy': return { kind: 'fairy', bonus: FAIRY_FEATURE_BONUS }
     // Gold is paid out from the menu at game end, never through this grid.
     case 'gold': return { kind: 'gold', ingots: 0 }
+    // A ransom has its own form (`RansomForm`) and its own action: what it
+    // edits is a second player, not a field of this descriptor. Present only
+    // to keep the switch exhaustive over `FeatureType`.
+    case 'ransom': return { kind: 'ransom', role: 'paid' }
   }
 }
 
@@ -386,6 +415,55 @@ function FairyForm({ onApply, endgame }: { onApply: ApplyFn; endgame: boolean })
         onChange={(bonus) => onApply(bonus, { kind: 'fairy', bonus })}
       />
       <p className="mt-3 text-xs text-fg/40">{t.fairyHint}</p>
+    </div>
+  )
+}
+
+/**
+ * The Tower's buy-back. Not a `FeatureForm`: it produces no descriptor to
+ * price, it moves two players' scores, and the rulebook refuses it below the
+ * price — so it carries its own submit rather than an Apply bar.
+ *
+ * The three points leave this player, so the button is red, like the manual
+ * sheet's − side. The reducer refuses an unaffordable buy-back too; disabling
+ * it here is what makes the refusal legible instead of silent.
+ */
+function RansomForm({
+  player,
+  players,
+  onRansom,
+}: {
+  player: Player
+  players: Player[]
+  onRansom: (captorId: string) => void
+}) {
+  const { t } = useI18n()
+  const [captorId, setCaptorId] = useState<string | null>(null)
+  const captor = players.find((p) => p.id === captorId && p.id !== player.id)
+  const affordable = player.score >= RANSOM_COST
+
+  return (
+    <div>
+      <RansomFields
+        payerId={player.id}
+        captorId={captorId}
+        players={players}
+        onChange={setCaptorId}
+      />
+      <p className="mt-1 text-xs text-fg/40">{t.ransomHint}</p>
+      {affordable ? (
+        <button
+          disabled={!captor}
+          onClick={() => captor && onRansom(captor.id)}
+          className="mt-4 w-full rounded-xl bg-red-500/80 py-3 text-lg font-bold text-white transition enabled:hover:bg-red-500 enabled:active:scale-[0.98] disabled:opacity-40"
+        >
+          {captor ? t.payRansom(RANSOM_COST, captor.name) : t.ransomNoCaptor}
+        </button>
+      ) : (
+        <p className="mt-4 rounded-xl bg-overlay/5 py-3 text-center text-sm text-amber-600 dark:text-amber-400">
+          {t.ransomNeedsPoints(RANSOM_COST)}
+        </p>
+      )}
     </div>
   )
 }

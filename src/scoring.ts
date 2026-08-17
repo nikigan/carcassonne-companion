@@ -24,6 +24,7 @@ export type FeatureType =
   | 'fairy'
   | 'garden'
   | 'abbey'
+  | 'ransom'
 
 /** Emoji shown for each game feature (and for manual adjustments). */
 export const FEATURE_EMOJI: Record<FeatureType | 'manual', string> = {
@@ -40,8 +41,20 @@ export const FEATURE_EMOJI: Record<FeatureType | 'manual', string> = {
   fairy: '🧚',
   garden: '🌷',
   abbey: '🏛️',
+  ransom: '🗼',
   manual: '✏️',
 }
+
+/**
+ * The Tower: buying a captured follower back costs a flat 3 points, paid to the
+ * player holding it — "you reduce your score and increase theirs". The figure
+ * captured makes no difference (a large meeple, an abbot, a wagon and a mayor
+ * all cost the same), so this is a constant rather than a function.
+ *
+ * The rulebook also forbids the purchase outright below 3 points, since a score
+ * may not go negative; that guard lives in the reducer, where it can refuse.
+ */
+export const RANSOM_COST = 3
 
 /** Emoji for expansion modifiers. */
 export const INN_EMOJI = '🍺'

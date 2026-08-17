@@ -9,7 +9,7 @@ import { tokenEntries } from '../game/tokens'
 import { formatDescriptor, useI18n, type Strings } from '../i18n'
 import { TOKEN_EMOJI } from '../scoring'
 import { contrastText } from '../colors'
-import { DescriptorFields, GoodsFields } from './ScoreForms'
+import { DescriptorFields, GoodsFields, RansomFields } from './ScoreForms'
 
 interface Props {
   proposal: VoiceProposal
@@ -41,11 +41,48 @@ function tokenLabel(key: TokenType, t: Strings): string {
  * the amber idiom already used here for rejected commands and low-confidence
  * words) and Apply stays disabled until it is fixed or deleted.
  *
+ * A ransom joins them for a different reason: the reducer refuses a buy-back
+ * whose payer and captor are the same player, so such a row is applied and
+ * nothing happens. It is reachable by editing — move the payer onto the player
+ * already being paid — which is precisely the silent no-op this guard exists
+ * for. (Affordability is NOT checked here: it depends on a score that may
+ * change between this card and Apply, and the reducer is the authority.)
+ *
  * Exported because the auto-apply path in App.tsx drops exactly these rows
  * before dispatching — the card is not rendered to catch them there.
  */
 export function isZero(row: NormalizedCommand): boolean {
-  return row.action === 'score' ? row.amount === 0 : tokenEntries(row.delta).length === 0
+  if (row.action === 'score') return row.amount === 0
+  if (row.action === 'ransom') return row.playerIds.includes(row.captorId)
+  return tokenEntries(row.delta).length === 0
+}
+
+/**
+ * What a row does to the score of the player it names — `null` for a token row,
+ * which moves a counter instead and would be a lie as "+0".
+ *
+ * A ransom shows the PAYER's side, since the payer is the player on the row;
+ * priced through `amountOf` like everything else, so the card cannot disagree
+ * with the reducer about what a buy-back costs.
+ */
+function rowScore(row: NormalizedCommand): number | null {
+  if (row.action === 'score') return row.amount
+  if (row.action === 'ransom') return amountOf({ kind: 'ransom', role: 'paid' })
+  return null
+}
+
+/**
+ * The badge at the right of a row. Tokens move a counter, so they show how many
+ * where a scoring row shows +N — "+0" would be a lie. A manual entry's amount
+ * can go negative and a ransom always is, so the sign is conditional rather
+ * than a hard-coded "+", the same idiom as the score log in Scoreboard.tsx.
+ */
+function rowBadge(row: NormalizedCommand): string {
+  if (row.action === 'tokens') {
+    return `×${tokenEntries(row.delta).reduce((n, e) => n + e.count, 0)}`
+  }
+  const n = rowScore(row) ?? 0
+  return `${n > 0 ? '+' : ''}${n}`
 }
 
 /** A token row's one-line summary: every token it hands out. */
@@ -94,6 +131,13 @@ export function VoiceConfirmModal({ proposal, players, expansions, endgame, onAp
   const togglePlayer = (i: number, playerId: string) =>
     setRows((r) => r.map((row, j) => {
       if (j !== i) return row
+      // A ransom names exactly one payer, and that payer cannot be the player
+      // being paid — so its swatches SELECT rather than toggle, and the
+      // captor's own swatch is inert. Toggling here would either empty the row
+      // or turn it into a self-ransom the reducer refuses.
+      if (row.action === 'ransom') {
+        return playerId === row.captorId ? row : { ...row, playerIds: [playerId] }
+      }
       const already = row.playerIds.includes(playerId)
       if (already && row.playerIds.length === 1) return row
       const playerIds = already
@@ -112,6 +156,10 @@ export function VoiceConfirmModal({ proposal, players, expansions, endgame, onAp
   const setDelta = (i: number, delta: TokenDelta) =>
     setRows((r) => r.map((row, j) => (j === i && row.action === 'tokens' ? { ...row, delta } : row)))
 
+  const setCaptor = (i: number, captorId: string) =>
+    setRows((r) => r.map((row, j) =>
+      (j === i && row.action === 'ransom' ? { ...row, captorId } : row)))
+
   /**
    * The editors for one row: literally the scoring sheet's own field bodies
    * (`ScoreForms.tsx`), driven by this row instead of by local form state.
@@ -125,10 +173,26 @@ export function VoiceConfirmModal({ proposal, players, expansions, endgame, onAp
    * on a barn) can no longer be edited into a descriptor the sheet cannot
    * produce.
    */
-  const editors = (row: NormalizedCommand, i: number) =>
-    row.action === 'tokens' ? (
-      <GoodsFields value={row.delta} onChange={(delta) => setDelta(i, delta)} expansions={expansions} />
-    ) : (
+  const editors = (row: NormalizedCommand, i: number) => {
+    if (row.action === 'tokens') {
+      return (
+        <GoodsFields value={row.delta} onChange={(delta) => setDelta(i, delta)} expansions={expansions} />
+      )
+    }
+    // The captor is not a descriptor field, so it gets the scoring sheet's own
+    // picker rather than `DescriptorFields` — the same shared body, for the
+    // same reason: the sheet and this card must offer identical controls.
+    if (row.action === 'ransom') {
+      return (
+        <RansomFields
+          payerId={row.playerIds[0] ?? ''}
+          captorId={row.captorId}
+          players={players}
+          onChange={(captorId) => setCaptor(i, captorId)}
+        />
+      )
+    }
+    return (
       <DescriptorFields
         value={row.desc}
         onChange={(desc) => setDesc(i, desc)}
@@ -136,12 +200,14 @@ export function VoiceConfirmModal({ proposal, players, expansions, endgame, onAp
         endgame={endgame}
       />
     )
+  }
 
   const hasZeroRow = rows.some(isZero)
   // Token rows move a counter and score nothing, so they contribute no points
-  // to the total on the Apply button.
-  const scoreRows = rows.filter((r) => r.action === 'score')
-  const total = scoreRows.reduce((n, r) => n + (r.action === 'score' ? r.amount : 0), 0)
+  // to the total on the Apply button. A ransom contributes the payer's side of
+  // the transfer, which is what the row itself shows.
+  const scoreRows = rows.filter((r) => rowScore(r) !== null)
+  const total = rows.reduce((n, r) => n + (rowScore(r) ?? 0), 0)
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim/60 p-3 sm:items-center">
@@ -168,7 +234,9 @@ export function VoiceConfirmModal({ proposal, players, expansions, endgame, onAp
             const open = openRow === i
             const summary = row.action === 'score'
               ? formatDescriptor(row.desc, lang)
-              : tokenSummary(row.delta, t)
+              : row.action === 'ransom'
+                ? t.ransomTo(nameOf(row.captorId))
+                : tokenSummary(row.delta, t)
             return (
               <li
                 key={i}
@@ -189,15 +257,8 @@ export function VoiceConfirmModal({ proposal, players, expansions, endgame, onAp
                       </span>
                     </span>
                   </button>
-                  {/* Tokens move a counter, so they show how many where a
-                      scoring row shows +N. Showing "+0" would be a lie. A
-                      manual entry's amount can go negative (down to -100), so
-                      the sign is conditional rather than a hard-coded "+" —
-                      same idiom as the score log in Scoreboard.tsx. */}
                   <span className="shrink-0 tabular-nums text-lg font-bold">
-                    {row.action === 'score'
-                      ? `${row.amount > 0 ? '+' : ''}${row.amount}`
-                      : `×${tokenEntries(row.delta).reduce((n, e) => n + e.count, 0)}`}
+                    {rowBadge(row)}
                   </span>
                   <button
                     type="button"
@@ -239,7 +300,14 @@ export function VoiceConfirmModal({ proposal, players, expansions, endgame, onAp
                       })}
                     </div>
                     {editors(row, i)}
-                    {zero && <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{t.voiceZeroRow}</p>}
+                    {/* A ransom is never "zero points" — it is flagged when it
+                        has nobody to pay but itself, so it needs its own line
+                        rather than one about an amount it does not have. */}
+                    {zero && (
+                      <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                        {row.action === 'ransom' ? t.ransomNoCaptor : t.voiceZeroRow}
+                      </p>
+                    )}
                   </div>
                 )}
               </li>

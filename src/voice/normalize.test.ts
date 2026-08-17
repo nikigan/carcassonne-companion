@@ -497,3 +497,62 @@ describe('normalizeCommands — a magnitude under another kind\'s name', () => {
     expect(rejected.map((r) => r.reason)).toEqual(['out-of-range'])
   })
 })
+
+/**
+ * The Tower's buy-back is the only command naming two players in DIFFERENT
+ * roles, so it is the only one where "which player goes where" can be wrong
+ * without the row looking wrong.
+ */
+describe('normalizeCommands — ransom', () => {
+  const tower = () => game({ expansions: { ...BASE_ONLY, tower: true } })
+
+  it('resolves both roles and emits a ransom command', () => {
+    const r = run([{ players: ['p1'], kind: 'ransom', captor: 'p2' }], tower())
+    expect(r.rejected).toEqual([])
+    expect(r.commands).toEqual([{ action: 'ransom', playerIds: ['a'], captorId: 'b' }])
+  })
+
+  // No `amount`: the price is a constant the reducer applies to both halves.
+  it('carries no amount of its own', () => {
+    const [cmd] = run([{ players: ['p1'], kind: 'ransom', captor: 'p2' }], tower()).commands
+    expect(cmd).not.toHaveProperty('amount')
+  })
+
+  it('rejects a captor ref that resolves to nobody', () => {
+    const { commands, rejected } = run(
+      [{ players: ['p1'], kind: 'ransom', captor: 'p9' }], tower())
+    expect(commands).toEqual([])
+    expect(rejected.map((x) => x.reason)).toEqual(['unknown-player'])
+  })
+
+  // Both names in `players` is the obvious misreading of «Никита выкупил мипла
+  // у Кристины» — it would charge them both and pay nobody. The schema caps
+  // `players` at one; this is the backstop for a decoder that ignores it.
+  it('rejects both players named as payers', () => {
+    const { commands, rejected } = run(
+      [{ players: ['p1', 'p2'], kind: 'ransom', captor: 'p2' }], tower())
+    expect(commands).toEqual([])
+    expect(rejected.map((x) => x.reason)).toEqual(['too-many-players'])
+  })
+
+  it('rejects a self-ransom', () => {
+    const { commands, rejected } = run(
+      [{ players: ['p1'], kind: 'ransom', captor: 'p1' }], tower())
+    expect(commands).toEqual([])
+    expect(rejected.map((x) => x.reason)).toEqual(['out-of-range'])
+  })
+
+  // A buy-back with nobody to pay is not a buy-back, and there is no sane
+  // opponent to invent — the same rule as an omitted magnitude.
+  it('rejects a ransom with no captor at all', () => {
+    const { commands, rejected } = run([{ players: ['p1'], kind: 'ransom' }], tower())
+    expect(commands).toEqual([])
+    expect(rejected.map((x) => x.reason)).toEqual(['missing-field'])
+  })
+
+  it('is absent entirely when The Tower is off', () => {
+    const { commands, rejected } = run([{ players: ['p1'], kind: 'ransom', captor: 'p2' }])
+    expect(commands).toEqual([])
+    expect(rejected.map((x) => x.reason)).toEqual(['bad-shape'])
+  })
+})

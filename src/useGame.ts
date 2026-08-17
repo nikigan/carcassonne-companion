@@ -78,6 +78,11 @@ export function useGame() {
   const scoreGoldIngots = useCallback(() =>
     dispatch({ type: 'scoreGoldIngots', id: uid(), timestamp: Date.now() }), [dispatch])
 
+  /** The Tower: `payerId` buys a captured follower back from `captorId`. The
+   *  reducer refuses the pair it cannot honour (same player, under 3 points). */
+  const ransom = useCallback((payerId: string, captorId: string) =>
+    dispatch({ type: 'ransom', id: uid(), payerId, captorId, timestamp: Date.now() }), [dispatch])
+
   const cancelEntry = useCallback((entryId: string, cancelled: boolean) =>
     dispatch({ type: 'setEntryCancelled', entryId, cancelled }), [dispatch])
 
@@ -123,7 +128,7 @@ export function useGame() {
     joinRoom: room.joinRoom,
     leaveRoom: room.leaveRoom,
     addPlayer, updatePlayer, removePlayer, startGame, editPlayers,
-    setExpansion, setEndgame, addScore, recordTokens, scoreTradeGoods, scoreGoldIngots,
+    setExpansion, setEndgame, addScore, recordTokens, scoreTradeGoods, scoreGoldIngots, ransom,
     cancelEntry, copyEntry, resetScores, newGame,
     earnMessage, dismissMessage, resolveMessages,
     // Clubs

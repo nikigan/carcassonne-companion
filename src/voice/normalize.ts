@@ -10,6 +10,13 @@ export type NormalizedCommand =
   | { action: 'score'; playerIds: string[]; desc: ScoreDescriptor; amount: number }
   /** No `amount` — tokens move a counter, they do not score. */
   | { action: 'tokens'; playerIds: string[]; delta: TokenDelta }
+  /**
+   * The Tower's buy-back. `playerIds` is the single payer; `captorId` is the
+   * player being paid. No `amount` either: the price is a constant, and the
+   * reducer prices both halves from it — a number carried here would be a
+   * second place for it to disagree.
+   */
+  | { action: 'ransom'; playerIds: string[]; captorId: string }
 
 export type RejectReason =
   | 'unknown-player'  // a players[] ref that does not resolve to a real player
@@ -150,6 +157,13 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
       } else if (f.type === 'bool') {
         if (typeof v !== 'boolean') { badReason = 'out-of-range'; break }
         values[f.key] = v
+      } else if (f.type === 'player') {
+        // Resolved to a real player id here, not left as a ref: everything
+        // downstream of this function speaks in ids, and a ref that resolves to
+        // nobody is the same failure as a name nobody recognises.
+        const id = typeof v === 'string' ? refs.get(v) : undefined
+        if (!id) { badReason = 'unknown-player'; break }
+        values[f.key] = id
       } else {
         if (!f.options.some((o) => o.value === v)) { badReason = 'out-of-range'; break }
         values[f.key] = v as string | number
@@ -185,6 +199,19 @@ export function normalizeCommands(raw: unknown, state: GameState): NormalizeResu
     // never produce `{ mode: 'barn', pig: true }`. Left standing, that pairing
     // would print a 🐷 in the log on a score that does not include it.
     if (kind === 'field' && values.mode === 'barn') values.pig = false
+
+    if (VOICE_KINDS[kind].effect === 'ransom') {
+      const captorId = values.captor
+      if (typeof captorId !== 'string') { reject('missing-field'); continue }
+      // Nobody buys a follower back from themselves. The schema cannot express
+      // "any ref except the one in `players`", so this is the one place it can
+      // be caught — and left standing it would be a command that moves three
+      // points from a player to themselves, which the reducer refuses anyway
+      // and which would sit on the confirmation card looking applicable.
+      if (playerIds.includes(captorId)) { reject('out-of-range'); continue }
+      out.commands.push({ action: 'ransom', playerIds, captorId })
+      continue
+    }
 
     if (VOICE_KINDS[kind].effect === 'token') {
       const good = values.token

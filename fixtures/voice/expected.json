@@ -252,5 +252,23 @@
       { "players": ["p2"], "kind": "field", "cities": 10, "pig": true },
       { "players": ["p1"], "kind": "field", "cities": 10 }
     ]
+  },
+  {
+    "clip": "ru-15",
+    "lang": "ru",
+    "guards": "Two players in OPPOSITE roles — the only command shape where that happens. Every other multi-player rule in the prompt is about people scoring the same thing, so the obvious wrong answer is both names in `players`, which would charge them both and pay nobody. «у Кристины» is the only marker of who is being paid, and it is a preposition rather than a term any table lists.",
+    "said": "Никита выкупил своего мипла у Кристины",
+    "context": {
+      "lang": "ru",
+      "endgame": false,
+      "players": [
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
+      ],
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor", "tower"]
+    },
+    "expect": [
+      { "players": ["p2"], "kind": "ransom", "captor": "p1" }
+    ]
   }
 ]

@@ -160,9 +160,25 @@ like a monastery); Abbey & Mayor (🏛️ abbey — scores like a monastery; �
 Field form's scoring **mode** — farmer / barn / linked — where the barn owner
 scores a flat 4/completed-city and a farmer whose field is *joined to* a barn
 scores a reduced 1/city (2 with a pig); the pig applies to farmer modes only,
-never the barn). Gardens and abbeys reuse `scoreCloister`; the field modes are a
-`FieldMode` on `scoreField`. The Mayor and Wagon are intentionally omitted — they
-change city majority / figure movement, never point totals.
+never the barn); The Tower (🗼 the **ransom** — buying a captured follower back
+for a flat `RANSOM_COST` of 3 paid to whoever holds it; towers themselves score
+nothing and a mutual prisoner exchange is free, so the buy-back is the whole of
+this expansion's scoring). Gardens and abbeys reuse `scoreCloister`; the field
+modes are a `FieldMode` on `scoreField`. The Mayor and Wagon are intentionally
+omitted — they change city majority / figure movement, never point totals.
+
+**The ransom is the one scoring action that moves points BETWEEN two players**,
+which is why it does not go through `addScore`. Its own reducer action
+(`ransom`, taking `payerId`/`captorId`) writes a linked PAIR of entries —
+`{ kind: 'ransom'; role: 'paid' }` at −3 and `role: 'received'` at +3 — sharing
+a `ScoreEntry.groupId`, and `setEntryCancelled` flips a whole group at once so
+half a transfer can never be cancelled and leave 3 points minted from nothing.
+`copyEntry` refuses a ransom row for the same reason it refuses a payout. The
+descriptor deliberately holds no player id (`formatDescriptor(desc, lang)` could
+not render one); the counterpart lives on the action. The rulebook's floor —
+"If you do not have at least 3 points, you may not buy back a meeple" — is
+enforced in the reducer as well as the sheet, and a buy-back is a turn action,
+so its 🗼 tile is hidden in endgame exactly as The Messages' is.
 
 ## Deployment
 
@@ -371,7 +387,7 @@ branch — the bench's default base is the deployed production Worker, where
 `/api/voice` does not exist.
 
 **Bench fixtures:** `fixtures/voice/expected.json` is the answer key —
-fourteen Russian utterances, one per regression this feature has actually hit,
+fifteen Russian utterances, one per regression this feature has actually hit,
 each carrying a `guards` line printed beside a MISS. `src/voice/fixtures.test.ts`
 validates every row against the real `normalizeCommands` on each `test:run`, so
 a typo in the key fails there rather than deep into a paid run. Recordings live

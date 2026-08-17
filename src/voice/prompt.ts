@@ -27,6 +27,10 @@ function describeField(f: VoiceField): string {
   // renders as the unreadable "integer -100-100".
   if (f.type === 'int') return `${f.key} (integer ${f.min} to ${f.max}${req})`
   if (f.type === 'bool') return `${f.key} (true or false${req})`
+  // Spelled out as "one of the player refs" rather than listed again: the
+  // roster is already at the top of the prompt, and repeating it beside a
+  // field invites the model to read the two lists as different sets.
+  if (f.type === 'player') return `${f.key} (one of the player refs above${req})`
   return `${f.key} (${f.options.map((o) => JSON.stringify(o.value)).join(' | ')}${req})`
 }
 
@@ -61,6 +65,7 @@ export const KIND_HINTS: Record<VoiceKind, string> = {
   // the kind from its description, and a second reads as a new clause.
   ringmaster: 'the ringmaster figure, the circus performer who runs the show, standing on his own tile',
   fairy: 'the fairy figure standing next to a follower',
+  ransom: 'buying a follower captured by a tower back from the player holding it, for a fixed price',
   manual: 'a plain number of points, when the speaker names no feature at all',
   token: 'trade goods or gold ingots handed over to be counted, moving a counter rather than scoring',
 }
@@ -103,6 +108,13 @@ export const FIELD_HINTS: Record<string, string> = {
   'ringmaster.tiles': "circus and acrobat tiles on or next to the ringmaster's own tile",
   'fairy.bonus': '1 at the start of the turn the fairy shares with a follower, '
     + '3 when a feature scores with that follower on the fairy tile',
+  // The two players are NOT interchangeable here, and the sentence has to say
+  // which is which: `players` pays, `captor` is paid. Everywhere else in this
+  // prompt a second player means a second scorer, so the contrast is stated
+  // rather than left to be inferred from the field name.
+  'ransom.captor': 'the OTHER player — the one holding the captured follower, who receives the '
+    + 'payment; the player in `players` is the one paying to get their follower back. '
+    + 'A preposition usually marks this player: "у Кристины", "from Kristina"',
   'manual.amount': 'points to add, or negative to subtract',
   'token.token': 'which good was collected',
   'token.count': 'how many of that good',
@@ -264,6 +276,32 @@ function perPlayerRule(ctx: VoiceContext): string[] {
 }
 
 /**
+ * Fields naming a SECOND player who is not a second scorer.
+ *
+ * Every other multi-player rule in this prompt is about people scoring the
+ * same thing, so `players` has always meant "everyone this command is for". A
+ * ransom breaks that: the two players it names are on opposite sides of one
+ * transfer, and the obvious wrong reading — both names in `players` — would
+ * charge them both and pay nobody. The schema pins the arity (`maxItems: 1`)
+ * but cannot say which player belongs in which slot; that part is prose.
+ *
+ * Generated from the field type, so a future kind with a second role gets the
+ * sentence without anyone remembering to write it.
+ */
+function rolePlayerRule(ctx: VoiceContext): string[] {
+  const roles = activeKinds(ctx.expansions).flatMap((kind) =>
+    activeFields(kind, ctx.expansions)
+      .filter((f) => f.type === 'player')
+      .map((f) => `${kind}.${f.key}`))
+  if (roles.length === 0) return []
+  return [
+    `- ${roles.join(', ')} names the OTHER player, who is not scoring the same thing — the two `
+    + `are opposite sides of one transfer. Never list both in \`players\`: \`players\` holds only `
+    + `the player the command is for, and the other one goes in that field.`,
+  ]
+}
+
+/**
  * The system prompt. It carries what the schema cannot express: who the
  * players are, which fields belong to which kind, how to read the endgame
  * default, and the arity rules. Which kinds exist and which players may be
@@ -341,6 +379,7 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     '  players tie for. Otherwise it is one command per player.',
     ...perPlayerRule(ctx),
     ...singlePlayerRule(ctx),
+    ...rolePlayerRule(ctx),
     '- A command carries one token type only. "grain and cloth" is two commands.',
     ctx.endgame
       ? '- This is scoring at the end of the game: assume a feature is NOT completed unless the speaker says it is.'
