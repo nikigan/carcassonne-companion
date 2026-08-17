@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { ColorKey } from './colors'
 import type { ExpansionId } from './expansions'
+import type { PieceId } from './meepleSet'
 import {
   ANIMAL_EMOJI,
   BARN_EMOJI,
@@ -176,6 +177,18 @@ export interface Strings {
   expansionsHint: string
   expansionNames: Record<ExpansionId, string>
   expansionDescriptions: Record<ExpansionId, string>
+
+  // The meeple set: which physical pieces the chosen expansions call for.
+  // Piece names take the count because Russian declines the noun with it.
+  meepleSetMenu: string
+  meepleSetTitle: string
+  meepleSetHint: (players: number) => string
+  meepleSetPerPlayer: string
+  meepleSetOnTable: string
+  meepleSetInBox: string
+  meepleSetInBoxHint: string
+  meepleSetNeutral: string
+  pieceNames: Record<PieceId, (n: number) => string>
 
   scoreBtn: string
   subtractAria: (name: string) => string
@@ -493,6 +506,44 @@ export const en: Strings = {
     abbot: 'Gardens, scored like a monastery.',
     abbeyMayor: 'Abbey tiles and barns.',
     tower: 'Buying a captured meeple back for 3 points.',
+  },
+
+  meepleSetMenu: 'Meeple set',
+  meepleSetTitle: 'Meeple set',
+  meepleSetHint: (players) =>
+    `What to take out of the box for ${players} ${pluralEn(players, 'player', 'players')}.`,
+  meepleSetPerPlayer: 'Each player takes',
+  meepleSetOnTable: 'On the table',
+  meepleSetInBox: 'Leave in the box',
+  meepleSetInBoxHint:
+    'These only ever stand on the scoreboard — this app is the scoreboard, so they would just get played by mistake.',
+  meepleSetNeutral: 'neutral colour, same for everyone',
+  pieceNames: {
+    meeple: (n) => pluralEn(n, 'follower', 'followers'),
+    abbot: (n) => pluralEn(n, 'abbot', 'abbots'),
+    largeMeeple: (n) => pluralEn(n, 'large follower', 'large followers'),
+    builder: (n) => pluralEn(n, 'builder', 'builders'),
+    pig: (n) => pluralEn(n, 'pig', 'pigs'),
+    mayor: (n) => pluralEn(n, 'mayor', 'mayors'),
+    wagon: (n) => pluralEn(n, 'wagon', 'wagons'),
+    barn: (n) => pluralEn(n, 'barn', 'barns'),
+    abbeyTile: (n) => pluralEn(n, 'abbey tile', 'abbey tiles'),
+    ringmaster: (n) => pluralEn(n, 'ringmaster', 'ringmasters'),
+    messenger: (n) => pluralEn(n, 'messenger', 'messengers'),
+    bridge: (n) => pluralEn(n, 'bridge', 'bridges'),
+    castle: (n) => pluralEn(n, 'castle', 'castles'),
+    towerFloor: (n) => pluralEn(n, 'tower floor', 'tower floors'),
+    dragon: () => 'dragon',
+    fairy: () => 'fairy',
+    mage: () => 'mage',
+    witch: () => 'witch',
+    bigTop: () => 'big top',
+    animals: (n) => pluralEn(n, 'animal token', 'animal tokens'),
+    gold: (n) => pluralEn(n, 'gold ingot', 'gold ingots'),
+    wine: (n) => pluralEn(n, 'wine token', 'wine tokens'),
+    grain: (n) => pluralEn(n, 'grain token', 'grain tokens'),
+    cloth: (n) => pluralEn(n, 'cloth token', 'cloth tokens'),
+    messageTile: (n) => pluralEn(n, 'message tile', 'message tiles'),
   },
 
   scoreBtn: 'Score',
@@ -819,6 +870,50 @@ export const ru: Strings = {
     abbot: 'Сады, считаются как монастырь.',
     abbeyMayor: 'Тайлы аббатств и амбары.',
     tower: 'Выкуп захваченного мипла за 3 очка.',
+  },
+
+  meepleSetMenu: 'Набор миплов',
+  meepleSetTitle: 'Набор миплов',
+  meepleSetHint: (players) =>
+    `Что достать из коробки на ${players} ${pluralRu(players, ['игрока', 'игроков', 'игроков'])}.`,
+  meepleSetPerPlayer: 'Каждый игрок берёт',
+  meepleSetOnTable: 'На стол',
+  meepleSetInBox: 'Оставить в коробке',
+  meepleSetInBoxHint:
+    'Они стоят только на дорожке очков — её заменяет приложение, так что иначе их случайно выставят на поле.',
+  meepleSetNeutral: 'нейтральный цвет, общий для всех',
+  pieceNames: {
+    meeple: (n) => pluralRu(n, ['мипл', 'мипла', 'миплов']),
+    abbot: (n) => pluralRu(n, ['аббат', 'аббата', 'аббатов']),
+    largeMeeple: (n) =>
+      pluralRu(n, ['большой мипл', 'больших мипла', 'больших миплов']),
+    builder: (n) => pluralRu(n, ['строитель', 'строителя', 'строителей']),
+    pig: (n) => pluralRu(n, ['свинья', 'свиньи', 'свиней']),
+    mayor: (n) => pluralRu(n, ['мэр', 'мэра', 'мэров']),
+    wagon: (n) => pluralRu(n, ['повозка', 'повозки', 'повозок']),
+    barn: (n) => pluralRu(n, ['амбар', 'амбара', 'амбаров']),
+    abbeyTile: (n) =>
+      pluralRu(n, ['тайл аббатства', 'тайла аббатства', 'тайлов аббатства']),
+    ringmaster: (n) =>
+      pluralRu(n, ['директор цирка', 'директора цирка', 'директоров цирка']),
+    messenger: (n) => pluralRu(n, ['гонец', 'гонца', 'гонцов']),
+    bridge: (n) => pluralRu(n, ['мост', 'моста', 'мостов']),
+    castle: (n) => pluralRu(n, ['замок', 'замка', 'замков']),
+    towerFloor: (n) =>
+      pluralRu(n, ['этаж башни', 'этажа башни', 'этажей башни']),
+    dragon: () => 'дракон',
+    fairy: () => 'фея',
+    mage: () => 'маг',
+    witch: () => 'ведьма',
+    bigTop: () => 'шатёр',
+    animals: (n) =>
+      pluralRu(n, ['жетон животного', 'жетона животных', 'жетонов животных']),
+    gold: (n) => pluralRu(n, ['слиток золота', 'слитка золота', 'слитков золота']),
+    wine: (n) => pluralRu(n, ['жетон вина', 'жетона вина', 'жетонов вина']),
+    grain: (n) => pluralRu(n, ['жетон зерна', 'жетона зерна', 'жетонов зерна']),
+    cloth: (n) => pluralRu(n, ['жетон ткани', 'жетона ткани', 'жетонов ткани']),
+    messageTile: (n) =>
+      pluralRu(n, ['тайл послания', 'тайла послания', 'тайлов послания']),
   },
 
   scoreBtn: 'Счёт',

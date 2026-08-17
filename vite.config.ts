@@ -55,7 +55,9 @@ export default defineConfig({
         handle_links: 'preferred',
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // webp covers public/pieces/* — the meeple-set card is a setup
+        // reference, so it has to render with the rest of solo play offline.
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,webmanifest}'],
         // SPA deep links resolve to index.html, EXCEPT the multiplayer API/WS route.
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//],

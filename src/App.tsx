@@ -16,6 +16,7 @@ import { useTheme, type ThemeChoice } from './theme'
 import { PlayerSetup } from './components/PlayerSetup'
 import { Scoreboard } from './components/Scoreboard'
 import { ExpansionPicker } from './components/ExpansionPicker'
+import { MeepleSetModal } from './components/MeepleSetModal'
 import { RoomPanel } from './components/RoomPanel'
 import { ClubModal } from './components/ClubModal'
 import { ResultsModal } from './components/ResultsModal'
@@ -50,6 +51,7 @@ export default function App() {
   })
   const [menuOpen, setMenuOpen] = useState(false)
   const [expansionsOpen, setExpansionsOpen] = useState(false)
+  const [meepleSetOpen, setMeepleSetOpen] = useState(false)
   const [roomPanelOpen, setRoomPanelOpen] = useState(false)
   const [clubOpen, setClubOpen] = useState(false)
   const isOwner = !room || room.isHost
@@ -295,6 +297,16 @@ export default function App() {
                       <div className="border-t border-line/10" />
                     </>
                   )}
+                  {/* Outside the `started` block on purpose: handing out the
+                      right pieces is a setup job, so it has to be reachable
+                      before the game starts as well as during it. */}
+                  <MenuItem
+                    label={`${t.meepleSetMenu} 🪆`}
+                    onClick={() => {
+                      setMeepleSetOpen(true)
+                      setMenuOpen(false)
+                    }}
+                  />
                   <MenuItem
                     label={t.clubMenu}
                     onClick={() => {
@@ -369,6 +381,14 @@ export default function App() {
             />
           </div>
         </div>
+      )}
+
+      {meepleSetOpen && (
+        <MeepleSetModal
+          expansions={state.expansions}
+          players={state.players.length}
+          onClose={() => setMeepleSetOpen(false)}
+        />
       )}
 
       {roomPanelOpen && room && (

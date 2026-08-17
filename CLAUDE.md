@@ -439,6 +439,32 @@ leaks a `<think>` block past `response_format`.
 Design spec: `docs/superpowers/specs/2026-08-10-voice-assistant-design.md`.
 Architecture notes: [`docs/voice.md`](docs/voice.md).
 
+## Meeple set card
+
+A setup reference reached from the header menu (`🪆`), rendered **before and
+during** a game: given the switched-on expansions, which physical pieces each
+player takes. Pure `src/meepleSet.ts` (`computeMeepleSet(config, players)` →
+`perPlayer` / `inTheBox` / `onTheTable`, Vitest-covered) feeds the
+presentational `src/components/MeepleSetModal.tsx`; `t.pieceNames` is a
+`Record<PieceId, (n: number) => string>` because Russian declines the noun with
+the count.
+
+Its reason for existing is the `inTheBox` list: this app **is** the scoreboard,
+so the scoreboard-only figures are surplus — the base game's 8th follower, and
+also **the messenger**, since The Messages puts one of those on space 0 per
+player too (`messageTrigger.ts` already simulates both). The card names them
+instead of silently subtracting, or they get played onto the map by mistake.
+
+Adding an expansion to `EXPANSIONS` does **not** automatically list its pieces —
+add its rows to `PIECES` in `meepleSet.ts` (source, per-player vs shared, and a
+count that may be a `(players) => number` for the ones the rules scale, like
+bridges and tower floors) plus their `t.pieceNames` entries and a
+`public/pieces/<id>.webp`. `PieceId` is exhaustive over `pieceNames`, so a piece
+without a name is a build failure; a piece without an **image** is not, so check
+the card renders. Artwork is `public/pieces/*.webp` (25 WikiCarpedia figure
+renders, ~134 KB); `webp` **must stay in** `vite.config.ts`'s Workbox
+`globPatterns` or the card breaks offline. Notes: [`docs/meeple-set.md`](docs/meeple-set.md).
+
 ## PWA
 
 Installable + offline-capable via **`vite-plugin-pwa`** (Workbox `generateSW`,
