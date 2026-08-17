@@ -348,6 +348,8 @@ export function Scoreboard({
         )}
       </div>
 
+      {/* `onRansom` reads backwards until you see the sheet: it is opened on the
+          player COLLECTING the ransom, so the id it hands back is the payer's. */}
       {active && (
         <ScoreModal
           player={active}
@@ -359,7 +361,7 @@ export function Scoreboard({
           onClose={() => setActiveId(null)}
           onScore={(amount, desc) => onScore(active.id, amount, desc)}
           onRecordTokens={(delta) => onRecordTokens(active.id, delta)}
-          onRansom={(captorId) => onRansom(active.id, captorId)}
+          onRansom={(payerId) => onRansom(payerId, active.id)}
         />
       )}
 

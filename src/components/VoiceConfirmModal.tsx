@@ -182,11 +182,17 @@ export function VoiceConfirmModal({ proposal, players, expansions, endgame, onAp
     // The captor is not a descriptor field, so it gets the scoring sheet's own
     // picker rather than `DescriptorFields` — the same shared body, for the
     // same reason: the sheet and this card must offer identical controls.
+    //
+    // The role picked here is the opposite of the sheet's, and deliberately: a
+    // spoken ransom names the payer as its subject («Никита выкупил мипла у
+    // Кристины»), so the row is about the payer and what is left to choose is
+    // who is being paid. Same control, same set of reachable transfers.
     if (row.action === 'ransom') {
       return (
         <RansomFields
-          payerId={row.playerIds[0] ?? ''}
-          captorId={row.captorId}
+          label={t.ransomPaidToLabel}
+          selfId={row.playerIds[0] ?? ''}
+          value={row.captorId}
           players={players}
           onChange={(captorId) => setCaptor(i, captorId)}
         />

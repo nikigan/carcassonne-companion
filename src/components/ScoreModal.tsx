@@ -39,9 +39,10 @@ interface Props {
   onClose: () => void
   onScore: (amount: number, desc: ScoreDescriptor) => void
   onRecordTokens: (delta: TokenDelta) => void
-  /** The Tower: this player buys a follower back from `captorId`. Its own
-   *  action rather than an `onScore`, because it moves two players' scores. */
-  onRansom: (captorId: string) => void
+  /** The Tower: `payerId` buys a follower back from THIS player, who collects
+   *  the three points. Its own action rather than an `onScore`, because it
+   *  moves two players' scores. */
+  onRansom: (payerId: string) => void
 }
 
 type Tab = 'preset' | 'goods' | 'manual' | 'recent'
@@ -133,8 +134,8 @@ export function ScoreModal({
             initialFeature={initialFeature}
             player={player}
             players={players}
-            onRansom={(captorId) => {
-              onRansom(captorId)
+            onRansom={(payerId) => {
+              onRansom(payerId)
               onClose()
             }}
           />
@@ -176,7 +177,7 @@ function PresetForms({
   initialFeature?: FeatureType
   player: Player
   players: Player[]
-  onRansom: (captorId: string) => void
+  onRansom: (payerId: string) => void
 }) {
   const { t } = useI18n()
   const [feature, setFeature] = useState<FeatureType>(initialFeature ?? 'road')
@@ -420,13 +421,21 @@ function FairyForm({ onApply, endgame }: { onApply: ApplyFn; endgame: boolean })
 }
 
 /**
- * The Tower's buy-back. Not a `FeatureForm`: it produces no descriptor to
- * price, it moves two players' scores, and the rulebook refuses it below the
- * price — so it carries its own submit rather than an Apply bar.
+ * The Tower's buy-back, entered from the RECEIVING side.
  *
- * The three points leave this player, so the button is red, like the manual
- * sheet's − side. The reducer refuses an unaffordable buy-back too; disabling
- * it here is what makes the refusal legible instead of silent.
+ * Everywhere else in this sheet, opening a player means giving that player
+ * points, and a ransom is no exception here: the sheet's player is the captor
+ * collecting the three points, and the picker chooses who is buying a follower
+ * back from them. (A spoken command comes the other way round — it names the
+ * payer as its subject — which is why `RansomFields` takes the role it is
+ * picking as a parameter.)
+ *
+ * Not a `FeatureForm`: it produces no descriptor to price and it moves two
+ * players' scores, so it carries its own submit rather than an Apply bar.
+ *
+ * The rulebook's floor applies to the PAYER, so it is checked against the
+ * picked player rather than this one. The reducer refuses an unaffordable
+ * buy-back too; refusing it here is what makes that legible instead of silent.
  */
 function RansomForm({
   player,
@@ -435,29 +444,30 @@ function RansomForm({
 }: {
   player: Player
   players: Player[]
-  onRansom: (captorId: string) => void
+  onRansom: (payerId: string) => void
 }) {
   const { t } = useI18n()
-  const [captorId, setCaptorId] = useState<string | null>(null)
-  const captor = players.find((p) => p.id === captorId && p.id !== player.id)
-  const affordable = player.score >= RANSOM_COST
+  const [payerId, setPayerId] = useState<string | null>(null)
+  const payer = players.find((p) => p.id === payerId && p.id !== player.id)
+  const affordable = !payer || payer.score >= RANSOM_COST
 
   return (
     <div>
       <RansomFields
-        payerId={player.id}
-        captorId={captorId}
+        label={t.ransomPaidByLabel}
+        selfId={player.id}
+        value={payerId}
         players={players}
-        onChange={setCaptorId}
+        onChange={setPayerId}
       />
       <p className="mt-1 text-xs text-fg/40">{t.ransomHint}</p>
       {affordable ? (
         <button
-          disabled={!captor}
-          onClick={() => captor && onRansom(captor.id)}
-          className="mt-4 w-full rounded-xl bg-red-500/80 py-3 text-lg font-bold text-white transition enabled:hover:bg-red-500 enabled:active:scale-[0.98] disabled:opacity-40"
+          disabled={!payer}
+          onClick={() => payer && onRansom(payer.id)}
+          className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-lg font-bold text-white transition enabled:hover:bg-emerald-400 enabled:active:scale-[0.98] disabled:opacity-40"
         >
-          {captor ? t.payRansom(RANSOM_COST, captor.name) : t.ransomNoCaptor}
+          {payer ? t.takeRansom(RANSOM_COST, payer.name) : t.ransomNoPayer}
         </button>
       ) : (
         <p className="mt-4 rounded-xl bg-overlay/5 py-3 text-center text-sm text-amber-600 dark:text-amber-400">

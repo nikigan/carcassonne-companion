@@ -52,14 +52,29 @@ scope.
 - [x] Docs: CLAUDE.md, docs/voice.md, fixtures/voice/README.md
 - [x] `npm run build` + `npm run test:run` green (394 tests)
 
+## The sheet is opened on the RECEIVER (post-review change)
+
+First cut had the sheet's player paying, which fights the app's own idiom:
+opening a player's sheet means giving that player points. Flipped — the sheet
+is now opened on the captor collecting the ransom and picks the payer ("Paid
+by" / «Кто платит», green submit reading "Receive 3 from X"), and the
+affordability floor is checked against the *picked* player.
+
+Voice keeps the other orientation, because a spoken command names the payer as
+its subject («Никита выкупил мипла у Кристины»), so the card picks the captor.
+`RansomFields` became role-neutral (`label` + `selfId` + `value`) to serve both;
+the reducer, the action and the log are unchanged, since the domain has one
+direction and only the entry point differs.
+
 ## Verified in a browser
 
 Driven against `npm run dev` with a seeded three-player game: the 🗼 tile
 appears only with The Tower on and outside endgame; the picker excludes the
-payer; paying moves 3 points both ways and re-sorts the leaderboard; the log
-shows «Выкуп пленника» −3 and «Выкуп получен» +3 and re-localizes live;
-cancelling *either* half strikes out both and restores both scores; a player
-under 3 points gets the refusal line instead of the pay button.
+sheet's own player; collecting moves 3 points both ways and re-sorts the
+leaderboard; the log shows «Выкуп пленника» −3 on the payer and «Выкуп
+получен» +3 on the receiver and re-localizes live; cancelling *either* half
+strikes out both and restores both scores; picking a payer under 3 points
+replaces the submit with the refusal line.
 
 ## Not verified
 

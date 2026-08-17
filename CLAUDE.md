@@ -180,6 +180,17 @@ not render one); the counterpart lives on the action. The rulebook's floor —
 enforced in the reducer as well as the sheet, and a buy-back is a turn action,
 so its 🗼 tile is hidden in endgame exactly as The Messages' is.
 
+**The two scoring surfaces enter that transfer from opposite ends, on purpose.**
+Opening a player's sheet means giving that player points everywhere else in the
+app, so the sheet is opened on the player COLLECTING the ransom and picks the
+payer ("Paid by" / «Кто платит»); the affordability floor is therefore checked
+against the *picked* player, not the sheet's. A spoken command names the payer
+as its subject («Никита выкупил мипла у Кристины»), so the voice row is about
+the payer and the card picks the captor ("Paid to" / «Кому платим»). Both reach
+the same `ransom(payerId, captorId)` action and the same set of ordered pairs,
+which is why `RansomFields` takes the role it is picking as a parameter rather
+than hard-coding one.
+
 ## Deployment
 
 Deployed to **Cloudflare Workers (Static Assets)**. Live at

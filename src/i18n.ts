@@ -154,13 +154,20 @@ export interface Strings {
 
   // The Tower
   ransomHint: string
-  /** Label over the picker choosing who the ransom is paid TO. */
-  ransomCaptorLabel: string
-  /** Shown instead of the Apply bar when the player cannot afford a buy-back. */
+  /** The scoring sheet picks the PAYER: it is opened on the player collecting
+   *  the ransom, as every other form on that sheet is opened on the player
+   *  being given points. */
+  ransomPaidByLabel: string
+  /** The voice card picks the CAPTOR: a spoken ransom names the payer as its
+   *  subject, so the row is already about them. */
+  ransomPaidToLabel: string
+  /** Shown instead of the submit when the payer cannot afford a buy-back. */
   ransomNeedsPoints: (cost: number) => string
-  payRansom: (cost: number, name: string) => string
+  takeRansom: (cost: number, name: string) => string
   /** A ransom's one-line summary on the voice confirmation card. */
   ransomTo: (name: string) => string
+  /** Sheet: no payer picked yet. */
+  ransomNoPayer: string
   /** Voice card: a ransom row with nobody to pay yet. */
   ransomNoCaptor: string
 
@@ -447,14 +454,16 @@ export const en: Strings = {
     '+1 when the fairy starts your turn beside your meeple; +3 when a feature scores with the fairy.',
 
   ransomHint:
-    'Buy one captured meeple back: pay 3 points to the player holding it. An exchange of prisoners is free.',
-  ransomCaptorLabel: 'Paid to',
+    'A captured meeple is bought back for 3 points, paid to the player holding it. An exchange of prisoners is free.',
+  ransomPaidByLabel: 'Paid by',
+  ransomPaidToLabel: 'Paid to',
   ransomNeedsPoints: (cost) => `Needs at least ${cost} ${pluralEn(cost, 'point', 'points')} to buy back.`,
-  payRansom: (cost, name) => `Pay ${cost} to ${name}`,
+  takeRansom: (cost, name) => `Receive ${cost} from ${name}`,
   // An arrow rather than "paid to <name>": the row below already names the
   // payer, so the two lines read as "Никита — ransom → Кристина", and the
   // arrow form needs no grammatical case in either language.
   ransomTo: (name) => `${FEATURE_EMOJI.ransom} Ransom → ${name}`,
+  ransomNoPayer: 'Pick who is buying a meeple back.',
   ransomNoCaptor: 'Pick who is being paid.',
 
   expansionsTitle: 'Expansions',
@@ -773,12 +782,14 @@ export const ru: Strings = {
 
   ransomHint:
     'Выкуп одного пленника: 3 очка тому, кто его захватил. Обмен пленниками бесплатен.',
-  ransomCaptorLabel: 'Кому платим',
+  ransomPaidByLabel: 'Кто платит',
+  ransomPaidToLabel: 'Кому платим',
   ransomNeedsPoints: (cost) =>
     `Для выкупа нужно минимум ${cost} ${pluralRu(cost, ['очко', 'очка', 'очков'])}.`,
-  payRansom: (cost, name) =>
-    `Заплатить ${cost} ${pluralRu(cost, ['очко', 'очка', 'очков'])}: ${name}`,
+  takeRansom: (cost, name) =>
+    `Получить ${cost} ${pluralRu(cost, ['очко', 'очка', 'очков'])}: ${name}`,
   ransomTo: (name) => `${FEATURE_EMOJI.ransom} Выкуп → ${name}`,
+  ransomNoPayer: 'Выберите, кто выкупает мипла.',
   ransomNoCaptor: 'Выберите, кому платить.',
 
   expansionsTitle: 'Дополнения',

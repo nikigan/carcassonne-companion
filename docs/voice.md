@@ -464,6 +464,16 @@ why the card edits it with `RansomFields` rather than through
 `DescriptorFields`, and why that body is shared with the scoring sheet like
 every other one.
 
+**The card and the sheet pick opposite ends of that transfer, and the shared
+control is parameterised rather than picked for them.** A spoken ransom names
+the payer as its subject, so the row is about the payer and what is left to
+choose is the captor. The scoring sheet cannot follow that: opening a player's
+sheet means giving that player points everywhere else in the app, so it is
+opened on the captor and picks the payer instead. `RansomFields` therefore takes
+the label and the player to exclude as props. The parity rule is untouched —
+both surfaces reach the same `ransom(payerId, captorId)` action over the same
+set of ordered pairs, so neither can express a transfer the other cannot.
+
 Fixture **ru-15** guards the whole shape.
 
 ### The pig never rides the barn

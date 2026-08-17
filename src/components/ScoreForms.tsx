@@ -358,31 +358,38 @@ export function FairyFields({ value, onChange, endgame }: FieldsProps<'fairy'>) 
 }
 
 /**
- * The Tower's buy-back: who the three points go to.
+ * The Tower's buy-back: the OTHER end of the transfer.
  *
  * Not a `DescriptorFields` case, because what is being edited is not in the
  * descriptor. A ransom's descriptor carries only which SIDE of the transfer a
  * log row is; the counterpart is a second player, and a player id has no place
  * in a descriptor that `formatDescriptor(desc, lang)` must render on its own.
  *
- * It is still shared between the two scoring surfaces for the usual reason: the
- * sheet and the voice card must offer the same control, or voice could produce
- * a transfer the sheet cannot.
+ * Deliberately role-NEUTRAL, because the two scoring surfaces enter the same
+ * transfer from opposite ends. The sheet is opened on the player who RECEIVES
+ * (that is what opening a player's sheet means everywhere else in this app), so
+ * it picks the payer. A spoken command names the payer as its subject («Никита
+ * выкупил мипла у Кристины»), so the voice card picks the captor. Same control,
+ * same reachable set of ordered pairs — only the label and which player is held
+ * fixed differ, so both are passed in.
  */
 export function RansomFields({
-  payerId,
-  captorId,
+  label,
+  selfId,
+  value,
   players,
   onChange,
 }: {
-  /** The player buying their follower back — excluded from the picker. */
-  payerId: string
-  captorId: string | null
+  /** Names the role being picked — the caller knows which end it is holding. */
+  label: string
+  /** The player this surface is already about; excluded from the picker. */
+  selfId: string
+  value: string | null
   players: Player[]
-  onChange: (captorId: string) => void
+  onChange: (id: string) => void
 }) {
   const { t } = useI18n()
-  const others = players.filter((p) => p.id !== payerId)
+  const others = players.filter((p) => p.id !== selfId)
   if (others.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-line/10 p-4 text-center text-sm text-fg/40">
@@ -390,14 +397,7 @@ export function RansomFields({
       </p>
     )
   }
-  return (
-    <PlayerPicker
-      label={t.ransomCaptorLabel}
-      options={others}
-      value={captorId}
-      onChange={onChange}
-    />
-  )
+  return <PlayerPicker label={label} options={others} value={value} onChange={onChange} />
 }
 
 /** One-tap point amounts, offered above the stepper. */
