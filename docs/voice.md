@@ -279,6 +279,42 @@ strings. `activeExpansions` is exported and reused directly by
 `normalize.ts`, so the gating a command is checked against can never drift
 from the gating the model was given the same request.
 
+### The color word
+
+`color` is the one field of a `VoicePlayerRef` that is **not** a property of
+the player in isolation. It is the word a speaker can use to mean *that player
+and no one else* — the LLM turns it into a `ref`, and `vocabulary.ts` biases
+STT toward hearing it — so `colorWords` assigns it across the whole roster at
+once:
+
+1. A player on a palette hex claims that key outright.
+2. A player on a **custom** hex claims `nearestColorKey(hex)` (`src/colors.ts`),
+   so «фиолетовый» reaches the player on a purple. It never claims a key an
+   exact pick already holds: a lookalike must not take «красный» away from the
+   player who literally chose red.
+3. A key two players would still share is dropped from **both**. Deciding
+   between them by guess would put points on the wrong scoreboard — this
+   feature's worst failure mode — and the cost of dropping it is only that the
+   two are addressed by name, which is where they started.
+
+`nearestColorKey` measures distance in **OKLab**, and only inside a band: a
+hex whose chroma is below `NEUTRAL_CHROMA` competes against the palette's
+neutrals (`black`, `gray`), everything else against its hues. Two corrections
+are baked in, both of which had a wrong answer before them:
+
+- Without the band, pure white comes out **`yellow`** — white really is nearer
+  to `#F2C037` than to `#9AA0A6` once lightness counts — and nobody calls a
+  white meeple yellow.
+- Without `LIGHTNESS_WEIGHT` (lightness at half), `yellow` wins every light
+  color, because it is the palette's lightest hue: pale pink and cyan both came
+  out yellow. A color keeps its *name* across a change in lightness far better
+  than across a change in hue, even though OKLab is uniform for raw
+  *difference*.
+
+Until 2026-08-20 a custom hex simply produced `color: null`: the player
+dropped out of the prompt's roster line and out of the STT vocabulary, and
+could only ever be addressed by name.
+
 `buildResponseSchema(ctx)` (`schema.ts`) generates the JSON Schema **per
 request**, from that context:
 
@@ -646,9 +682,11 @@ the extraction model (see the section above — it had only the first for a whil
 and a perfectly transcribed utterance extracted to nothing as a result).
 
 `vocabulary.ts`'s `buildVocabulary(ctx)` walks the same content — player
-names, then gated expansion/field/token nouns, then color words in play, then
-base-game nouns — into two different shapes, because the two STT providers'
-vocabulary mechanisms consume text differently and have different budgets:
+names, then gated expansion/field/token nouns, then the color words that
+identify a player (see *The color word* above — a word two players share is
+not one of them), then base-game nouns — into two different shapes, because
+the two STT providers' vocabulary mechanisms consume text differently and have
+different budgets:
 
 | Provider | Mechanism | Budget | On overflow |
 |---|---|---|---|

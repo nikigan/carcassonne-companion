@@ -28,9 +28,44 @@ describe('buildVoiceContext', () => {
     expect(ctx.players[0].color).toBe('pink')
   })
 
-  it('gives a custom hex no color key, so only the name can address them', () => {
-    const ctx = buildVoiceContext(game([player('a', 'Настя', '#123456')]), 'ru')
-    expect(ctx.players[0].color).toBeNull()
+  it('resolves a custom hex to the palette color it looks like', () => {
+    const ctx = buildVoiceContext(game([player('a', 'Настя', '#8000FF')]), 'ru')
+    expect(ctx.players[0].color).toBe('blue')
+  })
+
+  it('lets an exact pick keep its word against a custom lookalike', () => {
+    const ctx = buildVoiceContext(game([
+      player('a', 'Крис', '#7B1E14'), // a custom maroon, nearest to red
+      player('b', 'Настя', '#D33A2C'), // the actual palette red
+    ]), 'ru')
+    expect(ctx.players.map((p) => p.color)).toEqual([null, 'red'])
+  })
+
+  it('drops a word two custom hexes would both claim', () => {
+    const ctx = buildVoiceContext(game([
+      player('a', 'Крис', '#7B1E14'),
+      player('b', 'Настя', '#8B4513'),
+    ]), 'ru')
+    expect(ctx.players.map((p) => p.color)).toEqual([null, null])
+  })
+
+  it('drops a word two players picked outright, rather than guessing', () => {
+    const ctx = buildVoiceContext(game([
+      player('a', 'Крис', '#D33A2C'),
+      player('b', 'Настя', '#d33a2c'),
+    ]), 'ru')
+    expect(ctx.players.map((p) => p.color)).toEqual([null, null])
+  })
+
+  it('does not let a dropped word cascade into the players who kept theirs', () => {
+    const ctx = buildVoiceContext(game([
+      player('a', 'Крис', '#7B1E14'), // custom → red, contested below
+      player('b', 'Настя', '#8B4513'), // custom → red, contested above
+      player('c', 'Женя', '#2C6FD3'),
+      player('d', 'Ваня', '#8000FF'), // custom → blue, contested by Женя
+      player('e', 'Оля', '#3FA34D'),
+    ]), 'ru')
+    expect(ctx.players.map((p) => p.color)).toEqual([null, null, 'blue', null, 'green'])
   })
 
   it('lists only the active expansions', () => {
