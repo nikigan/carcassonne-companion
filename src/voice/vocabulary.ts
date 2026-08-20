@@ -69,9 +69,7 @@ function orderedTerms(ctx: VoiceContext): string[] {
   // and out of this table's reach. The cost is small — color words are common
   // vocabulary with strong priors, unlike the player names above, which is why
   // they already rank below names here.
-  for (const p of ctx.players) {
-    if (p.color && !isCustomColor(p.color)) push(COLOR_TERMS[p.color])
-  }
+  for (const p of ctx.players) if (p.color && !isCustomColor(p.color)) push(COLOR_TERMS[p.color])
 
   // 4. Base-game feature nouns — strong priors, dropped first.
   for (const kind of BASE_KINDS) push(KIND_TERMS[kind])

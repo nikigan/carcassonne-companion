@@ -302,6 +302,31 @@ function rolePlayerRule(ctx: VoiceContext): string[] {
 }
 
 /**
+ * How to read a player listed by hex rather than by a color word.
+ *
+ * Emitted only when someone is actually on a custom color — a rule about a
+ * case that is not on the table is pure distraction on a prompt that already
+ * lost `players` once to wording.
+ *
+ * The naming is the model's job on purpose (`docs/voice.md`, "The color
+ * word"). The two examples are deliberately one hue the palette HAS (orange
+ * sits between its red and its yellow) and one it does not, so the rule reads
+ * as "read the hex" rather than "round it to the nearest swatch".
+ */
+function hexColorRule(ctx: VoiceContext): string[] {
+  if (!ctx.players.some((p) => p.color && isCustomColor(p.color))) return []
+  return [
+    'A player shown with a hex code instead of a color word picked a custom',
+    'color. Read the hex and match spoken color words against the color it',
+    'actually is — #fc9803 is orange, #8000ff is purple. A color word means',
+    'the player it describes BEST, and the words are exclusive: with a blue',
+    'player and a #8000ff player at the table, "blue" is the blue one and',
+    '"purple" is #8000ff — never both, and never the other way round.',
+    '',
+  ]
+}
+
+/**
  * The system prompt. It carries what the schema cannot express: who the
  * players are, which fields belong to which kind, how to read the endgame
  * default, and the arity rules. Which kinds exist and which players may be
@@ -326,27 +351,7 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     'Players (refer to them only by these refs):',
     roster,
     '',
-    // Only when someone is actually on a custom color: three lines of rule
-    // about a case that is not on the table is three lines of distraction.
-    //
-    // The naming is left to the model on purpose. Picking the nearest swatch
-    // ourselves cannot express a color the palette does not have — a purple
-    // would come out as the blue player's word — whereas "what color is
-    // #8000ff" is something the model already knows cold. The examples are
-    // deliberately a hue the palette HAS (orange sits between its red and its
-    // yellow) and one it does not, so the rule reads as "read the hex", not as
-    // "round it to a swatch".
-    ...(ctx.players.some((p) => p.color && isCustomColor(p.color))
-      ? [
-        'A player shown with a hex code instead of a color word picked a custom',
-        'color. Read the hex and match spoken color words against the color it',
-        'actually is — #fc9803 is orange, #8000ff is purple. A color word means',
-        'the player it describes BEST, and the words are exclusive: with a blue',
-        'player and a #8000ff player at the table, "blue" is the blue one and',
-        '"purple" is #8000ff — never both, and never the other way round.',
-        '',
-      ]
-      : []),
+    ...hexColorRule(ctx),
     // `players` and `kind` are named here, not just in the per-kind list
     // below, because that list is introduced with "use ONLY these" — and
     // `players` is a top-level property belonging to no kind, so an earlier

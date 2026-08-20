@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { GameState } from '../../src/types'
 import { emptyGoods } from '../../src/types'
-import { DEFAULT_COLORS } from '../../src/colors'
+import { hexOf, isColorKey } from '../../src/colors'
 import { EXPANSIONS, type ExpansionConfig } from '../../src/expansions'
 import type { VoiceContext } from '../../src/voice/context'
 
@@ -30,8 +30,6 @@ export interface Fixture {
 export const loadFixtures = (path = 'fixtures/voice/expected.json'): Fixture[] =>
   JSON.parse(readFileSync(path, 'utf8')) as Fixture[]
 
-const HEX = new Map<string, string>(DEFAULT_COLORS.map((c) => [c.key, c.hex]))
-
 /**
  * The `GameState` a fixture's context describes.
  *
@@ -50,7 +48,7 @@ export function stateFor(ctx: VoiceContext): GameState {
       name: p.name,
       // A fixture's color is a palette key or, for a custom color, the hex
       // itself — the same two shapes `buildVoiceContext` produces.
-      color: (p.color && (HEX.get(p.color) ?? p.color)) || '#123456',
+      color: (p.color && (isColorKey(p.color) ? hexOf(p.color) : p.color)) || '#123456',
       score: 0,
       goods: emptyGoods(),
       gold: 0,

@@ -1,6 +1,6 @@
 import type { GameState, Player } from '../types'
 import type { Lang } from '../lang'
-import { DEFAULT_COLORS, type ColorKey } from '../colors'
+import { colorKeyOf, type ColorKey } from '../colors'
 import { EXPANSIONS, type ExpansionId } from '../expansions'
 
 /**
@@ -9,12 +9,8 @@ import { EXPANSIONS, type ExpansionId } from '../expansions'
  * Either one of the picker's swatches — a `ColorKey`, which `terms.ts` has a
  * spoken word for in both languages — or the raw `#rrggbb` the player chose
  * from the custom input, which it does not. A hex is passed through verbatim
- * and the extraction model reads it: it already knows `#fc9803` is orange, and
- * the alternative was to name custom colors ourselves by distance to the
- * nearest swatch, which cannot express a color the palette does not have. A
- * purple would come out "blue" — the word the player who actually picked blue
- * owns — so the two would be indistinguishable exactly when telling them apart
- * matters.
+ * for the extraction model to name; `docs/voice.md` ("The color word") has why
+ * naming it locally cannot work.
  *
  * The `#` is the discriminator; no `ColorKey` starts with one.
  */
@@ -41,9 +37,6 @@ export interface VoiceContext {
 
 const refFor = (index: number) => `p${index + 1}`
 
-const paletteKeyOf = (hex: string): ColorKey | null =>
-  DEFAULT_COLORS.find((c) => c.hex.toLowerCase() === hex.toLowerCase())?.key ?? null
-
 /**
  * How each player is addressed by color, positionally.
  *
@@ -59,9 +52,10 @@ const paletteKeyOf = (hex: string): ColorKey | null =>
  * of sending the hex.
  */
 function colorWords(players: Player[]): (VoiceColor | null)[] {
-  const shown = players.map(
-    (p): VoiceColor => paletteKeyOf(p.color) ?? (p.color.toLowerCase() as `#${string}`),
-  )
+  const shown = players.map((p): VoiceColor => {
+    const hex = p.color.toLowerCase()
+    return colorKeyOf(hex) ?? (hex as `#${string}`)
+  })
   const holders = new Map<VoiceColor, number>()
   for (const c of shown) holders.set(c, (holders.get(c) ?? 0) + 1)
   return shown.map((c) => (holders.get(c) === 1 ? c : null))
@@ -82,7 +76,7 @@ export function buildVoiceContext(state: GameState, lang: Lang): VoiceContext {
     lang,
     endgame: Boolean(state.endgame),
     players: state.players.map((p, i) => ({
-      ref: refFor(i), name: p.name, color: colors[i] ?? null,
+      ref: refFor(i), name: p.name, color: colors[i],
     })),
     expansions: activeExpansions(state),
   }

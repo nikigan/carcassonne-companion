@@ -44,9 +44,8 @@ describe('buildVoiceContext', () => {
   })
 
   it('lowercases a hex, so the same color is the same string every request', () => {
-    const ctx = buildVoiceContext(game([player('a', 'Настя', '#8000FF')]), 'ru')
-    expect(ctx.players[0].color).toBe('#8000ff')
-    expect(buildVoiceContext(game([player('a', 'Настя', '#8000ff')]), 'ru')).toEqual(ctx)
+    const upper = buildVoiceContext(game([player('a', 'Настя', '#8000FF')]), 'ru')
+    expect(upper).toEqual(buildVoiceContext(game([player('a', 'Настя', '#8000ff')]), 'ru'))
   })
 
   it('leaves two different custom colors both addressable', () => {

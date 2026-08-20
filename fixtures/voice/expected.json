@@ -8,47 +8,14 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "circus",
-        "animal": "monkey",
-        "meeples": 3
-      },
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "circus",
-        "animal": "monkey",
-        "meeples": 2
-      }
+      { "players": ["p1"], "kind": "circus", "animal": "monkey", "meeples": 3 },
+      { "players": ["p2"], "kind": "circus", "animal": "monkey", "meeples": 2 }
     ]
   },
   {
@@ -60,38 +27,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "ringmaster",
-        "tiles": 3
-      }
+      { "players": ["p2"], "kind": "ringmaster", "tiles": 3 }
     ]
   },
   {
@@ -103,38 +45,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "ringmaster",
-        "tiles": 4
-      }
+      { "players": ["p1"], "kind": "ringmaster", "tiles": 4 }
     ]
   },
   {
@@ -146,39 +63,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "city",
-        "tiles": 4,
-        "completed": true
-      }
+      { "players": ["p2"], "kind": "city", "tiles": 4, "completed": true }
     ]
   },
   {
@@ -190,38 +81,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "cloister",
-        "surrounding": 8
-      }
+      { "players": ["p1"], "kind": "cloister", "surrounding": 8 }
     ]
   },
   {
@@ -233,41 +99,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p1",
-          "p2"
-        ],
-        "kind": "road",
-        "tiles": 8,
-        "completed": true,
-        "inn": true
-      }
+      { "players": ["p1", "p2"], "kind": "road", "tiles": 8, "completed": true, "inn": true }
     ]
   },
   {
@@ -279,46 +117,14 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "road",
-        "tiles": 3,
-        "completed": true
-      },
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "cloister",
-        "surrounding": 6
-      }
+      { "players": ["p1"], "kind": "road", "tiles": 3, "completed": true },
+      { "players": ["p2"], "kind": "cloister", "surrounding": 6 }
     ]
   },
   {
@@ -330,47 +136,14 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "token",
-        "token": "wine",
-        "count": 1
-      },
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "token",
-        "token": "grain",
-        "count": 2
-      }
+      { "players": ["p1"], "kind": "token", "token": "wine", "count": 1 },
+      { "players": ["p1"], "kind": "token", "token": "grain", "count": 2 }
     ]
   },
   {
@@ -382,39 +155,13 @@
       "lang": "ru",
       "endgame": true,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "field",
-        "cities": 4,
-        "mode": "barn"
-      }
+      { "players": ["p2"], "kind": "field", "cities": 4, "mode": "barn" }
     ]
   },
   {
@@ -426,40 +173,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "road",
-        "tiles": 6,
-        "completed": true,
-        "magic": "witch"
-      }
+      { "players": ["p1"], "kind": "road", "tiles": 6, "completed": true, "magic": "witch" }
     ]
   },
   {
@@ -471,29 +191,10 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": []
   },
@@ -506,28 +207,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
       "expansions": []
     },
     "expect": [
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "city",
-        "tiles": 6,
-        "completed": true
-      }
+      { "players": ["p2"], "kind": "city", "tiles": 6, "completed": true }
     ]
   },
   {
@@ -539,38 +225,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "acrobats",
-        "count": 2
-      }
+      { "players": ["p2"], "kind": "acrobats", "count": 2 }
     ]
   },
   {
@@ -582,46 +243,14 @@
       "lang": "ru",
       "endgame": true,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "field",
-        "cities": 10,
-        "pig": true
-      },
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "field",
-        "cities": 10
-      }
+      { "players": ["p2"], "kind": "field", "cities": 10, "pig": true },
+      { "players": ["p1"], "kind": "field", "cities": 10 }
     ]
   },
   {
@@ -633,39 +262,13 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Кристина",
-          "color": "pink"
-        },
-        {
-          "ref": "p2",
-          "name": "Никита",
-          "color": "green"
-        }
+        { "ref": "p1", "name": "Кристина", "color": "pink" },
+        { "ref": "p2", "name": "Никита", "color": "green" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor",
-        "tower"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor", "tower"]
     },
     "expect": [
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "ransom",
-        "captor": "p1"
-      }
+      { "players": ["p2"], "kind": "ransom", "captor": "p1" }
     ]
   },
   {
@@ -677,45 +280,14 @@
       "lang": "ru",
       "endgame": false,
       "players": [
-        {
-          "ref": "p1",
-          "name": "Женя",
-          "color": "blue"
-        },
-        {
-          "ref": "p2",
-          "name": "Ваня",
-          "color": "#8000ff"
-        }
+        { "ref": "p1", "name": "Женя", "color": "blue" },
+        { "ref": "p2", "name": "Ваня", "color": "#8000ff" }
       ],
-      "expansions": [
-        "innsCathedrals",
-        "tradersBuilders",
-        "princessDragon",
-        "bridgesCastlesBazaars",
-        "goldMines",
-        "messages",
-        "mageWitch",
-        "circus",
-        "abbot",
-        "abbeyMayor"
-      ]
+      "expansions": ["innsCathedrals", "tradersBuilders", "princessDragon", "bridgesCastlesBazaars", "goldMines", "messages", "mageWitch", "circus", "abbot", "abbeyMayor"]
     },
     "expect": [
-      {
-        "players": [
-          "p2"
-        ],
-        "kind": "road",
-        "tiles": 4
-      },
-      {
-        "players": [
-          "p1"
-        ],
-        "kind": "city",
-        "tiles": 3
-      }
+      { "players": ["p2"], "kind": "road", "tiles": 4 },
+      { "players": ["p1"], "kind": "city", "tiles": 3 }
     ]
   }
 ]

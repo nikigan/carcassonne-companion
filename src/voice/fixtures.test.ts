@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_COLORS } from '../colors'
+import { isColorKey } from '../colors'
 import { EXPANSIONS } from '../expansions'
 import { VOICE_KINDS, type VoiceKind } from './fields'
 import { activeFields, activeKinds } from './schema'
@@ -26,7 +26,6 @@ import { loadFixtures, stateFor } from '../../fixtures/voice/load'
 
 const fixtures = loadFixtures()
 
-const HEX = new Map<string, string>(DEFAULT_COLORS.map((c) => [c.key, c.hex]))
 const EXPANSION_IDS = new Set<string>(EXPANSIONS.map((e) => e.id))
 
 describe('voice bench fixtures', () => {
@@ -65,7 +64,7 @@ describe('voice bench fixtures', () => {
           if (isCustomColor(p.color)) {
             expect(p.color, f.clip).toMatch(/^#[0-9a-f]{6}$/)
           } else {
-            expect(HEX.has(p.color), `${f.clip}: ${p.color}`).toBe(true)
+            expect(isColorKey(p.color), `${f.clip}: ${p.color}`).toBe(true)
           }
         }
       })

@@ -23,6 +23,22 @@ export const DEFAULT_COLORS: PaletteColor[] = [
   { key: 'gray', hex: '#9AA0A6' },
 ]
 
+const BY_HEX = new Map<string, ColorKey>(DEFAULT_COLORS.map((c) => [c.hex.toLowerCase(), c.key]))
+const BY_KEY = new Map<string, string>(DEFAULT_COLORS.map((c) => [c.key, c.hex]))
+
+/**
+ * The palette, looked up in both directions, built once.
+ *
+ * Hexes are matched case-insensitively: `<input type="color">` yields
+ * lowercase, but a saved game or a bench fixture may spell one either way, and
+ * the same color has to be the same color however it is written.
+ */
+export const colorKeyOf = (hex: string): ColorKey | null => BY_HEX.get(hex.toLowerCase()) ?? null
+
+export const hexOf = (key: ColorKey): string => BY_KEY.get(key) as string
+
+export const isColorKey = (s: string): s is ColorKey => BY_KEY.has(s)
+
 /**
  * Returns a readable text color (black or white) for a given background hex,
  * based on perceived luminance.

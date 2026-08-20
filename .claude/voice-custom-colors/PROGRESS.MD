@@ -57,6 +57,20 @@ thrown away in this branch. Two fatal problems:
 - [x] prompt eyeballed with a mixed roster (blue swatch + custom purple +
       custom orange + pink swatch) — reads correctly
 
+## Cleanup pass (/simplify)
+
+- `src/colors.ts` now owns the palette lookups in both directions —
+  `colorKeyOf` / `hexOf` / `isColorKey`, each backed by a module-scope map.
+  This removed `paletteKeyOf` from `voice/context.ts` and the two verbatim
+  `HEX` maps in `fixtures/voice/load.ts` and `voice/fixtures.test.ts`, which
+  this feature had had to edit in lockstep.
+- `hexColorRule(ctx)` extracted in `voice/prompt.ts`, beside the four existing
+  `(ctx) => string[]` rule helpers it had been inlined next to.
+- `fixtures/voice/expected.json` restored to its hand-written compact style —
+  the reflow made ru-16 a 509-line diff (see `PAPERCUTS.md`); it is 19 now.
+- Dead `colors[i] ?? null`, a duplicate assertion in `context.test.ts`, and a
+  braced one-line loop in `vocabulary.ts` all trimmed.
+
 ## Not verified / follow-ups
 
 - **Nothing here has been run against a real model.** Voice is still dark
