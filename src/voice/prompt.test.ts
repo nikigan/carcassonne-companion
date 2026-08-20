@@ -24,9 +24,43 @@ describe('buildSystemPrompt', () => {
     expect(p).toContain('p1 = Настя (розовый)')
   })
 
-  it('lists a custom-color player by name only', () => {
+  it('lists a player color cannot single out by name only', () => {
     expect(buildSystemPrompt(ctx())).toContain('p2 = Женя')
     expect(buildSystemPrompt(ctx())).not.toContain('p2 = Женя (')
+  })
+
+  /**
+   * The whole point of sending the hex. A nearest-swatch rule would have to
+   * call `#8000ff` "синий" — the word the palette-blue player owns — and the
+   * two would be indistinguishable exactly when telling them apart matters.
+   */
+  it('lists a custom-color player by their hex, beside the swatch words', () => {
+    const p = buildSystemPrompt(ctx({
+      players: [
+        { ref: 'p1', name: 'Женя', color: 'blue' },
+        { ref: 'p2', name: 'Ваня', color: '#8000ff' },
+      ],
+    }))
+    expect(p).toContain('p1 = Женя (синий)')
+    expect(p).toContain('p2 = Ваня (#8000ff)')
+  })
+
+  it('tells the model to read a hex as a color, when one is on the table', () => {
+    const p = prose(ctx({ players: [{ ref: 'p1', name: 'Ваня', color: '#8000ff' }] }))
+    expect(p).toMatch(/#fc9803 is orange/)
+    expect(p).toMatch(/#8000ff is purple/)
+  })
+
+  // Three lines of rule about a case that is not on the table is three lines
+  // of distraction, on a prompt that already lost `players` once to wording.
+  it('omits that rule entirely when every player is on a swatch', () => {
+    const p = prose(ctx({
+      players: [
+        { ref: 'p1', name: 'Настя', color: 'pink' },
+        { ref: 'p2', name: 'Женя', color: 'blue' },
+      ],
+    }))
+    expect(p).not.toMatch(/hex/i)
   })
 
   it('states the endgame default for completed', () => {

@@ -1,4 +1,4 @@
-# Voice: custom colors resolve to the nearest palette color
+# Voice: custom colors are spoken as the color they are
 
 ## Problem
 
@@ -8,51 +8,62 @@
 
 - `prompt.ts` listed them by name only (`p2 = Женя`), so the LLM had no color
   word for them;
-- `vocabulary.ts` never pushed their color term, so STT was not biased toward
-  the word a speaker would actually say.
+- `vocabulary.ts` never pushed their color term.
 
-Effect: "фиолетовый закрыл дорогу" could never resolve; a custom-color player
-was addressable by name alone.
+Effect: «фиолетовый закрыл дорогу» could never resolve.
 
-## Fix
+## Approach (settled after one wrong turn)
 
-1. `src/colors.ts` — new pure `nearestColorKey(hex)`: converts to **OKLab**
-   and picks the closest palette entry, matching within the achromatic /
-   chromatic band so a near-white lands on `gray` rather than on `yellow`.
-2. `src/voice/context.ts` — color words are now assigned over the **whole
-   roster**, not per player: exact palette matches claim their key first, a
-   custom hex claims the nearest key only if it is still free, and any key two
-   players would share is dropped from both (an ambiguous word is worse than
-   no word).
+**Send the hex; let the extraction model name it.** A palette pick is sent as
+its `ColorKey` and printed as the spoken word for it (`p1 = Женя (синий)`); a
+custom pick is sent as the raw lowercased `#rrggbb` and printed as-is
+(`p2 = Ваня (#8000ff)`). A prompt rule — emitted **only** when a hex is on the
+roster — tells the model to read the hex, match spoken color words against the
+color it actually is (`#fc9803` is orange, `#8000ff` is purple), and treat the
+words as exclusive.
 
-## Status — done
+**Rejected: naming custom colors locally by nearest palette color.** Built and
+thrown away in this branch. Two fatal problems:
 
-- [x] `nearestColorKey` in `src/colors.ts` + new `src/colors.test.ts`
-- [x] `colorWords` roster assignment in `src/voice/context.ts` + tests
-- [x] docs: `docs/voice.md` (new *The color word* section, vocabulary line),
-      `CLAUDE.md` (voice section + key-files list)
-- [x] `npm run build` clean, `npm run test:run` 29 files / 426 tests green
+1. The palette has **no purple**, no orange, no brown. A custom purple names
+   as "синий" — the word the palette-blue player owns — so the two collapse
+   exactly when telling them apart matters. That is this task's whole goal.
+2. Widening it into a full basic-color-term set with anchor hexes and OKLab
+   distance needs a stack of tuned constants (a chroma band so white is not
+   "yellow", a lightness weight so every light color is not "yellow") and
+   still misnamed navy as black, lime as yellow, and CSS `pink` as white. It
+   was standing in for something the model already knows cold.
 
-## What the heuristic actually does
+## What changed
 
-Two corrections were forced by probing real hexes, both recorded as named
-constants with the wrong answer they prevent:
+- `src/voice/context.ts` — new `VoiceColor = ColorKey | \`#${string}\`` and
+  `isCustomColor`. `colorWords` now only decides **uniqueness**: two players on
+  the same color are both blanked (a guess between them puts points on the
+  wrong scoreboard); two different customs are left alone.
+- `src/voice/prompt.ts` — roster prints a word or a hex; the conditional
+  hex rule.
+- `src/voice/vocabulary.ts` — pushes swatch words only; never the hex.
+- `fixtures/voice/load.ts`, `src/voice/fixtures.test.ts` — a fixture color may
+  now be a key or a hex.
+- `src/colors.ts` — **unchanged** (the OKLab work was reverted).
+- `fixtures/voice/expected.json` — new `ru-16`: «Фиолетовый закрыл дорогу на
+  четыре клетки, а синий город на три» with Женя on the palette blue and Ваня
+  on `#8000ff`. The one fixture a nearest-swatch rule cannot pass.
 
-- **Neutral band** (`NEUTRAL_CHROMA = 0.04`). Nearest-across-the-whole-palette
-  calls pure white `yellow` — white genuinely is nearer `#F2C037` than
-  `#9AA0A6` in OKLab once lightness counts. Neutrals now compete only against
-  `black`/`gray`.
-- **`LIGHTNESS_WEIGHT = 0.5`.** Unweighted, `yellow` won every light color
-  (it is the palette's lightest hue): pale pink and cyan both came out yellow.
+## Status
 
-Spot-checks now: orange/maroon/brown → red, purple/indigo/midnight → blue,
-teal/turquoise/lawn green → green, gold/khaki → yellow, deep/pale pink → pink,
-white/silver → gray, #444 → black.
+- [x] `npm run build` clean, `npm run test:run` 28 files / 420 tests green
+- [x] docs: `docs/voice.md` *The color word*, `CLAUDE.md` voice section
+- [x] prompt eyeballed with a mixed roster (blue swatch + custom purple +
+      custom orange + pink swatch) — reads correctly
 
-## Not done / possible follow-ups
+## Not verified / follow-ups
 
-- The **spoken** word is still the palette word. A player on a purple is
-  reachable as «синий», not «фиолетовый» — `COLOR_TERMS` has no synonyms for
-  off-palette hues. Adding them would mean terms per *region*, not per key.
-- Nothing here has been exercised against real speech; voice is still dark
-  (`VOICE_CLUBS` unset). This is a pure-logic fix, covered by unit tests only.
+- **Nothing here has been run against a real model.** Voice is still dark
+  (`VOICE_CLUBS` unset). Whether `gpt-oss-20b` reliably reads `#8000ff` as
+  purple is the open question, and `ru-16` is the fixture that answers it —
+  but only on a paid bench run, which has not happened.
+- **STT gap:** a custom color contributes no keyterm, so «фиолетовый» rides on
+  the model's own priors. Expected to be cheap (color words are common), but
+  unmeasured. If it costs something, push the language's basic color terms
+  whenever any custom color is in play — do NOT go back to naming hexes locally.

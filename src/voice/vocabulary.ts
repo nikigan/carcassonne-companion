@@ -1,4 +1,4 @@
-import type { VoiceContext } from './context'
+import { isCustomColor, type VoiceContext } from './context'
 import { VOICE_KINDS, type VoiceKind } from './fields'
 import { BASE_KINDS, COLOR_TERMS, FIELD_TERMS, KIND_TERMS, TOKEN_TERMS } from './terms'
 
@@ -63,8 +63,15 @@ function orderedTerms(ctx: VoiceContext): string[] {
     }
   }
 
-  // 3. Color words of the colors actually in play.
-  for (const p of ctx.players) if (p.color) push(COLOR_TERMS[p.color])
+  // 3. Color words of the colors actually in play. Only the swatches: a custom
+  // color has no word here to push, because which word a player would use for
+  // it is settled by the extraction model reading the hex, downstream of STT
+  // and out of this table's reach. The cost is small — color words are common
+  // vocabulary with strong priors, unlike the player names above, which is why
+  // they already rank below names here.
+  for (const p of ctx.players) {
+    if (p.color && !isCustomColor(p.color)) push(COLOR_TERMS[p.color])
+  }
 
   // 4. Base-game feature nouns — strong priors, dropped first.
   for (const kind of BASE_KINDS) push(KIND_TERMS[kind])

@@ -29,6 +29,19 @@ describe('buildVocabulary', () => {
     expect(buildVocabulary(ctx()).terms).toContain('розовый')
   })
 
+  // A custom color has no word in `COLOR_TERMS` to push — which word a player
+  // would use for it is settled downstream, by the extraction model reading
+  // the hex. The hex itself must not leak into the vocabulary: STT would be
+  // primed to hear a string nobody says.
+  it('pushes no term for a custom color, and never the hex itself', () => {
+    const t = buildVocabulary(ctx({
+      players: [{ ref: 'p1', name: 'Ваня', color: '#8000ff' }],
+    })).terms
+    expect(t).toContain('Ваня')
+    expect(t).not.toContain('#8000ff')
+    expect(t.some((term) => term.includes('#'))).toBe(false)
+  })
+
   it('omits expansion terms when the expansion is off', () => {
     expect(buildVocabulary(ctx()).terms).not.toContain('трактир')
   })

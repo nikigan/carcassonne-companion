@@ -1,4 +1,4 @@
-import type { VoiceContext } from './context'
+import { isCustomColor, type VoiceContext, type VoicePlayerRef } from './context'
 import type { Lang } from '../lang'
 import { COLOR_TERMS, FIELD_TERMS, KIND_TERMS, TOKEN_TERMS } from './terms'
 import { VOICE_KINDS, type VoiceField, type VoiceKind } from './fields'
@@ -310,9 +310,14 @@ function rolePlayerRule(ctx: VoiceContext): string[] {
  * not among them (see `fieldsByKind`).
  */
 export function buildSystemPrompt(ctx: VoiceContext): string {
-  const roster = ctx.players
-    .map((p) => (p.color ? `${p.ref} = ${p.name} (${COLOR_TERMS[p.color][ctx.lang][0]})` : `${p.ref} = ${p.name}`))
-    .join('\n')
+  const label = (p: VoicePlayerRef) => {
+    if (!p.color) return `${p.ref} = ${p.name}`
+    // A swatch prints as the word for it in the spoken language. A custom
+    // color prints as its hex, for the rule below to read.
+    const color = isCustomColor(p.color) ? p.color : COLOR_TERMS[p.color][ctx.lang][0]
+    return `${p.ref} = ${p.name} (${color})`
+  }
+  const roster = ctx.players.map(label).join('\n')
 
   return [
     'You turn a spoken Carcassonne scoring event into structured commands.',
@@ -321,6 +326,27 @@ export function buildSystemPrompt(ctx: VoiceContext): string {
     'Players (refer to them only by these refs):',
     roster,
     '',
+    // Only when someone is actually on a custom color: three lines of rule
+    // about a case that is not on the table is three lines of distraction.
+    //
+    // The naming is left to the model on purpose. Picking the nearest swatch
+    // ourselves cannot express a color the palette does not have — a purple
+    // would come out as the blue player's word — whereas "what color is
+    // #8000ff" is something the model already knows cold. The examples are
+    // deliberately a hue the palette HAS (orange sits between its red and its
+    // yellow) and one it does not, so the rule reads as "read the hex", not as
+    // "round it to a swatch".
+    ...(ctx.players.some((p) => p.color && isCustomColor(p.color))
+      ? [
+        'A player shown with a hex code instead of a color word picked a custom',
+        'color. Read the hex and match spoken color words against the color it',
+        'actually is — #fc9803 is orange, #8000ff is purple. A color word means',
+        'the player it describes BEST, and the words are exclusive: with a blue',
+        'player and a #8000ff player at the table, "blue" is the blue one and',
+        '"purple" is #8000ff — never both, and never the other way round.',
+        '',
+      ]
+      : []),
     // `players` and `kind` are named here, not just in the per-kind list
     // below, because that list is introduced with "use ONLY these" — and
     // `players` is a top-level property belonging to no kind, so an earlier

@@ -30,7 +30,7 @@ export interface Fixture {
 export const loadFixtures = (path = 'fixtures/voice/expected.json'): Fixture[] =>
   JSON.parse(readFileSync(path, 'utf8')) as Fixture[]
 
-const HEX = new Map(DEFAULT_COLORS.map((c) => [c.key, c.hex]))
+const HEX = new Map<string, string>(DEFAULT_COLORS.map((c) => [c.key, c.hex]))
 
 /**
  * The `GameState` a fixture's context describes.
@@ -48,7 +48,9 @@ export function stateFor(ctx: VoiceContext): GameState {
     players: ctx.players.map((p, i) => ({
       id: `id${i + 1}`,
       name: p.name,
-      color: (p.color && HEX.get(p.color)) || '#123456',
+      // A fixture's color is a palette key or, for a custom color, the hex
+      // itself — the same two shapes `buildVoiceContext` produces.
+      color: (p.color && (HEX.get(p.color) ?? p.color)) || '#123456',
       score: 0,
       goods: emptyGoods(),
       gold: 0,

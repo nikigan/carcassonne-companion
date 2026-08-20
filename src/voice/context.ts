@@ -1,17 +1,34 @@
 import type { GameState, Player } from '../types'
 import type { Lang } from '../lang'
-import { DEFAULT_COLORS, nearestColorKey, type ColorKey } from '../colors'
+import { DEFAULT_COLORS, type ColorKey } from '../colors'
 import { EXPANSIONS, type ExpansionId } from '../expansions'
+
+/**
+ * How a player can be addressed by color.
+ *
+ * Either one of the picker's swatches — a `ColorKey`, which `terms.ts` has a
+ * spoken word for in both languages — or the raw `#rrggbb` the player chose
+ * from the custom input, which it does not. A hex is passed through verbatim
+ * and the extraction model reads it: it already knows `#fc9803` is orange, and
+ * the alternative was to name custom colors ourselves by distance to the
+ * nearest swatch, which cannot express a color the palette does not have. A
+ * purple would come out "blue" — the word the player who actually picked blue
+ * owns — so the two would be indistinguishable exactly when telling them apart
+ * matters.
+ *
+ * The `#` is the discriminator; no `ColorKey` starts with one.
+ */
+export type VoiceColor = ColorKey | `#${string}`
+
+export const isCustomColor = (c: VoiceColor): c is `#${string}` => c.startsWith('#')
 
 export interface VoicePlayerRef {
   /** A short synthetic handle (`p1`…`pN`), not the real uid. Cheaper as a
    *  schema enum value, and nothing local leaks into the request. */
   ref: string
   name: string
-  /** The color word that identifies this player — the palette key they picked,
-   *  or the nearest one to their custom hex. Null when no word identifies them
-   *  ALONE, since an ambiguous word is worse than none. See `colorWords`. */
-  color: ColorKey | null
+  /** Null when color cannot single this player out — see `colorWords`. */
+  color: VoiceColor | null
 }
 
 /** The slice of GameState the STT vocabulary and the response schema need. */
@@ -24,37 +41,30 @@ export interface VoiceContext {
 
 const refFor = (index: number) => `p${index + 1}`
 
-const exactKeyOf = (hex: string): ColorKey | null =>
+const paletteKeyOf = (hex: string): ColorKey | null =>
   DEFAULT_COLORS.find((c) => c.hex.toLowerCase() === hex.toLowerCase())?.key ?? null
 
 /**
- * The color word for each player, positionally.
+ * How each player is addressed by color, positionally.
  *
- * A word only earns its place if it points at exactly one player — the LLM
- * picks a `ref` from it and STT is biased toward hearing it — so this is an
- * assignment across the whole roster, not a per-player lookup:
+ * A swatch becomes its key, so the prompt can print the word for it and STT
+ * can be biased toward hearing that word. Anything else stays a hex for the
+ * model to read.
  *
- * 1. A palette hex claims its own key.
- * 2. A custom hex claims `nearestColorKey`, so «фиолетовый» can reach a player
- *    on a purple — but never a key an exact pick already holds, or a lookalike
- *    would take «красный» away from the player who literally chose red.
- * 3. A key two players still share is dropped from both. Guessing between them
- *    would put points on the wrong scoreboard, which is this feature's worst
- *    failure; falling back to their names costs only that one word.
+ * Two players on the SAME color are then blanked, both of them. Color no
+ * longer picks either one out, and a guess between them puts points on the
+ * wrong scoreboard — this feature's worst failure. Falling back to their names
+ * costs only that one word. Two players on two different customs are fine and
+ * are left alone: distinct hexes are distinct colors, which is the whole point
+ * of sending the hex.
  */
-function colorWords(players: Player[]): (ColorKey | null)[] {
-  const exact = players.map((p) => exactKeyOf(p.color))
-  const taken = new Set(exact.filter((k) => k !== null))
-  const keys = players.map((p, i) => {
-    const own = exact[i]
-    if (own) return own
-    const near = nearestColorKey(p.color)
-    return taken.has(near) ? null : near
-  })
-
-  const holders = new Map<ColorKey, number>()
-  for (const k of keys) if (k) holders.set(k, (holders.get(k) ?? 0) + 1)
-  return keys.map((k) => (k && holders.get(k) === 1 ? k : null))
+function colorWords(players: Player[]): (VoiceColor | null)[] {
+  const shown = players.map(
+    (p): VoiceColor => paletteKeyOf(p.color) ?? (p.color.toLowerCase() as `#${string}`),
+  )
+  const holders = new Map<VoiceColor, number>()
+  for (const c of shown) holders.set(c, (holders.get(c) ?? 0) + 1)
+  return shown.map((c) => (holders.get(c) === 1 ? c : null))
 }
 
 /**

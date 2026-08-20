@@ -311,15 +311,21 @@ a tap cannot. `src/lang.ts` holds just the `Lang` type, split out of
 `tsc`'s program, and `i18n.ts` imports React — which the Worker's DOM-free
 build must never see.
 
-**A player's color word is assigned across the roster, not looked up per
-player** (`colorWords` in `src/voice/context.ts`), because the word is only
-worth sending if it means one player and no one else. A palette hex claims its
-own key; a **custom** hex claims `nearestColorKey(hex)` (`src/colors.ts`,
-OKLab, matched within the neutral/hued band and with lightness at half weight —
-otherwise white comes out "yellow"), but never a key an exact pick already
-holds; and a key two players would still share is dropped from both rather than
-guessed between. Until 2026-08-20 a custom hex produced `null` and dropped that
-player out of the prompt roster and the STT vocabulary entirely.
+**A player's color reaches the model in one of two shapes** (`VoiceColor` in
+`src/voice/context.ts`): one of the picker's seven swatches, printed as the
+spoken word for it (`p1 = Женя (синий)`), or — for a custom color — the raw
+`#rrggbb`, printed as-is (`p2 = Ваня (#8000ff)`), with a prompt rule (emitted
+only when a hex is actually on the roster) telling the model to read the hex
+and match spoken color words against the color it is. **Naming a custom color
+is the model's job on purpose:** doing it locally means picking the nearest
+swatch, and the palette has no purple — a custom purple would come out as the
+blue player's word, so the two would be indistinguishable exactly when telling
+them apart matters. What `colorWords` still decides is uniqueness: two players
+on the **same** color are both blanked and fall back to their names, since
+guessing between them puts points on the wrong scoreboard; two players on two
+different customs are left alone. Until 2026-08-20 a custom hex produced `null`
+and dropped that player out of the prompt roster and the STT vocabulary
+entirely.
 
 Key files: `src/voice/{fields,context,terms,vocabulary,schema,prompt,
 normalize}.ts`, `src/server/voice.ts` (the `/api/voice` handler, routed in
@@ -331,8 +337,7 @@ auto-apply preference), `src/haptics.ts` (+ its test — the guarded
 no-op on iOS and must never throw, since a throw inside those handlers would
 abort the press), `src/components/{VoiceButton, VoiceConfirmModal,
 VoiceWave}.tsx`, `src/components/{ScoreForms,ScoreFields}.tsx` (shared with
-the scoring sheet), `src/lang.ts`, `src/colors.ts` (+ its test — the palette
-and `nearestColorKey`), and `scripts/voice-bench.ts` (a manual,
+the scoring sheet), `src/lang.ts`, and `scripts/voice-bench.ts` (a manual,
 non-CI provider comparison; see below).
 
 **Access, since 2026-08-11: voice is a club capability, not an open
@@ -409,7 +414,7 @@ branch — the bench's default base is the deployed production Worker, where
 `/api/voice` does not exist.
 
 **Bench fixtures:** `fixtures/voice/expected.json` is the answer key —
-fifteen Russian utterances, one per regression this feature has actually hit,
+sixteen Russian utterances, one per regression this feature has actually hit,
 each carrying a `guards` line printed beside a MISS. `src/voice/fixtures.test.ts`
 validates every row against the real `normalizeCommands` on each `test:run`, so
 a typo in the key fails there rather than deep into a paid run. Recordings live

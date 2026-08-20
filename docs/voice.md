@@ -171,7 +171,7 @@ the session needs refreshing.
 `scripts/voice-bench.ts` now requires `VOICE_BENCH_CLUB` and
 `VOICE_BENCH_TOKEN`, checked at module load right after `BASE` — before the
 first request — and exits 1 with a usage message if either is missing.
-Running the bench unauthenticated would report all fifteen fixtures as a
+Running the bench unauthenticated would report all sixteen fixtures as a
 MISS, which reads exactly like a model regression rather than a forgotten
 env var. Find a token in the app's own devtools:
 
@@ -282,38 +282,54 @@ from the gating the model was given the same request.
 ### The color word
 
 `color` is the one field of a `VoicePlayerRef` that is **not** a property of
-the player in isolation. It is the word a speaker can use to mean *that player
-and no one else* — the LLM turns it into a `ref`, and `vocabulary.ts` biases
-STT toward hearing it — so `colorWords` assigns it across the whole roster at
-once:
+the player in isolation. It is how a speaker names *that player and no one
+else*, and it comes in two shapes (`VoiceColor`):
 
-1. A player on a palette hex claims that key outright.
-2. A player on a **custom** hex claims `nearestColorKey(hex)` (`src/colors.ts`),
-   so «фиолетовый» reaches the player on a purple. It never claims a key an
-   exact pick already holds: a lookalike must not take «красный» away from the
-   player who literally chose red.
-3. A key two players would still share is dropped from **both**. Deciding
-   between them by guess would put points on the wrong scoreboard — this
-   feature's worst failure mode — and the cost of dropping it is only that the
-   two are addressed by name, which is where they started.
+- a **`ColorKey`** — one of the seven swatches the picker offers, which
+  `terms.ts` has a spoken word for in both languages. The prompt prints that
+  word (`p1 = Женя (синий)`) and `vocabulary.ts` biases STT toward hearing it.
+- a **raw `#rrggbb`** — what a player chose from the custom input. It is passed
+  through verbatim, lowercased, and the prompt prints it as-is
+  (`p2 = Ваня (#8000ff)`). The `#` is the discriminator; no `ColorKey` starts
+  with one, which is what `isCustomColor` tests.
 
-`nearestColorKey` measures distance in **OKLab**, and only inside a band: a
-hex whose chroma is below `NEUTRAL_CHROMA` competes against the palette's
-neutrals (`black`, `gray`), everything else against its hues. Two corrections
-are baked in, both of which had a wrong answer before them:
+**Naming a custom color is left to the extraction model, deliberately.** When
+a hex is on the roster the prompt gains a short rule — omitted otherwise, since
+three lines about a case that is not on the table is three lines of distraction
+— telling the model to read the hex, match spoken color words against the color
+it actually is (`#fc9803` is orange, `#8000ff` is purple), and treat the words
+as exclusive: with a blue player and a `#8000ff` player at the table, "blue" is
+the blue one and «фиолетовый» is `#8000ff`, never the other way round.
 
-- Without the band, pure white comes out **`yellow`** — white really is nearer
-  to `#F2C037` than to `#9AA0A6` once lightness counts — and nobody calls a
-  white meeple yellow.
-- Without `LIGHTNESS_WEIGHT` (lightness at half), `yellow` wins every light
-  color, because it is the palette's lightest hue: pale pink and cyan both came
-  out yellow. A color keeps its *name* across a change in lightness far better
-  than across a change in hue, even though OKLab is uniform for raw
-  *difference*.
+The alternative, and the reason this is not it: naming a custom color ourselves
+means picking the nearest swatch, and **the palette has no purple**. A custom
+purple would come out "синий" — the word the player who actually picked blue
+owns — so the two would be indistinguishable exactly when telling them apart
+matters, which is the case this whole path exists for. Widening the palette
+into a full set of basic color terms and matching by distance was tried and
+abandoned: it needs anchor hexes, a chroma band to stop white being called
+"yellow", and a lightness weight to stop every light color being called
+"yellow", each a tuned constant standing in for something the model already
+knows cold.
 
-Until 2026-08-20 a custom hex simply produced `color: null`: the player
-dropped out of the prompt's roster line and out of the STT vocabulary, and
-could only ever be addressed by name.
+What is still decided here, because the model cannot: **two players on the
+same color are blanked, both of them.** Color no longer picks either one out,
+and a guess between them puts points on the wrong scoreboard — this feature's
+worst failure — while falling back to their names costs only that one word.
+Two players on two *different* customs are left alone: distinct hexes are
+distinct colors, which is the entire point of sending the hex.
+
+Until 2026-08-20 a custom hex produced `color: null`: the player dropped out of
+the prompt roster and out of the STT vocabulary, and could only ever be
+addressed by name.
+
+**Known gap.** A custom color contributes nothing to the STT vocabulary, because
+which word a player would use for it is settled downstream of STT. Color words
+are common vocabulary with strong priors — which is already why they rank below
+player names in `orderedTerms` — so this is expected to cost little, but like
+everything else here it has not been measured against real speech. If it does
+cost something, the fix is to push the language's basic color terms whenever any
+custom color is in play, rather than to start naming hexes locally again.
 
 `buildResponseSchema(ctx)` (`schema.ts`) generates the JSON Schema **per
 request**, from that context:
@@ -682,11 +698,11 @@ the extraction model (see the section above — it had only the first for a whil
 and a perfectly transcribed utterance extracted to nothing as a result).
 
 `vocabulary.ts`'s `buildVocabulary(ctx)` walks the same content — player
-names, then gated expansion/field/token nouns, then the color words that
-identify a player (see *The color word* above — a word two players share is
-not one of them), then base-game nouns — into two different shapes, because
-the two STT providers' vocabulary mechanisms consume text differently and have
-different budgets:
+names, then gated expansion/field/token nouns, then the color words of the
+swatches in play (see *The color word* above — a custom color has no word to
+push here, and a color two players share is not in play), then base-game
+nouns — into two different shapes, because the two STT providers' vocabulary
+mechanisms consume text differently and have different budgets:
 
 | Provider | Mechanism | Budget | On overflow |
 |---|---|---|---|
@@ -1480,7 +1496,7 @@ few questions and left the rest open. Concretely:
   build and the parameter can genuinely repeat.
 
 - **No audio clips exist yet.** The answer key is real now —
-  `fixtures/voice/expected.json` holds fifteen Russian fixtures, one per
+  `fixtures/voice/expected.json` holds sixteen Russian fixtures, one per
   regression this feature has actually hit, validated against
   `normalizeCommands` on every `test:run`. What is missing is the audio:
   `fixtures/audio/` is empty (and gitignored — these are real voices), so

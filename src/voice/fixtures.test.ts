@@ -4,6 +4,7 @@ import { EXPANSIONS } from '../expansions'
 import { VOICE_KINDS, type VoiceKind } from './fields'
 import { activeFields, activeKinds } from './schema'
 import { normalizeCommands } from './normalize'
+import { isCustomColor } from './context'
 import { loadFixtures, stateFor } from '../../fixtures/voice/load'
 
 /**
@@ -25,7 +26,7 @@ import { loadFixtures, stateFor } from '../../fixtures/voice/load'
 
 const fixtures = loadFixtures()
 
-const HEX = new Map(DEFAULT_COLORS.map((c) => [c.key, c.hex]))
+const HEX = new Map<string, string>(DEFAULT_COLORS.map((c) => [c.key, c.hex]))
 const EXPANSION_IDS = new Set<string>(EXPANSIONS.map((e) => e.id))
 
 describe('voice bench fixtures', () => {
@@ -58,7 +59,15 @@ describe('voice bench fixtures', () => {
         expect(p.ref, f.clip).toBe(`p${i + 1}`)
         // A misspelled color is invisible at runtime: the player simply drops
         // out of the prompt's color list and can only be addressed by name.
-        if (p.color !== null) expect(HEX.has(p.color), `${f.clip}: ${p.color}`).toBe(true)
+        // Either shape is legal — a palette key, or the `#rrggbb` of a custom
+        // color, which `buildVoiceContext` passes through for the model to read.
+        if (p.color !== null) {
+          if (isCustomColor(p.color)) {
+            expect(p.color, f.clip).toMatch(/^#[0-9a-f]{6}$/)
+          } else {
+            expect(HEX.has(p.color), `${f.clip}: ${p.color}`).toBe(true)
+          }
+        }
       })
       for (const id of f.context.expansions) {
         expect(EXPANSION_IDS.has(id), `${f.clip}: ${id}`).toBe(true)
